@@ -1,0 +1,12 @@
+{
+  "appId": "com.stakora.app",
+  "appName": "Stakora",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {}
+}

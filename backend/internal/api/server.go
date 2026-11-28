@@ -1,0 +1,204 @@
+// Package api contains the HTTP server, routes, middleware and handlers.
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
+
+	"xcrypto/internal/cashfree"
+	"xcrypto/internal/config"
+	"xcrypto/internal/security"
+)
+
+type Server struct {
+	cfg         *config.Config
+	db          *pgxpool.Pool
+	jwt         *security.JWTManager
+	cf          *cashfree.Client
+	google      *oauth2.Config
+	authLimiter *RateLimiter
+	apiLimiter  *RateLimiter
+	hashKey     []byte
+	govIDKey    []byte
+}
+
+// dbtx is satisfied by both *pgxpool.Pool and pgx.Tx.
+type dbtx interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
+	cf, err := cashfree.New(cashfree.Options{
+		Env:           cfg.CashfreeEnv,
+		ClientID:      cfg.CashfreeClientID,
+		ClientSecret:  cfg.CashfreeClientSecret,
+		APIVersion:    cfg.CashfreeAPIVersion,
+		PublicKeyPath: cfg.CashfreePublicKeyPath,
+	})
+	if err != nil {
+		return nil, err
+	}
+	hk := sha256.Sum256(append([]byte("bank-account-hash:"), cfg.EncryptionKey...))
+	gk := sha256.Sum256(append([]byte("gov-id-hash:"), cfg.EncryptionKey...))
+
+	s := &Server{
+		cfg:      cfg,
+		db:       pool,
+		jwt:      security.NewJWTManager(cfg.JWTSecret, "x-crypto", cfg.AccessTokenTTL),
+		cf:       cf,
+		hashKey:  hk[:],
+		govIDKey: gk[:],
+	}
+	if cfg.GoogleClientID != "" && cfg.GoogleClientSecret != "" {
+		s.google = &oauth2.Config{
+			ClientID:     cfg.GoogleClientID,
+			ClientSecret: cfg.GoogleClientSecret,
+			RedirectURL:  cfg.GoogleRedirectURL,
+			Scopes:       []string{"openid", "email", "profile"},
+			Endpoint:     google.Endpoint,
+		}
+	}
+	// Burst = half the per-minute rate (min 5 / 60), e.g. auth 10/min burst 5.
+	s.authLimiter = NewRateLimiter(cfg.AuthRatePerMin, max(5, int(cfg.AuthRatePerMin/2)), s.clientIP)
+	s.apiLimiter = NewRateLimiter(cfg.APIRatePerMin, max(60, int(cfg.APIRatePerMin/5)), s.clientIP)
+	return s, nil
+}
+
+// PromoteBootstrapAdmins gives the admin role to every account whose email is
+// listed in ADMIN_EMAILS. Called at startup and after each new registration, so
+// the first admin of a fresh deployment needs no database or shell access.
+func (s *Server) PromoteBootstrapAdmins(ctx context.Context) {
+	if len(s.cfg.AdminEmails) == 0 {
+		return
+	}
+	// One email at a time: the database allows at most 2 admins, and a refused
+	// promotion must not block the others.
+	for _, email := range s.cfg.AdminEmails {
+		tag, err := s.db.Exec(ctx,
+			`UPDATE users SET role = 'admin', updated_at = now() WHERE email = $1 AND role <> 'admin'`, email)
+		if isMaxAdminsError(err) {
+			slog.Warn("bootstrap admin skipped: only 2 admins are allowed", "email", email)
+			continue
+		}
+		if err != nil {
+			slog.Error("bootstrap admins", "err", err)
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			slog.Info("bootstrap admin promoted", "email", email)
+		}
+	}
+}
+
+// RunMaintenance periodically purges expired refresh tokens so the table stays
+// small as the user base grows. Revoked-but-unexpired tokens are kept because
+// refresh-token reuse detection needs them.
+func (s *Server) RunMaintenance(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		tag, err := s.db.Exec(ctx, `DELETE FROM refresh_tokens WHERE expires_at < now() - interval '1 day'`)
+		if err != nil && ctx.Err() == nil {
+			slog.Error("maintenance: purge refresh tokens", "err", err)
+		} else if n := tag.RowsAffected(); n > 0 {
+			slog.Info("maintenance: purged expired refresh tokens", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Server) Routes() http.Handler {
+	mux := http.NewServeMux()
+
+	authed := func(h http.HandlerFunc) http.Handler { return s.requireAuth(h) }
+	admin := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireAdmin(h)) }
+	limited := func(h http.HandlerFunc) http.Handler { return s.authLimiter.Middleware(h) }
+	// Money-moving actions additionally require a government ID on file.
+	verified := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireIdentity(h)) }
+
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "cashfree_mock": s.cf.IsMock(), "google_oauth": s.google != nil,
+			"coin_name": coinName, "coin_symbol": coinSymbol,
+		})
+	})
+
+	mux.HandleFunc("GET /api/countries", s.handleCountries)
+
+	// Auth
+	mux.Handle("POST /api/auth/register", limited(s.handleRegisterClosed))
+	mux.Handle("POST /api/auth/login", limited(s.handleLogin))
+	mux.HandleFunc("POST /api/auth/refresh", s.handleRefresh) // 256-bit random token; global limiter suffices
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	mux.Handle("GET /api/auth/oauth/google/start", limited(s.handleGoogleStart))
+	mux.Handle("GET /api/auth/oauth/google/callback", limited(s.handleGoogleCallback))
+
+	// Profile / wallet
+	mux.Handle("GET /api/me", authed(s.handleGetMe))
+	mux.Handle("PATCH /api/me", authed(s.handleUpdateMe))
+	mux.Handle("POST /api/me/password", authed(s.handleChangePassword))
+	mux.Handle("POST /api/me/identity", limited(authed(s.handleSetIdentity).ServeHTTP))
+	mux.Handle("POST /api/me/username", limited(authed(s.handleSetUsername).ServeHTTP))
+	mux.Handle("GET /api/me/binary", authed(s.handleMyBinary))
+	// Only the (at most 2) admins create accounts, on their own Left or Right.
+	mux.Handle("GET /api/me/placement", admin(s.handlePlacementPreview))
+	mux.Handle("POST /api/me/downline", admin(s.handleAddDownline))
+	mux.Handle("GET /api/me/wallets", authed(s.handleMyWallets))
+	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))
+
+	// Staking
+	mux.Handle("GET /api/plans", authed(s.handleListPlans))
+	mux.Handle("GET /api/stakes", authed(s.handleMyStakes))
+	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
+	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
+
+	// Bank accounts (Cashfree)
+	mux.Handle("GET /api/bank-accounts", authed(s.handleListBankAccounts))
+	mux.Handle("POST /api/bank-accounts", verified(s.handleAddBankAccount))
+	mux.Handle("POST /api/bank-accounts/{id}/verify", verified(s.handleReverifyBankAccount))
+	mux.Handle("POST /api/bank-accounts/{id}/primary", authed(s.handleSetPrimaryBankAccount))
+	mux.Handle("DELETE /api/bank-accounts/{id}", authed(s.handleDeleteBankAccount))
+
+	// Admin
+	mux.Handle("GET /api/admin/stats", admin(s.handleAdminStats))
+	mux.Handle("GET /api/admin/users", admin(s.handleAdminListUsers))
+	mux.Handle("GET /api/admin/users/{id}", admin(s.handleAdminGetUser))
+	mux.Handle("PATCH /api/admin/users/{id}", admin(s.handleAdminUpdateUser))
+	mux.Handle("POST /api/admin/users/{id}/balance", admin(s.handleAdminAdjustBalance))
+	mux.Handle("GET /api/admin/plans", admin(s.handleAdminListPlans))
+	mux.Handle("POST /api/admin/plans", admin(s.handleAdminCreatePlan))
+	mux.Handle("PUT /api/admin/plans/{id}", admin(s.handleAdminUpdatePlan))
+	mux.Handle("GET /api/admin/stakes", admin(s.handleAdminListStakes))
+	// Operations dashboard: stake requests waiting for approval.
+	mux.Handle("GET /api/admin/operations/summary", admin(s.handleAdminOpsSummary))
+	mux.Handle("GET /api/admin/stake-requests", admin(s.handleAdminListStakeRequests))
+	mux.Handle("POST /api/admin/stake-requests/{id}/approve", admin(s.handleAdminApproveStake))
+	mux.Handle("POST /api/admin/stake-requests/{id}/reject", admin(s.handleAdminRejectStake))
+	mux.Handle("GET /api/admin/bank-accounts", admin(s.handleAdminListBankAccounts))
+	mux.Handle("GET /api/admin/audit-logs", admin(s.handleAdminAuditLogs))
+	mux.Handle("GET /api/admin/settings/welcome-bonus", admin(s.handleAdminGetWelcomeBonus))
+	mux.Handle("PUT /api/admin/settings/welcome-bonus", admin(s.handleAdminUpdateWelcomeBonus))
+
+	var h http.Handler = mux
+	h = s.apiLimiter.Middleware(h)
+	h = s.cors(h)
+	h = securityHeaders(s.cfg.CookieSecure, h)
+	h = recoverer(h)
+	h = requestLogger(h)
+	return h
+}

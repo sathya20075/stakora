@@ -1,0 +1,176 @@
+// Package config loads and validates runtime configuration from the environment.
+package config
+
+import (
+	"bufio"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	Env             string
+	Port            string
+	DatabaseURL     string
+	FrontendURL     string
+	JWTSecret       []byte
+	EncryptionKey   []byte
+	AccessTokenTTL  time.Duration
+	RefreshTokenTTL time.Duration
+	CookieSecure    bool
+	// ProxyHops = number of trusted reverse proxies in front of the app.
+	// 0: use the TCP peer address. 1: our own proxy (e.g. Railway edge).
+	// 2: Vercel rewrite -> Railway edge -> app.
+	ProxyHops      int
+	AdminEmails    []string // promoted to admin automatically (bootstrap)
+	DBMaxConns     int32
+	AuthRatePerMin float64 // per-IP limit on login/register/OAuth
+	APIRatePerMin  float64 // per-IP limit on all requests
+
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURL  string
+
+	CashfreeEnv           string // mock | sandbox | production
+	CashfreeClientID      string
+	CashfreeClientSecret  string
+	CashfreeAPIVersion    string
+	CashfreePublicKeyPath string
+}
+
+func (c *Config) IsProduction() bool { return c.Env == "production" }
+
+func Load() (*Config, error) {
+	loadDotEnv(".env")
+
+	c := &Config{
+		Env:                   get("APP_ENV", "development"),
+		Port:                  get("PORT", "8080"),
+		DatabaseURL:           get("DATABASE_URL", "postgres://xcrypto:xcrypto@localhost:5432/xcrypto?sslmode=disable"),
+		FrontendURL:           strings.TrimRight(get("FRONTEND_URL", "http://localhost:5173"), "/"),
+		CookieSecure:          getBool("COOKIE_SECURE", false),
+		GoogleClientID:        get("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret:    get("GOOGLE_CLIENT_SECRET", ""),
+		GoogleRedirectURL:     get("GOOGLE_REDIRECT_URL", "http://localhost:5173/api/auth/oauth/google/callback"),
+		CashfreeEnv:           strings.ToLower(get("CASHFREE_ENV", "mock")),
+		CashfreeClientID:      get("CASHFREE_CLIENT_ID", ""),
+		CashfreeClientSecret:  get("CASHFREE_CLIENT_SECRET", ""),
+		CashfreeAPIVersion:    get("CASHFREE_API_VERSION", ""),
+		CashfreePublicKeyPath: get("CASHFREE_PUBLIC_KEY_PATH", ""),
+	}
+
+	var err error
+	if c.AccessTokenTTL, err = time.ParseDuration(get("ACCESS_TOKEN_TTL", "15m")); err != nil {
+		return nil, fmt.Errorf("ACCESS_TOKEN_TTL: %w", err)
+	}
+	if c.RefreshTokenTTL, err = time.ParseDuration(get("REFRESH_TOKEN_TTL", "168h")); err != nil {
+		return nil, fmt.Errorf("REFRESH_TOKEN_TTL: %w", err)
+	}
+
+	defaultHops := "0"
+	if getBool("TRUST_PROXY", false) { // legacy flag
+		defaultHops = "1"
+	}
+	if c.ProxyHops, err = strconv.Atoi(get("TRUST_PROXY_HOPS", defaultHops)); err != nil || c.ProxyHops < 0 || c.ProxyHops > 5 {
+		return nil, errors.New("TRUST_PROXY_HOPS must be between 0 and 5")
+	}
+	for _, e := range strings.Split(get("ADMIN_EMAILS", ""), ",") {
+		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+			c.AdminEmails = append(c.AdminEmails, e)
+		}
+	}
+
+	maxConns, err := strconv.Atoi(get("DB_MAX_CONNS", "25"))
+	if err != nil || maxConns < 2 || maxConns > 500 {
+		return nil, errors.New("DB_MAX_CONNS must be between 2 and 500")
+	}
+	c.DBMaxConns = int32(maxConns)
+	if c.AuthRatePerMin, err = strconv.ParseFloat(get("AUTH_RATE_LIMIT_PER_MIN", "10"), 64); err != nil || c.AuthRatePerMin <= 0 {
+		return nil, errors.New("AUTH_RATE_LIMIT_PER_MIN must be a positive number")
+	}
+	if c.APIRatePerMin, err = strconv.ParseFloat(get("API_RATE_LIMIT_PER_MIN", "300"), 64); err != nil || c.APIRatePerMin <= 0 {
+		return nil, errors.New("API_RATE_LIMIT_PER_MIN must be a positive number")
+	}
+
+	secret := os.Getenv("JWT_SECRET")
+	if len(secret) < 32 {
+		return nil, errors.New("JWT_SECRET must be set and at least 32 characters long")
+	}
+	c.JWTSecret = []byte(secret)
+
+	key, err := hex.DecodeString(os.Getenv("ENCRYPTION_KEY"))
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("ENCRYPTION_KEY must be 64 hex characters (32 bytes); generate with: openssl rand -hex 32")
+	}
+	c.EncryptionKey = key
+
+	switch c.CashfreeEnv {
+	case "mock":
+	case "sandbox", "production":
+		if c.CashfreeClientID == "" || c.CashfreeClientSecret == "" {
+			return nil, errors.New("CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET are required unless CASHFREE_ENV=mock")
+		}
+	default:
+		return nil, errors.New("CASHFREE_ENV must be one of: mock, sandbox, production")
+	}
+
+	if c.IsProduction() {
+		if !c.CookieSecure {
+			return nil, errors.New("COOKIE_SECURE must be true in production")
+		}
+		if c.CashfreeEnv == "mock" {
+			return nil, errors.New("CASHFREE_ENV=mock is not allowed in production")
+		}
+		if !strings.HasPrefix(c.FrontendURL, "https://") {
+			return nil, errors.New("FRONTEND_URL must use https in production")
+		}
+	}
+	return c, nil
+}
+
+func get(k, def string) string {
+	if v, ok := os.LookupEnv(k); ok && v != "" {
+		return v
+	}
+	return def
+}
+
+func getBool(k string, def bool) bool {
+	switch strings.ToLower(get(k, "")) {
+	case "":
+		return def
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
+// loadDotEnv reads KEY=VALUE pairs from a file without overriding real env vars.
+func loadDotEnv(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		if _, exists := os.LookupEnv(k); !exists {
+			_ = os.Setenv(k, v)
+		}
+	}
+}
