@@ -46,7 +46,7 @@ func generatePassword() string {
 	return string(b)
 }
 
-// usernameFromEmail turns "gandh222@gmail.com" into "gandh222".
+// usernameFromEmail turns "jane_doe@example.com" into "jane_doe".
 func usernameFromEmail(email string) string {
 	local := strings.ToLower(strings.SplitN(email, "@", 2)[0])
 	var sb strings.Builder
