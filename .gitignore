@@ -2,8 +2,6 @@
 *.pem
 node_modules/
 frontend/dist/
-backend/server
-backend/server.exe
 backend/bin/
 *.exe
 .DS_Store
