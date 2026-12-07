@@ -16,6 +16,7 @@ const KIND_LABELS = {
   stake_release: 'Principal returned',
   stake_reward: 'Staking reward',
   welcome_bonus: 'Welcome bonus',
+  earnings_bonus: 'Earnings bonus',
 };
 
 export default function Dashboard() {

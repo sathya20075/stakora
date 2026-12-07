@@ -1,12 +1,11 @@
 # Stakora
 
-Crypto staking platform: Go API, React (Vite) frontend, PostgreSQL, Google OAuth, Cashfree bank account verification.
+Crypto staking platform: Go API, React (Vite) frontend, PostgreSQL, Google OAuth.
 
 ```
 backend/                Go 1.22+ API (net/http, pgx, argon2id, JWT)
   cmd/server/main.go    entrypoint (+ --promote-admin flag)
-  internal/api/         routes, middleware, handlers (auth, user, staking, bank, admin)
-  internal/cashfree/    Cashfree Verification Suite client (+ local mock)
+  internal/api/         routes, middleware, handlers (auth, user, staking, admin)
   internal/security/    argon2id, JWT, AES-GCM, tokens
   internal/db/          pool + embedded schema.sql (auto-migrates on start)
 frontend/               React 18 + react-router; Vite proxies /api -> :8080
@@ -53,8 +52,7 @@ npm run dev            # http://localhost:5173
 | Sessions | 15-min JWT access token held **in memory only**, 7-day refresh token in an `HttpOnly; SameSite=Strict` cookie scoped to `/api/auth`, **rotated on every use with reuse detection** (a replayed token revokes the whole session family) |
 | Profile | Edit name/phone, change or set password (signs out other devices), wallet balances, transaction history |
 | BELDEX staking | Single coin **BELDEX (BDX)**. Plans have a fixed stake amount, a rate (% per month or per year) and a tenure in months. Start and end dates are **fixed when the user stakes**. Rewards accumulate once per completed month and are shown live. Principal plus all rewards are paid to the wallet on withdrawal at maturity; early withdrawal is blocked. Money math uses Postgres `NUMERIC(36,8)` (BigInt in the UI), never floats |
-| Bank accounts | Cashfree penny-drop verification (sync V2) with name-match check, max 5 accounts, 10 attempts/day, retry, set primary, delete. Account numbers are **AES-256-GCM encrypted at rest**, HMAC-indexed for duplicate detection, and only `XXXX1234` ever leaves the API |
-| Admin | Stats, user search, block/unblock (revokes sessions instantly), promote/demote, credit/debit balance (reason required), plan CRUD, all stakes, all bank accounts, audit log |
+| Admin | Stats, user search, block/unblock (revokes sessions instantly), promote/demote, credit/debit balance (reason required), plan CRUD, all stakes, audit log |
 | Hardening | Per-IP rate limiting (stricter on auth), role and status re-checked in the DB on every request, Origin-checked cookie endpoints (CSRF), strict JSON decoding with size limits, security headers / HSTS, request timeouts, audit trail for sensitive actions, production config guard rails |
 
 ## Staking plans (seeded by `backend/seed.sql`)
@@ -77,12 +75,6 @@ go run ./cmd/loadtest -mode seed -users 10000
 go run ./cmd/loadtest -mode run -logins 1000 -concurrency 300 -duration 60s
 go run ./cmd/loadtest -mode cleanup
 ```
-
-## Cashfree
-
-- `CASHFREE_ENV=mock` (default) needs no keys. In mock mode, an account number ending in `0000` is reported invalid and one ending in `1111` returns a name mismatch; any other number verifies.
-- For `sandbox` or `production`, set `CASHFREE_CLIENT_ID` and `CASHFREE_CLIENT_SECRET` from the Verification Suite (Secure ID) dashboard. Then **either** whitelist your server IP in Cashfree **or** download their public key and set `CASHFREE_PUBLIC_KEY_PATH`. The client then sends `x-cf-signature`.
-- The endpoint used is `POST /verification/bank-account/sync`. Check it against the current [Cashfree docs](https://www.cashfree.com/docs/) before going live, and set `CASHFREE_API_VERSION` if your account requires it.
 
 ## Google OAuth
 
@@ -123,14 +115,13 @@ In the Railway dashboard, open the backend service:
   | Variable | Value |
   |---|---|
   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-  | `APP_ENV` | `staging` (use `production` only with real Cashfree keys) |
+  | `APP_ENV` | `staging` or `production` |
   | `COOKIE_SECURE` | `true` |
   | `TRUST_PROXY_HOPS` | `2` |
   | `FRONTEND_URL` | `https://<your-app>.vercel.app` (set after step 2) |
   | `JWT_SECRET` | new random value, **not** your local one |
-  | `ENCRYPTION_KEY` | new 64-hex value; back it up, because losing it makes bank data unreadable |
+  | `ENCRYPTION_KEY` | new 64-hex value; back it up, because losing it makes government ID data unreadable |
   | `ADMIN_EMAILS` | your email |
-  | `CASHFREE_ENV` | `mock`, or `sandbox`/`production` plus the keys |
 
 - **Settings → Networking → Generate Domain**, then check that `https://<api>.up.railway.app/api/health` returns `ok`.
 
@@ -159,7 +150,7 @@ $b=New-Object byte[] 32; $r.GetBytes($b); "ENCRYPTION_KEY=" + (-join ($b | % { $
 - `APP_ENV=production`, `COOKIE_SECURE=true`, an HTTPS `FRONTEND_URL` (the config refuses to start otherwise).
 - Serve `frontend/dist` and the API under **one domain** (for example nginx: `/` → static files, `/api` → Go), so cookies stay first-party.
   Add a strict CSP for the frontend there. Set `TRUST_PROXY=true` only behind that proxy.
-- Keep `JWT_SECRET` and `ENCRYPTION_KEY` in a secrets manager. Rotating `ENCRYPTION_KEY` requires re-encrypting `bank_accounts`.
+- Keep `JWT_SECRET` and `ENCRYPTION_KEY` in a secrets manager. Rotating `ENCRYPTION_KEY` requires re-encrypting government IDs.
 - Use `sslmode=require` on `DATABASE_URL`, back up regularly, and run a dedicated DB user.
 - The per-IP rate limiter is in-memory. With multiple instances, move it to Redis or the load balancer.
 
@@ -167,8 +158,8 @@ $b=New-Object byte[] 32; $r.GetBytes($b); "ENCRYPTION_KEY=" + (-join ($b | % { $
 
 - **Email verification and password reset.** These need an email provider such as SES, SendGrid or Postmark.
 - **TOTP 2FA**, at least for admins and withdrawals.
-- **KYC** (Cashfree also offers PAN/Aadhaar verification APIs).
-- **Real deposits and withdrawals.** Today balances only change through admin credit/debit and staking. Real flows would use a crypto custody/wallet provider and Cashfree Payouts for INR withdrawals to verified accounts.
+- **KYC** with a verification provider (Aadhaar/PAN checks).
+- **Real deposits and withdrawals.** Today balances only change through admin credit/debit and staking. Real flows would use a crypto custody/wallet provider.
 - **A funding source for staking rewards.** Currently rewards are simply credited. Back them with a treasury account in the ledger.
 
 > **Compliance note:** in India, crypto platforms must register with FIU-IND (PMLA) and follow KYC/AML rules. Fixed-yield "staking" products can also fall under deposit or collective-investment rules. Get legal advice before launch.

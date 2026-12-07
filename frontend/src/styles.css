@@ -195,11 +195,6 @@ tr.muted td { color: var(--muted); }
 .start-text p { margin: 0; }
 
 
-/* bank */
-.bank-list { list-style: none; padding: 0; margin: 0; }
-.bank-item { display: flex; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-bottom: 1px solid var(--border); }
-.bank-item:last-child { border-bottom: 0; }
-.bank-item > div:first-child { display: flex; flex-direction: column; gap: .2rem; }
 
 /* admin */
 .tabs { display: flex; gap: .3rem; border-bottom: 1px solid var(--border); margin: 1rem 0; flex-wrap: wrap; }

@@ -34,12 +34,6 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 	GoogleRedirectURL  string
-
-	CashfreeEnv           string // mock | sandbox | production
-	CashfreeClientID      string
-	CashfreeClientSecret  string
-	CashfreeAPIVersion    string
-	CashfreePublicKeyPath string
 }
 
 func (c *Config) IsProduction() bool { return c.Env == "production" }
@@ -48,19 +42,14 @@ func Load() (*Config, error) {
 	loadDotEnv(".env")
 
 	c := &Config{
-		Env:                   get("APP_ENV", "development"),
-		Port:                  get("PORT", "8080"),
-		DatabaseURL:           get("DATABASE_URL", "postgres://xcrypto:xcrypto@localhost:5432/xcrypto?sslmode=disable"),
-		FrontendURL:           strings.TrimRight(get("FRONTEND_URL", "http://localhost:5173"), "/"),
-		CookieSecure:          getBool("COOKIE_SECURE", false),
-		GoogleClientID:        get("GOOGLE_CLIENT_ID", ""),
-		GoogleClientSecret:    get("GOOGLE_CLIENT_SECRET", ""),
-		GoogleRedirectURL:     get("GOOGLE_REDIRECT_URL", "http://localhost:5173/api/auth/oauth/google/callback"),
-		CashfreeEnv:           strings.ToLower(get("CASHFREE_ENV", "mock")),
-		CashfreeClientID:      get("CASHFREE_CLIENT_ID", ""),
-		CashfreeClientSecret:  get("CASHFREE_CLIENT_SECRET", ""),
-		CashfreeAPIVersion:    get("CASHFREE_API_VERSION", ""),
-		CashfreePublicKeyPath: get("CASHFREE_PUBLIC_KEY_PATH", ""),
+		Env:                get("APP_ENV", "development"),
+		Port:               get("PORT", "8080"),
+		DatabaseURL:        get("DATABASE_URL", "postgres://xcrypto:xcrypto@localhost:5432/xcrypto?sslmode=disable"),
+		FrontendURL:        strings.TrimRight(get("FRONTEND_URL", "http://localhost:5173"), "/"),
+		CookieSecure:       getBool("COOKIE_SECURE", false),
+		GoogleClientID:     get("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret: get("GOOGLE_CLIENT_SECRET", ""),
+		GoogleRedirectURL:  get("GOOGLE_REDIRECT_URL", "http://localhost:5173/api/auth/oauth/google/callback"),
 	}
 
 	var err error
@@ -108,22 +97,9 @@ func Load() (*Config, error) {
 	}
 	c.EncryptionKey = key
 
-	switch c.CashfreeEnv {
-	case "mock":
-	case "sandbox", "production":
-		if c.CashfreeClientID == "" || c.CashfreeClientSecret == "" {
-			return nil, errors.New("CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET are required unless CASHFREE_ENV=mock")
-		}
-	default:
-		return nil, errors.New("CASHFREE_ENV must be one of: mock, sandbox, production")
-	}
-
 	if c.IsProduction() {
 		if !c.CookieSecure {
 			return nil, errors.New("COOKIE_SECURE must be true in production")
-		}
-		if c.CashfreeEnv == "mock" {
-			return nil, errors.New("CASHFREE_ENV=mock is not allowed in production")
 		}
 		if !strings.HasPrefix(c.FrontendURL, "https://") {
 			return nil, errors.New("FRONTEND_URL must use https in production")

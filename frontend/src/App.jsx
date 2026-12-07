@@ -6,7 +6,6 @@ import OAuthCallback from './pages/OAuthCallback.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Profile from './pages/Profile.jsx';
 import Staking from './pages/Staking.jsx';
-import BankAccounts from './pages/BankAccounts.jsx';
 import Admin from './pages/Admin.jsx';
 import CompleteProfile from './pages/CompleteProfile.jsx';
 import AddUser from './pages/AddUser.jsx';
@@ -28,7 +27,6 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/staking" element={<Staking />} />
-          <Route path="/bank-accounts" element={<BankAccounts />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
       </Route>

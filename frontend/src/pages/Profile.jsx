@@ -4,6 +4,7 @@ import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
 import PhoneInput from '../components/PhoneInput.jsx';
+import BonusSummary from '../components/BonusSummary.jsx';
 
 export default function Profile() {
   const { user, reloadUser, applySession } = useAuth();
@@ -130,6 +131,10 @@ export default function Profile() {
           <button className="btn primary">Update password</button>
         </form>
       </div>
+      <section className="card">
+        <h2>Earnings bonus</h2>
+        <BonusSummary path="/me/bonus" />
+      </section>
     </div>
   );
 }

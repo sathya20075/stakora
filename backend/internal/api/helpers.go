@@ -22,10 +22,7 @@ var (
 	amountRe = regexp.MustCompile(`^\d{1,20}(\.\d{1,8})?$`)
 	rateRe   = regexp.MustCompile(`^\d{1,3}(\.\d{1,4})?$`)
 	uuidRe   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	ifscRe   = regexp.MustCompile(`^[A-Z]{4}0[A-Z0-9]{6}$`)
-	acctRe   = regexp.MustCompile(`^\d{9,18}$`)
 	phoneRe  = regexp.MustCompile(`^\+[1-9]\d{7,14}$`) // E.164 with country code, e.g. +919876543210
-	inMobRe  = regexp.MustCompile(`^[6-9]\d{9}$`)      // 10-digit Indian mobile (Cashfree bank verification)
 )
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -140,14 +137,6 @@ func normalizePhone(p string) string {
 		}
 		return r
 	}, strings.TrimSpace(p))
-}
-
-// indianMobile returns the 10-digit national number for a +91 mobile, else "".
-func indianMobile(e164 string) string {
-	if n, ok := strings.CutPrefix(e164, "+91"); ok && inMobRe.MatchString(n) {
-		return n
-	}
-	return ""
 }
 
 func nullIfEmpty(s string) *string {

@@ -3,9 +3,11 @@ import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
 import Operations from '../components/Operations.jsx';
+import BonusSummary from '../components/BonusSummary.jsx';
+import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import { COIN, fmtCoin, fmtDay, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
 
-const TABS = ['Operations', 'Overview', 'Users', 'Plans', 'Stakes', 'Bank accounts', 'Audit log'];
+const TABS = ['Operations', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Audit log'];
 
 export default function Admin() {
   const [tab, setTab] = useState('Operations');
@@ -19,10 +21,10 @@ export default function Admin() {
       </div>
       {tab === 'Operations' && <Operations />}
       {tab === 'Overview' && <Overview />}
+      {tab === 'Earnings bonus' && <EarningsBonusAdmin />}
       {tab === 'Users' && <Users />}
       {tab === 'Plans' && <Plans />}
       {tab === 'Stakes' && <Stakes />}
-      {tab === 'Bank accounts' && <Banks />}
       {tab === 'Audit log' && <Audit />}
     </>
   );
@@ -49,7 +51,6 @@ function Overview() {
       <section className="grid cards">
         <Stat label="Users" value={data.users} sub={`${data.blocked_users} blocked`} />
         <Stat label="Active stakes" value={data.active_stakes} />
-        <Stat label="Verified bank accounts" value={data.verified_bank_accounts} />
       </section>
       <section className="grid cards">
         <Stat label={`Wallet balances (${c})`} value={fmtCoin(data.wallet_total)} sub="Available, not staked" />
@@ -250,6 +251,8 @@ function UserDetail({ id, onClose }) {
                 ? `${data.user.country} · ${data.user.gov_id_type} · ${maskGovId(data.user.gov_id_last4)}`
                 : 'No government ID on file'}
             </p>
+            <h3>Earnings bonus</h3>
+            <BonusSummary path={`/admin/users/${id}/bonus`} />
 
             <h3>{COIN.name} wallet</h3>
             {w && (
@@ -294,14 +297,6 @@ function UserDetail({ id, onClose }) {
               </div>
             )}
 
-            <h3>Bank accounts</h3>
-            {data.bank_accounts.length === 0 ? <p className="muted">None</p> : (
-              <table><tbody>
-                {data.bank_accounts.map((b) => (
-                  <tr key={b.id}><td>{b.account_masked}</td><td>{b.ifsc}</td><td>{b.name_at_bank || b.holder_name}</td><td><span className={`badge ${b.status}`}>{b.status}</span></td></tr>
-                ))}
-              </tbody></table>
-            )}
           </>
         )}
       </div>
@@ -452,7 +447,7 @@ function Plans() {
   );
 }
 
-// ---------------- Stakes / Banks / Audit ----------------
+// ---------------- Stakes / Audit ----------------
 
 function Stakes() {
   const [status, setStatus] = useState('');
@@ -492,37 +487,6 @@ function Stakes() {
                   <td className="num pos">{fmtCoin(s.accumulated)}</td>
                   <td className="num">{fmtCoin(s.maturity_value)}</td>
                   <td><span className={`badge ${s.status}`}>{s.status === 'redeemed' ? 'withdrawn' : s.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Banks() {
-  const { data, error } = useLoad('/admin/bank-accounts?limit=200');
-  return (
-    <div className="card">
-      <h2>Bank accounts</h2>
-      {error && <div className="alert error">{error}</div>}
-      {data && (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>User</th><th>Holder</th><th>Name at bank</th><th>Account</th><th>IFSC</th><th>Bank</th><th>Status</th><th>Added</th></tr></thead>
-            <tbody>
-              {data.map((b) => (
-                <tr key={b.id}>
-                  <td>{b.user_email}</td>
-                  <td>{b.holder_name}</td>
-                  <td>{b.name_at_bank || '—'}</td>
-                  <td>{b.account_masked}</td>
-                  <td>{b.ifsc}</td>
-                  <td>{b.bank_name || '—'}</td>
-                  <td><span className={`badge ${b.status}`}>{b.status}</span>{b.failure_reason && <div className="neg small">{b.failure_reason}</div>}</td>
-                  <td>{fmtDate(b.created_at)}</td>
                 </tr>
               ))}
             </tbody>

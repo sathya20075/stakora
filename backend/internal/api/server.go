@@ -14,7 +14,6 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 
-	"xcrypto/internal/cashfree"
 	"xcrypto/internal/config"
 	"xcrypto/internal/security"
 )
@@ -23,11 +22,9 @@ type Server struct {
 	cfg         *config.Config
 	db          *pgxpool.Pool
 	jwt         *security.JWTManager
-	cf          *cashfree.Client
 	google      *oauth2.Config
 	authLimiter *RateLimiter
 	apiLimiter  *RateLimiter
-	hashKey     []byte
 	govIDKey    []byte
 }
 
@@ -39,25 +36,12 @@ type dbtx interface {
 }
 
 func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
-	cf, err := cashfree.New(cashfree.Options{
-		Env:           cfg.CashfreeEnv,
-		ClientID:      cfg.CashfreeClientID,
-		ClientSecret:  cfg.CashfreeClientSecret,
-		APIVersion:    cfg.CashfreeAPIVersion,
-		PublicKeyPath: cfg.CashfreePublicKeyPath,
-	})
-	if err != nil {
-		return nil, err
-	}
-	hk := sha256.Sum256(append([]byte("bank-account-hash:"), cfg.EncryptionKey...))
 	gk := sha256.Sum256(append([]byte("gov-id-hash:"), cfg.EncryptionKey...))
 
 	s := &Server{
 		cfg:      cfg,
 		db:       pool,
 		jwt:      security.NewJWTManager(cfg.JWTSecret, "x-crypto", cfg.AccessTokenTTL),
-		cf:       cf,
-		hashKey:  hk[:],
 		govIDKey: gk[:],
 	}
 	if cfg.GoogleClientID != "" && cfg.GoogleClientSecret != "" {
@@ -108,6 +92,11 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
+		if n, err := s.RunEarningsBonus(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("maintenance: earnings bonus", "err", err)
+		} else if n > 0 {
+			slog.Info("maintenance: earnings bonus days processed", "days", n)
+		}
 		tag, err := s.db.Exec(ctx, `DELETE FROM refresh_tokens WHERE expires_at < now() - interval '1 day'`)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("maintenance: purge refresh tokens", "err", err)
@@ -133,7 +122,7 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok": true, "cashfree_mock": s.cf.IsMock(), "google_oauth": s.google != nil,
+			"ok": true, "google_oauth": s.google != nil,
 			"coin_name": coinName, "coin_symbol": coinSymbol,
 		})
 	})
@@ -159,6 +148,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/placement", admin(s.handlePlacementPreview))
 	mux.Handle("POST /api/me/downline", admin(s.handleAddDownline))
 	mux.Handle("GET /api/me/wallets", authed(s.handleMyWallets))
+	mux.Handle("GET /api/me/bonus", authed(s.handleMyBonus))
 	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))
 
 	// Staking
@@ -167,17 +157,16 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
 	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
 
-	// Bank accounts (Cashfree)
-	mux.Handle("GET /api/bank-accounts", authed(s.handleListBankAccounts))
-	mux.Handle("POST /api/bank-accounts", verified(s.handleAddBankAccount))
-	mux.Handle("POST /api/bank-accounts/{id}/verify", verified(s.handleReverifyBankAccount))
-	mux.Handle("POST /api/bank-accounts/{id}/primary", authed(s.handleSetPrimaryBankAccount))
-	mux.Handle("DELETE /api/bank-accounts/{id}", authed(s.handleDeleteBankAccount))
-
 	// Admin
 	mux.Handle("GET /api/admin/stats", admin(s.handleAdminStats))
 	mux.Handle("GET /api/admin/users", admin(s.handleAdminListUsers))
 	mux.Handle("GET /api/admin/users/{id}", admin(s.handleAdminGetUser))
+	mux.Handle("GET /api/admin/users/{id}/bonus", admin(s.handleAdminUserBonus))
+	// Earnings-backed bonus (paid only from recorded earnings).
+	mux.Handle("GET /api/admin/bonus", admin(s.handleAdminBonus))
+	mux.Handle("POST /api/admin/bonus/earnings", admin(s.handleAdminAddEarnings))
+	mux.Handle("PUT /api/admin/bonus/settings", admin(s.handleAdminBonusSettings))
+	mux.Handle("POST /api/admin/bonus/run", admin(s.handleAdminRunBonus))
 	mux.Handle("PATCH /api/admin/users/{id}", admin(s.handleAdminUpdateUser))
 	mux.Handle("POST /api/admin/users/{id}/balance", admin(s.handleAdminAdjustBalance))
 	mux.Handle("GET /api/admin/plans", admin(s.handleAdminListPlans))
@@ -189,7 +178,6 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/admin/stake-requests", admin(s.handleAdminListStakeRequests))
 	mux.Handle("POST /api/admin/stake-requests/{id}/approve", admin(s.handleAdminApproveStake))
 	mux.Handle("POST /api/admin/stake-requests/{id}/reject", admin(s.handleAdminRejectStake))
-	mux.Handle("GET /api/admin/bank-accounts", admin(s.handleAdminListBankAccounts))
 	mux.Handle("GET /api/admin/audit-logs", admin(s.handleAdminAuditLogs))
 	mux.Handle("GET /api/admin/settings/welcome-bonus", admin(s.handleAdminGetWelcomeBonus))
 	mux.Handle("PUT /api/admin/settings/welcome-bonus", admin(s.handleAdminUpdateWelcomeBonus))

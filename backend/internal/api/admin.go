@@ -14,27 +14,26 @@ import (
 
 func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	var users, blocked, activeStakes, verifiedBanks int
+	var users, blocked, activeStakes int
 	var walletTotal, staked, accrued, committed string
 	err := s.db.QueryRow(ctx, `
 		SELECT (SELECT count(*) FROM users),
 		       (SELECT count(*) FROM users WHERE status = 'blocked'),
 		       (SELECT count(*) FROM stakes WHERE status = 'active'),
-		       (SELECT count(*) FROM bank_accounts WHERE status = 'verified'),
 		       (SELECT COALESCE(SUM(balance), 0)::text FROM wallets WHERE asset = $1),
 		       st.staked, st.accrued, st.committed
 		FROM (SELECT COALESCE(SUM(s.amount), 0)::text AS staked,
 		             COALESCE(SUM(s.monthly_reward * stake_months_elapsed(s.started_at, s.tenure_months, now())), 0)::text AS accrued,
 		             COALESCE(SUM(s.monthly_reward * s.tenure_months), 0)::text AS committed
 		      FROM stakes s WHERE s.status = 'active' AND s.asset = $1) st`, coinSymbol).
-		Scan(&users, &blocked, &activeStakes, &verifiedBanks, &walletTotal, &staked, &accrued, &committed)
+		Scan(&users, &blocked, &activeStakes, &walletTotal, &staked, &accrued, &committed)
 	if err != nil {
 		serverError(w, err, "stats")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"coin": coinSymbol, "users": users, "blocked_users": blocked, "active_stakes": activeStakes,
-		"verified_bank_accounts": verifiedBanks, "wallet_total": walletTotal, "staked_total": staked,
+		"wallet_total": walletTotal, "staked_total": staked,
 		"rewards_accrued": accrued, "rewards_committed": committed,
 	})
 }
@@ -108,12 +107,7 @@ func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "stakes")
 		return
 	}
-	banks, err := s.userBankAccounts(ctx, id)
-	if err != nil {
-		serverError(w, err, "banks")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": user, "wallets": wallets, "stakes": stakes, "bank_accounts": banks})
+	writeJSON(w, http.StatusOK, map[string]any{"user": user, "wallets": wallets, "stakes": stakes})
 }
 
 type adminUpdateUserReq struct {
@@ -377,7 +371,7 @@ func (s *Server) handleAdminUpdatePlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list[0])
 }
 
-// ---------- Stakes / bank accounts / audit ----------
+// ---------- Stakes / audit ----------
 
 type adminStakeRow struct {
 	UserEmail string `db:"user_email" json:"user_email"`
@@ -399,24 +393,6 @@ func (s *Server) handleAdminListStakes(w http.ResponseWriter, r *http.Request) {
 		ORDER BY s.requested_at DESC LIMIT $2 OFFSET $3`, status, limit, offset)
 	if err != nil {
 		serverError(w, err, "list stakes")
-		return
-	}
-	writeJSON(w, http.StatusOK, list)
-}
-
-type adminBankRow struct {
-	UserEmail string `db:"user_email" json:"user_email"`
-	bankRow
-}
-
-func (s *Server) handleAdminListBankAccounts(w http.ResponseWriter, r *http.Request) {
-	limit, offset := pagination(r)
-	list, err := queryList[adminBankRow](r.Context(), s.db, `
-		SELECT u.email AS user_email, `+bankCols+`
-		FROM bank_accounts b JOIN users u ON u.id = b.user_id
-		ORDER BY b.created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
-	if err != nil {
-		serverError(w, err, "list bank accounts")
 		return
 	}
 	writeJSON(w, http.StatusOK, list)

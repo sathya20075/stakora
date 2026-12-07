@@ -7,3 +7,5 @@ backend/server.exe
 backend/bin/
 *.exe
 .DS_Store
+*backup*.sql
+*.dump

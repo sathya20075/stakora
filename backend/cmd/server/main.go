@@ -88,7 +88,7 @@ func main() {
 	}
 
 	go func() {
-		slog.Info("listening", "addr", httpSrv.Addr, "env", cfg.Env, "cashfree", cfg.CashfreeEnv)
+		slog.Info("listening", "addr", httpSrv.Addr, "env", cfg.Env)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("server", "err", err)
 			stop()
