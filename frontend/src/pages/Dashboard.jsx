@@ -9,7 +9,8 @@ import BinaryTree from '../components/BinaryTree.jsx';
 import CryptoId from '../components/CryptoId.jsx';
 
 const KIND_LABELS = {
-  admin_credit: 'Deposit',
+  deposit: 'Deposit',
+  admin_credit: 'Credit by admin',
   admin_debit: 'Withdrawal',
   stake_lock: 'Staked (held)',
   stake_refund: 'Stake request rejected (refund)',
@@ -58,7 +59,7 @@ export default function Dashboard() {
         <div className="card stat">
           <div className="muted">{COIN.name} balance</div>
           <div className="big"><CoinAmount value={wallet.balance} /></div>
-          <div className="muted small">Available to stake</div>
+          <div className="row spread"><span className="muted small">Available to stake</span><Link to="/deposit" className="btn small primary">Deposit</Link></div>
         </div>
         <div className="card stat">
           <div className="muted">Staked</div>

@@ -1,0 +1,465 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math/big"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ---------- Deposit requests ----------
+//
+// A user sends BDX to Stakora's wallet address outside the app, then claims it
+// here with the transaction ID. Nothing is credited until an admin has checked
+// the transfer arrived and approves the request.
+
+const (
+	depositsKey        = "deposits"
+	maxPendingDeposits = 5
+	maxDepositAmount   = 100_000_000 // per request, guards against typos
+	depositKind        = "deposit"
+)
+
+var (
+	txHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// Beldex addresses are base58; standard, integrated and sub-addresses are ~95-110 chars.
+	bdxAddressRe = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{90,120}$`)
+)
+
+type depositSetting struct {
+	Enabled      bool   `json:"enabled"`
+	Address      string `json:"address"`
+	Instructions string `json:"instructions"`
+}
+
+func loadDepositSetting(ctx context.Context, q dbtx) (*depositSetting, error) {
+	var raw []byte
+	err := q.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, depositsKey).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &depositSetting{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st depositSetting
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
+
+func (st *depositSetting) open() bool { return st.Enabled && st.Address != "" }
+
+type depositRow struct {
+	ID             string     `db:"id" json:"id"`
+	Status         string     `db:"status" json:"status"`
+	Amount         string     `db:"amount" json:"amount"`
+	CreditedAmount *string    `db:"credited_amount" json:"credited_amount"`
+	TxHash         string     `db:"tx_hash" json:"tx_hash"`
+	UserNote       *string    `db:"user_note" json:"user_note"`
+	RequestedAt    time.Time  `db:"requested_at" json:"requested_at"`
+	DecidedAt      *time.Time `db:"decided_at" json:"decided_at"`
+	DecidedBy      *string    `db:"decided_by" json:"decided_by"`
+	RejectReason   *string    `db:"reject_reason" json:"reject_reason"`
+}
+
+const depositCols = `d.id::text AS id, d.status, d.amount::text AS amount, d.credited_amount::text AS credited_amount,
+	d.tx_hash, d.user_note, d.requested_at, d.decided_at, dd.username AS decided_by, d.reject_reason`
+
+const depositFrom = `FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by`
+
+// ---------- user endpoints ----------
+
+// handleDepositInfo tells the app whether deposits are open and where to send BDX.
+func (s *Server) handleDepositInfo(w http.ResponseWriter, r *http.Request) {
+	st, err := loadDepositSetting(r.Context(), s.db)
+	if err != nil {
+		serverError(w, err, "load deposit settings")
+		return
+	}
+	res := map[string]any{"open": st.open(), "coin_symbol": coinSymbol, "max_pending": maxPendingDeposits}
+	if st.open() {
+		res["address"] = st.Address
+		res["instructions"] = st.Instructions
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleMyDeposits(w http.ResponseWriter, r *http.Request) {
+	limit, offset := pagination(r)
+	list, err := queryList[depositRow](r.Context(), s.db, `SELECT `+depositCols+` `+depositFrom+`
+		WHERE d.user_id = $1 ORDER BY d.requested_at DESC LIMIT $2 OFFSET $3`, currentUser(r).ID, limit, offset)
+	if err != nil {
+		serverError(w, err, "list deposits")
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+type createDepositReq struct {
+	Amount string `json:"amount"`
+	TxHash string `json:"tx_hash"`
+	Note   string `json:"note"`
+}
+
+func validDepositAmount(a string) bool {
+	if !positiveAmount(a) {
+		return false
+	}
+	f, ok := new(big.Float).SetString(a)
+	return ok && f.Cmp(big.NewFloat(maxDepositAmount)) <= 0
+}
+
+// handleCreateDeposit records a deposit request. Nothing is credited yet.
+func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
+	var req createDepositReq
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	req.Amount = strings.TrimSpace(req.Amount)
+	req.TxHash = strings.ToLower(strings.TrimSpace(req.TxHash))
+	req.Note = strings.TrimSpace(req.Note)
+	switch {
+	case !validDepositAmount(req.Amount):
+		writeError(w, http.StatusBadRequest, "amount must be a positive number with up to 8 decimals")
+		return
+	case !txHashRe.MatchString(req.TxHash):
+		writeError(w, http.StatusBadRequest, "transaction ID must be the 64-character hash from your wallet or exchange")
+		return
+	case utf8.RuneCountInString(req.Note) > 200:
+		writeError(w, http.StatusBadRequest, "note must be at most 200 characters")
+		return
+	}
+	ctx := r.Context()
+	st, err := loadDepositSetting(ctx, s.db)
+	if err != nil {
+		serverError(w, err, "load deposit settings")
+		return
+	}
+	if !st.open() {
+		writeError(w, http.StatusBadRequest, "deposits are not open yet")
+		return
+	}
+	userID := currentUser(r).ID
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		serverError(w, err, "begin tx")
+		return
+	}
+	defer tx.Rollback(ctx)
+	// Serialise this user's requests so the pending cap cannot be raced.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID); err != nil {
+		serverError(w, err, "lock user")
+		return
+	}
+	var pending int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM deposits WHERE user_id = $1 AND status = 'pending'`, userID).Scan(&pending); err != nil {
+		serverError(w, err, "count pending")
+		return
+	}
+	if pending >= maxPendingDeposits {
+		writeError(w, http.StatusBadRequest, "you already have deposit requests waiting; please wait for an admin to review them")
+		return
+	}
+	var id string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO deposits (user_id, asset, amount, tx_hash, user_note)
+		VALUES ($1, $2, $3::numeric, $4, $5) RETURNING id::text`,
+		userID, coinSymbol, req.Amount, req.TxHash, nullIfEmpty(req.Note)).Scan(&id)
+	if isUniqueViolationOn(err, "deposits_tx_hash_once") {
+		writeError(w, http.StatusConflict, "this transaction ID has already been submitted")
+		return
+	}
+	if err != nil {
+		serverError(w, err, "insert deposit")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		serverError(w, err, "commit")
+		return
+	}
+	s.audit(ctx, userID, "deposit.request", id, map[string]string{"amount": req.Amount, "tx_hash": req.TxHash}, s.clientIP(r))
+	s.writeDeposit(w, r, http.StatusCreated, id)
+}
+
+func (s *Server) writeDeposit(w http.ResponseWriter, r *http.Request, status int, id string) {
+	list, err := queryList[depositRow](r.Context(), s.db, `SELECT `+depositCols+` `+depositFrom+` WHERE d.id = $1`, id)
+	if err != nil || len(list) == 0 {
+		serverError(w, err, "reload deposit")
+		return
+	}
+	writeJSON(w, status, list[0])
+}
+
+// ---------- admin endpoints ----------
+
+type adminDepositRow struct {
+	depositRow
+	UserID        string  `db:"user_id" json:"user_id"`
+	UserName      string  `db:"user_name" json:"user_name"`
+	Username      *string `db:"username" json:"username"`
+	CryptoID      string  `db:"crypto_id" json:"crypto_id"`
+	Email         string  `db:"email" json:"email"`
+	UserStatus    string  `db:"user_status" json:"user_status"`
+	WalletBalance string  `db:"wallet_balance" json:"wallet_balance"`
+}
+
+// handleAdminListDeposits: ?status=pending (default) | approved | rejected | all, ?q= search.
+func (s *Server) handleAdminListDeposits(w http.ResponseWriter, r *http.Request) {
+	limit, offset := pagination(r)
+	status := r.URL.Query().Get("status")
+	switch status {
+	case "", "pending":
+		status = "pending"
+	case "approved", "rejected", "all":
+	default:
+		writeError(w, http.StatusBadRequest, "status must be pending, approved, rejected or all")
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(q) > 100 {
+		q = q[:100]
+	}
+	order := "d.requested_at ASC" // work the queue oldest first
+	if status != "pending" {
+		order = "COALESCE(d.decided_at, d.requested_at) DESC"
+	}
+	list, err := queryList[adminDepositRow](r.Context(), s.db, `
+		SELECT `+depositCols+`,
+		       u.id::text AS user_id, u.full_name AS user_name, u.username, u.crypto_id, u.email, u.status AS user_status,
+		       COALESCE((SELECT balance FROM wallets wl WHERE wl.user_id = u.id AND wl.asset = d.asset), 0)::text AS wallet_balance
+		`+depositFrom+` JOIN users u ON u.id = d.user_id
+		WHERE ($1 = 'all' OR d.status = $1)
+		  AND ($2 = '' OR u.full_name ILIKE $3 OR u.username ILIKE $3 OR u.email ILIKE $3
+		       OR u.crypto_id ILIKE $3 OR d.tx_hash ILIKE $3)
+		ORDER BY `+order+` LIMIT $4 OFFSET $5`, status, q, "%"+escapeLike(q)+"%", limit, offset)
+	if err != nil {
+		serverError(w, err, "list deposits")
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// loadPendingDeposit locks a deposit request; writes 404/409 and returns ok=false otherwise.
+func loadPendingDeposit(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id string) (userID, amount string, ok bool) {
+	var status string
+	var decidedBy *string
+	err := tx.QueryRow(r.Context(), `
+		SELECT d.user_id::text, d.amount::text, d.status, dd.username
+		FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by
+		WHERE d.id = $1 FOR UPDATE OF d`, id).Scan(&userID, &amount, &status, &decidedBy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "deposit request not found")
+		return "", "", false
+	}
+	if err != nil {
+		serverError(w, err, "load deposit")
+		return "", "", false
+	}
+	if status != "pending" {
+		by := ""
+		if decidedBy != nil {
+			by = " by @" + *decidedBy
+		}
+		writeError(w, http.StatusConflict, "this deposit was already "+status+by)
+		return "", "", false
+	}
+	return userID, amount, true
+}
+
+type approveDepositReq struct {
+	// Optional: the amount actually received, if it differs from the claim.
+	Amount string `json:"amount"`
+}
+
+// handleAdminApproveDeposit credits the user's wallet with the amount received.
+func (s *Server) handleAdminApproveDeposit(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req approveDepositReq
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if len(bytes.TrimSpace(body)) > 0 { // the body is optional
+		dec := json.NewDecoder(bytes.NewReader(body))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil || dec.More() {
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
+	}
+	req.Amount = strings.TrimSpace(req.Amount)
+	if req.Amount != "" && !validDepositAmount(req.Amount) {
+		writeError(w, http.StatusBadRequest, "amount must be a positive number with up to 8 decimals")
+		return
+	}
+	ctx := r.Context()
+	actor := currentUser(r).ID
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		serverError(w, err, "begin tx")
+		return
+	}
+	defer tx.Rollback(ctx)
+	userID, claimed, ok := loadPendingDeposit(w, r, tx, id)
+	if !ok {
+		return
+	}
+	credit := claimed
+	if req.Amount != "" {
+		credit = req.Amount
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE deposits SET status = 'approved', credited_amount = $3::numeric, decided_at = now(), decided_by = $2
+		WHERE id = $1`, id, actor, credit); err != nil {
+		serverError(w, err, "approve deposit")
+		return
+	}
+	if err := creditWallet(ctx, tx, userID, coinSymbol, credit); err != nil {
+		serverError(w, err, "credit wallet")
+		return
+	}
+	if err := addLedger(ctx, tx, userID, coinSymbol, credit, false, depositKind, &id, "Deposit approved"); err != nil {
+		serverError(w, err, "ledger")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		serverError(w, err, "commit")
+		return
+	}
+	s.audit(ctx, actor, "admin.deposit_approve", id,
+		map[string]string{"user_id": userID, "claimed": claimed, "credited": credit}, s.clientIP(r))
+	s.writeDeposit(w, r, http.StatusOK, id)
+}
+
+// handleAdminRejectDeposit rejects a request; nothing was credited, so nothing is reversed.
+func (s *Server) handleAdminRejectDeposit(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req rejectStakeReq
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if n := utf8.RuneCountInString(reason); n < 3 || n > 200 {
+		writeError(w, http.StatusBadRequest, "please give a reason of 3-200 characters (the user will see it)")
+		return
+	}
+	ctx := r.Context()
+	actor := currentUser(r).ID
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		serverError(w, err, "begin tx")
+		return
+	}
+	defer tx.Rollback(ctx)
+	userID, amount, ok := loadPendingDeposit(w, r, tx, id)
+	if !ok {
+		return
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE deposits SET status = 'rejected', reject_reason = $3, decided_at = now(), decided_by = $2
+		WHERE id = $1`, id, actor, reason); err != nil {
+		serverError(w, err, "reject deposit")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		serverError(w, err, "commit")
+		return
+	}
+	s.audit(ctx, actor, "admin.deposit_reject", id,
+		map[string]string{"user_id": userID, "amount": amount, "reason": reason}, s.clientIP(r))
+	s.writeDeposit(w, r, http.StatusOK, id)
+}
+
+func (s *Server) handleAdminGetDepositSettings(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	st, err := loadDepositSetting(ctx, s.db)
+	if err != nil {
+		serverError(w, err, "load deposit settings")
+		return
+	}
+	var pendingCount int
+	var pendingAmount, approvedTotal string
+	if err := s.db.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE status = 'pending'),
+		       COALESCE(SUM(amount) FILTER (WHERE status = 'pending'), 0)::text,
+		       COALESCE(SUM(credited_amount) FILTER (WHERE status = 'approved'), 0)::text
+		FROM deposits WHERE asset = $1`, coinSymbol).Scan(&pendingCount, &pendingAmount, &approvedTotal); err != nil {
+		serverError(w, err, "deposit totals")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"settings": st, "coin_symbol": coinSymbol,
+		"pending_count": pendingCount, "pending_amount": pendingAmount, "approved_total": approvedTotal,
+	})
+}
+
+type updateDepositSettingsReq struct {
+	Enabled      *bool   `json:"enabled"`
+	Address      *string `json:"address"`
+	Instructions *string `json:"instructions"`
+}
+
+func (s *Server) handleAdminUpdateDepositSettings(w http.ResponseWriter, r *http.Request) {
+	var req updateDepositSettingsReq
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	ctx := r.Context()
+	st, err := loadDepositSetting(ctx, s.db)
+	if err != nil {
+		serverError(w, err, "load deposit settings")
+		return
+	}
+	if req.Address != nil {
+		a := strings.TrimSpace(*req.Address)
+		if a != "" && !bdxAddressRe.MatchString(a) {
+			writeError(w, http.StatusBadRequest, "that does not look like a "+coinSymbol+" wallet address")
+			return
+		}
+		st.Address = a
+	}
+	if req.Instructions != nil {
+		t := strings.TrimSpace(*req.Instructions)
+		if utf8.RuneCountInString(t) > 500 {
+			writeError(w, http.StatusBadRequest, "instructions must be at most 500 characters")
+			return
+		}
+		st.Instructions = t
+	}
+	if req.Enabled != nil {
+		st.Enabled = *req.Enabled
+	}
+	if st.Enabled && st.Address == "" {
+		writeError(w, http.StatusBadRequest, "set Stakora's "+coinSymbol+" wallet address before opening deposits")
+		return
+	}
+	raw, _ := json.Marshal(st)
+	actor := currentUser(r).ID
+	if _, err := s.db.Exec(ctx, `
+		INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ($1, $2::jsonb, now(), $3)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+		depositsKey, string(raw), actor); err != nil {
+		serverError(w, err, "save deposit settings")
+		return
+	}
+	s.audit(ctx, actor, "admin.deposit_settings", depositsKey, st, s.clientIP(r))
+	s.handleAdminGetDepositSettings(w, r)
+}

@@ -19,6 +19,7 @@ export default function Layout() {
         </div>
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>
+          <NavLink to="/deposit">Deposit</NavLink>
           <NavLink to="/staking">Staking</NavLink>
           {user?.role === 'admin' && <NavLink to="/team/add">Add User</NavLink>}
           <NavLink to="/profile">Profile</NavLink>

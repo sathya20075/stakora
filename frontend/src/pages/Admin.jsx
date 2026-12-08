@@ -3,6 +3,7 @@ import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
 import Operations from '../components/Operations.jsx';
+import DepositRequests from '../components/DepositRequests.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import { COIN, fmtCoin, fmtDay, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
@@ -19,7 +20,7 @@ export default function Admin() {
           <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{t}</button>
         ))}
       </div>
-      {tab === 'Operations' && <Operations />}
+      {tab === 'Operations' && <><DepositRequests /><Operations /></>}
       {tab === 'Overview' && <Overview />}
       {tab === 'Earnings bonus' && <EarningsBonusAdmin />}
       {tab === 'Users' && <Users />}

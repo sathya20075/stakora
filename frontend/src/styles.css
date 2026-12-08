@@ -269,3 +269,9 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 .ops .search input { min-width: 16rem; }
 .reject-box { display: flex; flex-direction: column; gap: .4rem; min-width: 14rem; }
 .alert.pending-note { background: #2a2410; color: #fde68a; border: 1px solid #6b5410; }
+
+/* deposits */
+.deposit-address { word-break: break-all; padding: .7rem .8rem; margin: .4rem 0 .6rem; border: 1px dashed var(--accent); border-radius: 8px; font-size: .85rem; user-select: all; }
+.deposit-instructions { margin-top: .8rem; padding: .6rem .8rem; border-left: 3px solid var(--accent); }
+.tx-hash { word-break: break-all; display: inline-block; max-width: 18rem; }
+.card.inset { box-shadow: none; border: 1px solid var(--border); margin-bottom: 1rem; }
