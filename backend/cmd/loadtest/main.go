@@ -28,7 +28,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"xcrypto/internal/security"
+	"makeadeal/internal/security"
 )
 
 const (

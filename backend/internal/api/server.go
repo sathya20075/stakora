@@ -14,8 +14,8 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 
-	"xcrypto/internal/config"
-	"xcrypto/internal/security"
+	"makeadeal/internal/config"
+	"makeadeal/internal/security"
 )
 
 type Server struct {
@@ -41,7 +41,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
 	s := &Server{
 		cfg:      cfg,
 		db:       pool,
-		jwt:      security.NewJWTManager(cfg.JWTSecret, "x-crypto", cfg.AccessTokenTTL),
+		jwt:      security.NewJWTManager(cfg.JWTSecret, "makeadeal", cfg.AccessTokenTTL),
 		govIDKey: gk[:],
 	}
 	if cfg.GoogleClientID != "" && cfg.GoogleClientSecret != "" {

@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"xcrypto/internal/security"
+	"makeadeal/internal/security"
 )
 
 // Unambiguous characters only (no 0/O, 1/l/I) so the password is easy to share.

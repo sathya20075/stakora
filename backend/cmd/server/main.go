@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"xcrypto/internal/api"
-	"xcrypto/internal/config"
-	"xcrypto/internal/db"
+	"makeadeal/internal/api"
+	"makeadeal/internal/config"
+	"makeadeal/internal/db"
 )
 
 func main() {

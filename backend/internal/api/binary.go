@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"xcrypto/internal/security"
+	"makeadeal/internal/security"
 )
 
 // ---------- binary tree placement ----------

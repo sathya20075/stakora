@@ -174,7 +174,7 @@ tr.muted td { color: var(--muted); }
 /* Large, faint logo fixed behind the page content */
 .watermark {
   position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background: url('/xcrypto-logo.svg') no-repeat center 55% / min(78vmin, 720px);
+  background: url('/makeadeal-logo.svg') no-repeat center 55% / min(78vmin, 720px);
   opacity: .07;
 }
 .page, .auth-card { position: relative; z-index: 1; }

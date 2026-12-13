@@ -1,4 +1,4 @@
-module xcrypto
+module makeadeal
 
 go 1.22
 

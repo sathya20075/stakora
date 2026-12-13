@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 
-	"xcrypto/internal/security"
+	"makeadeal/internal/security"
 )
 
 const (

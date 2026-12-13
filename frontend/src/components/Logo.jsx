@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { COIN, fmtCoin } from '../coin.js';
 
 // BELDEX coin mark: gold coin with an inset ring and a stylised X.
-// Same artwork as public/xcrypto-logo.svg (used for the favicon and page watermark).
+// Same artwork as public/makeadeal-logo.svg (used for the favicon and page watermark).
 export function XLogo({ size = 20, className = '', title }) {
   const id = useId().replace(/:/g, '');
   return (

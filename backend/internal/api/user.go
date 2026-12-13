@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"xcrypto/internal/security"
+	"makeadeal/internal/security"
 )
 
 func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {

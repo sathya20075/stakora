@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"xcrypto/internal/govid"
-	"xcrypto/internal/security"
+	"makeadeal/internal/govid"
+	"makeadeal/internal/security"
 )
 
 // govIDConstraint is the unique index that enforces one government ID per account.
