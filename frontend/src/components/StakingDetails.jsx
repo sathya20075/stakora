@@ -5,6 +5,7 @@ export function stakeStatus(s) {
   if (s.status === 'pending') return { label: 'Awaiting approval', cls: 'pending' };
   if (s.status === 'rejected') return { label: 'Rejected', cls: 'rejected' };
   if (s.status === 'redeemed') return { label: 'Withdrawn', cls: 'redeemed' };
+  if (s.status === 'withdrawn') return { label: s.withdrawal_status === 'paid' ? 'Withdrawn early' : 'Early withdrawal processing', cls: 'redeemed' };
   return s.redeemable ? { label: 'Matured', cls: 'pending' } : { label: 'Active', cls: 'active' };
 }
 
@@ -19,7 +20,7 @@ function StakeDetailCard({ s, livePrice }) {
   const pct = (part) => (toUnits(s.amount) > 0n ? Number((part * 10000n) / toUnits(s.amount)) / 100 : 0);
   const monthlyBdxNow = usd && livePrice ? usdtToBdx(s.monthly_usd, livePrice) : null;
   const totalBdxNow = usd && livePrice ? usdtToBdx(s.total_reward_usd, livePrice) : null;
-  const approved = s.status === 'active' || s.status === 'redeemed';
+  const approved = s.status === 'active' || s.status === 'redeemed' || s.status === 'withdrawn';
 
   return (
     <div className="card stake-detail">

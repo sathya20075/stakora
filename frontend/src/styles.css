@@ -284,3 +284,7 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 .pay-options legend { padding: 0 0.25rem; }
 .pay-options .radio { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0.35rem 0; font-weight: normal; cursor: pointer; }
 .pay-options .radio input { width: auto; margin-top: 0.2rem; }
+
+/* Emergency withdrawal panel on a stake card */
+.card.emergency { margin-top: .8rem; }
+.card.emergency table td { padding: .35rem .5rem; }

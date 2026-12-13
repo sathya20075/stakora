@@ -401,7 +401,7 @@ func (s *Server) handleAdminListStakes(w http.ResponseWriter, r *http.Request) {
 	limit, offset := pagination(r)
 	status := r.URL.Query().Get("status")
 	switch status {
-	case "pending", "active", "rejected", "redeemed":
+	case "pending", "active", "rejected", "redeemed", "withdrawn":
 	default:
 		status = ""
 	}

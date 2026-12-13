@@ -100,7 +100,7 @@ func (s *Server) runBonusDay(ctx context.Context, day time.Time, rate string) er
 		CREATE TEMP TABLE bonus_due ON COMMIT DROP AS
 		SELECT user_id, SUM(amount) AS base, ROUND(SUM(amount) * $2::numeric / 100 / 365, 8) AS due
 		FROM stakes
-		WHERE status IN ('active', 'redeemed') AND asset = $3
+		WHERE status IN ('active', 'redeemed', 'withdrawn') AND asset = $3
 		  AND started_at < ($1::date + 1)
 		  AND (redeemed_at IS NULL OR redeemed_at >= ($1::date + 1))
 		GROUP BY user_id

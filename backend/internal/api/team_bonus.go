@@ -68,7 +68,7 @@ const legVolumesSQL = `
 	WITH RECURSIVE st AS (
 		SELECT s.user_id, s.usdt_amount AS amt
 		FROM stakes s
-		WHERE s.status IN ('active', 'redeemed') AND s.usdt_amount IS NOT NULL
+		WHERE s.status IN ('active', 'redeemed', 'withdrawn') AND s.usdt_amount IS NOT NULL
 		  AND s.started_at >= $1 AND s.started_at < $2
 	), up AS (
 		SELECT u.placement_parent_id AS anc, u.placement_side AS side, st.amt
@@ -256,7 +256,7 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		SELECT COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'L'), 0)::text,
 		       COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'R'), 0)::text
 		FROM leg JOIN stakes s ON s.user_id = leg.id
-		WHERE s.status IN ('active', 'redeemed') AND s.usdt_amount IS NOT NULL
+		WHERE s.status IN ('active', 'redeemed', 'withdrawn') AND s.usdt_amount IS NOT NULL
 		  AND s.started_at >= $2 AND s.started_at < $3`,
 		userID, monthStart, monthStart.AddDate(0, 1, 0)).Scan(&left, &right); err != nil {
 		return nil, err

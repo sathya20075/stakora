@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
 import Operations from '../components/Operations.jsx';
 import DepositRequests from '../components/DepositRequests.jsx';
+import WithdrawalRequests from '../components/WithdrawalRequests.jsx';
 import DepositRegister from '../components/DepositRegister.jsx';
 import ChainDepositsAdmin from '../components/ChainDepositsAdmin.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
@@ -24,7 +25,7 @@ export default function Admin() {
           <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{t}</button>
         ))}
       </div>
-      {tab === 'Operations' && <><DepositRequests /><Operations /></>}
+      {tab === 'Operations' && <><DepositRequests /><WithdrawalRequests /><Operations /></>}
       {tab === 'Deposits' && <><ChainDepositsAdmin /><DepositRegister /></>}
       {tab === 'Overview' && <Overview />}
       {tab === 'Earnings bonus' && <EarningsBonusAdmin />}
@@ -497,6 +498,7 @@ function Stakes() {
           <option value="active">Active</option>
           <option value="rejected">Rejected</option>
           <option value="redeemed">Withdrawn</option>
+          <option value="withdrawn">Withdrawn early</option>
         </select>
       </div>
       {error && <div className="alert error">{error}</div>}
@@ -521,7 +523,7 @@ function Stakes() {
                   <td>{s.months_elapsed}/{s.tenure_months}</td>
                   <td className="num pos">{fmtCoin(s.accumulated)}</td>
                   <td className="num">{fmtCoin(s.maturity_value)}</td>
-                  <td><span className={`badge ${s.status}`}>{s.status === 'redeemed' ? 'withdrawn' : s.status}</span></td>
+                  <td><span className={`badge ${s.status}`}>{s.status === 'redeemed' ? 'withdrawn' : s.status === 'withdrawn' ? 'withdrawn early' : s.status}</span></td>
                 </tr>
               ))}
             </tbody>

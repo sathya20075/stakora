@@ -173,6 +173,9 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/stakes", authed(s.handleMyStakes))
 	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
 	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
+	mux.Handle("GET /api/stakes/{id}/emergency-withdrawal", authed(s.handleEmergencyQuote))
+	mux.Handle("POST /api/stakes/{id}/emergency-withdrawal", verified(s.handleEmergencyWithdraw))
+	mux.Handle("GET /api/me/withdrawals", authed(s.handleMyWithdrawals))
 	// Deposits: a user requests BDX from their supervisor (placed-under parent),
 	// who provides it from their own balance; admins can also approve any request.
 	mux.Handle("GET /api/deposits/info", authed(s.handleDepositInfo))
@@ -200,6 +203,9 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/plans", admin(s.handleAdminCreatePlan))
 	mux.Handle("PUT /api/admin/plans/{id}", admin(s.handleAdminUpdatePlan))
 	mux.Handle("GET /api/admin/stakes", admin(s.handleAdminListStakes))
+	mux.Handle("GET /api/admin/withdrawals", admin(s.handleAdminWithdrawals))
+	mux.Handle("POST /api/admin/withdrawals/{id}/paid", admin(s.handleAdminWithdrawalPaid))
+	mux.Handle("POST /api/admin/withdrawals/{id}/reject", admin(s.handleAdminWithdrawalReject))
 	// Operations dashboard: stake requests waiting for approval.
 	mux.Handle("GET /api/admin/operations/summary", admin(s.handleAdminOpsSummary))
 	mux.Handle("GET /api/admin/stake-requests", admin(s.handleAdminListStakeRequests))

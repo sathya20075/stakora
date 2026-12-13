@@ -4,6 +4,7 @@ import {
   COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd,
 } from '../coin.js';
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
+import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
 import WalletBalances from '../components/WalletBalances.jsx';
 
 const EARNING_SPLIT_PCT = 40n; // the 60/40 option takes 40% from the Earning Balance
@@ -179,10 +180,11 @@ function PlanCard({ plan, wallet, onStaked }) {
 
 // ---------------- Stake card ----------------
 
-function StakeCard({ stake, onRedeem }) {
+function StakeCard({ stake, onRedeem, onChanged }) {
   const [showSchedule, setShowSchedule] = useState(false);
   const pctDone = Math.round((stake.months_elapsed / stake.tenure_months) * 100);
   const active = stake.status === 'active';
+  const ran = active || stake.status === 'redeemed' || stake.status === 'withdrawn'; // was approved
 
   const usd = !!stake.monthly_usd; // USD-priced: rewards are USD amounts paid in BDX at the day's price
   const perMonth = usd ? fmtUsd(stake.monthly_usd) : `${fmtCoin(stake.monthly_reward)} ${COIN.symbol}`;
@@ -212,7 +214,7 @@ function StakeCard({ stake, onRedeem }) {
           </div>
         </div>
         <span className={`badge ${stake.status}`}>
-          {active && stake.redeemable ? 'matured' : stake.status === 'redeemed' ? 'withdrawn' : stake.status === 'pending' ? 'awaiting approval' : stake.status}
+          {active && stake.redeemable ? 'matured' : stake.status === 'redeemed' ? 'withdrawn' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? 'awaiting approval' : stake.status}
         </span>
       </div>
 
@@ -242,7 +244,7 @@ function StakeCard({ stake, onRedeem }) {
           Rejected on {fmtDay(stake.decided_at)}: {stake.reject_reason}. {fmtCoin(stake.amount)} {COIN.symbol} was returned to your balance.
         </div>
       )}
-      {(active || stake.status === 'redeemed') && (<>
+      {ran && (<>
       <div className="progress" aria-label={`${stake.months_elapsed} of ${stake.tenure_months} months`}>
         <div style={{ width: `${pctDone}%` }} />
       </div>
@@ -264,7 +266,7 @@ function StakeCard({ stake, onRedeem }) {
       )}
 
       <div className="row">
-        {(active || stake.status === 'redeemed') && <button className="btn small ghost" onClick={() => setShowSchedule((v) => !v)}>
+        {ran && <button className="btn small ghost" onClick={() => setShowSchedule((v) => !v)}>
           {showSchedule ? 'Hide' : 'Show'} monthly schedule
         </button>}
         {stake.redeemable && (
@@ -273,6 +275,7 @@ function StakeCard({ stake, onRedeem }) {
           </button>
         )}
       </div>
+      <EmergencyWithdraw stake={stake} onDone={onChanged} />
 
       {showSchedule && (
         <div className="table-wrap schedule">
@@ -385,7 +388,7 @@ export default function Staking() {
         <div className="card muted">No stakes yet.</div>
       ) : (
         <section className="grid plans">
-          {stakes.map((s) => <StakeCard key={s.id} stake={s} onRedeem={redeem} />)}
+          {stakes.map((s) => <StakeCard key={s.id} stake={s} onRedeem={redeem} onChanged={(msg) => { setError(''); setNotice(msg); load(); }} />)}
         </section>
       )}
     </div>
