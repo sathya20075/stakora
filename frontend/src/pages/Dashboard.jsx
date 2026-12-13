@@ -8,6 +8,7 @@ import StartStaking from '../components/StartStaking.jsx';
 import BinaryTree from '../components/BinaryTree.jsx';
 import CryptoId from '../components/CryptoId.jsx';
 import WalletBalances, { bucketLabel } from '../components/WalletBalances.jsx';
+import StakingDetails from '../components/StakingDetails.jsx';
 
 const KIND_LABELS = {
   deposit: 'Deposit',
@@ -28,6 +29,7 @@ export default function Dashboard() {
   const [ledger, setLedger] = useState([]);
   const [stakes, setStakes] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [livePrice, setLivePrice] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -39,6 +41,8 @@ export default function Dashboard() {
         setLoaded(true);
       })
       .catch((e) => setError(e.message));
+    // The live BDX/USDT price, to show what a monthly return is worth in BDX today.
+    api('/rates/bdx-usdt').then((q) => setLivePrice(q.price)).catch(() => {});
   }, []);
 
   const active = stakes.filter((s) => s.status === 'active');
@@ -78,30 +82,7 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {active.length > 0 && (
-        <section className="card">
-          <h2>Active stakes</h2>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Plan</th><th className="num">Staked</th><th>Start</th><th>End</th><th>Progress</th><th className="num">Rewards paid</th></tr>
-              </thead>
-              <tbody>
-                {active.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.plan_name}</td>
-                    <td className="num"><CoinAmount value={s.amount} /></td>
-                    <td>{fmtDay(s.started_at)}</td>
-                    <td>{fmtDay(s.ends_at)}</td>
-                    <td>{s.months_elapsed}/{s.tenure_months} months</td>
-                    <td className="num pos"><CoinAmount value={s.accumulated} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <StakingDetails stakes={stakes} livePrice={livePrice} />
 
       <BinaryTree user={user} />
 

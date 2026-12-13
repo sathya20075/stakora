@@ -44,37 +44,37 @@ type planRow struct {
 }
 
 type stakeRow struct {
-	ID            string     `db:"id" json:"id"`
-	PlanName      string     `db:"plan_name" json:"plan_name"`
-	FromEarning   string     `db:"from_earning" json:"from_earning"` // part paid from the Earning Balance
-	USDTAmount    *string    `db:"usdt_amount" json:"usdt_amount"`   // package price in USDT (null on older stakes)
-	BDXPrice      *string    `db:"bdx_price" json:"bdx_price"`       // USDT per BDX used to convert
-	Asset         string     `db:"asset" json:"asset"`
-	Amount        string     `db:"amount" json:"amount"`
-	RatePercent   string     `db:"rate_percent" json:"rate_percent"`
-	RatePeriod    string     `db:"rate_period" json:"rate_period"`
-	TenureMonths  int        `db:"tenure_months" json:"tenure_months"`
-	MonthlyReward string     `db:"monthly_reward" json:"monthly_reward"`
-	StartedAt     time.Time  `db:"started_at" json:"started_at"`
-	EndsAt        time.Time  `db:"ends_at" json:"ends_at"`
-	Status        string     `db:"status" json:"status"`
-	MonthsElapsed int        `db:"months_elapsed" json:"months_elapsed"`
-	Accumulated   string     `db:"accumulated" json:"accumulated"`
-	TotalReward   string     `db:"total_reward" json:"total_reward"`
-	MaturityValue string     `db:"maturity_value" json:"maturity_value"`
+	ID            string    `db:"id" json:"id"`
+	PlanName      string    `db:"plan_name" json:"plan_name"`
+	FromEarning   string    `db:"from_earning" json:"from_earning"` // part paid from the Earning Balance
+	USDTAmount    *string   `db:"usdt_amount" json:"usdt_amount"`   // package price in USDT (null on older stakes)
+	BDXPrice      *string   `db:"bdx_price" json:"bdx_price"`       // USDT per BDX used to convert
+	Asset         string    `db:"asset" json:"asset"`
+	Amount        string    `db:"amount" json:"amount"`
+	RatePercent   string    `db:"rate_percent" json:"rate_percent"`
+	RatePeriod    string    `db:"rate_period" json:"rate_period"`
+	TenureMonths  int       `db:"tenure_months" json:"tenure_months"`
+	MonthlyReward string    `db:"monthly_reward" json:"monthly_reward"`
+	StartedAt     time.Time `db:"started_at" json:"started_at"`
+	EndsAt        time.Time `db:"ends_at" json:"ends_at"`
+	Status        string    `db:"status" json:"status"`
+	MonthsElapsed int       `db:"months_elapsed" json:"months_elapsed"`
+	Accumulated   string    `db:"accumulated" json:"accumulated"`
+	TotalReward   string    `db:"total_reward" json:"total_reward"`
+	MaturityValue string    `db:"maturity_value" json:"maturity_value"`
 	// USD-priced packages: the reward is a USD amount, paid monthly in BDX at
 	// that day's price. total_reward / maturity_value above are BDX estimates
 	// at the staking-day price.
-	MonthlyUSD        *string `db:"monthly_usd" json:"monthly_usd"`
-	TotalRewardUSD    *string `db:"total_reward_usd" json:"total_reward_usd"`
-	MaturityValueUSD  *string `db:"maturity_value_usd" json:"maturity_value_usd"`
-	RewardsPaidMonths int     `db:"rewards_paid_months" json:"rewards_paid_months"`
-	NextCreditAt  *time.Time `db:"next_credit_at" json:"next_credit_at"`
-	RedeemedAt    *time.Time `db:"redeemed_at" json:"redeemed_at"`
-	Redeemable    bool       `db:"redeemable" json:"redeemable"`
-	RequestedAt   time.Time  `db:"requested_at" json:"requested_at"`
-	DecidedAt     *time.Time `db:"decided_at" json:"decided_at"`
-	RejectReason  *string    `db:"reject_reason" json:"reject_reason"`
+	MonthlyUSD        *string    `db:"monthly_usd" json:"monthly_usd"`
+	TotalRewardUSD    *string    `db:"total_reward_usd" json:"total_reward_usd"`
+	MaturityValueUSD  *string    `db:"maturity_value_usd" json:"maturity_value_usd"`
+	RewardsPaidMonths int        `db:"rewards_paid_months" json:"rewards_paid_months"`
+	NextCreditAt      *time.Time `db:"next_credit_at" json:"next_credit_at"`
+	RedeemedAt        *time.Time `db:"redeemed_at" json:"redeemed_at"`
+	Redeemable        bool       `db:"redeemable" json:"redeemable"`
+	RequestedAt       time.Time  `db:"requested_at" json:"requested_at"`
+	DecidedAt         *time.Time `db:"decided_at" json:"decided_at"`
+	RejectReason      *string    `db:"reject_reason" json:"reject_reason"`
 }
 
 const stakeCols = `s.id::text AS id, p.name AS plan_name, s.asset, s.amount::text AS amount,
@@ -157,10 +157,15 @@ type createStakeReq struct {
 	// price has moved it by more than 1 %, the request is refused with the new
 	// quantity so the user can review it.
 	BDXAmount string `json:"bdx_amount"`
-	// Optional: how much BDX to pay from the Earning Balance (at most 40 % of
-	// the BDX needed). The rest comes from the Exchange Balance.
-	FromEarning string `json:"from_earning"`
+	// How to pay: "exchange" (default) = 100 % from the Exchange Balance;
+	// "split" = 60 % from the Exchange Balance and 40 % from the Earning Balance.
+	PaymentOption string `json:"payment_option"`
 }
+
+const (
+	payExchange = "exchange"
+	paySplit    = "split"
+)
 
 // handleCreateStake locks `amount` BDX from the wallet for the plan's tenure.
 // Start and end dates are fixed at this moment and never change.
@@ -189,12 +194,12 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bdx_amount must be a positive number with up to 8 decimals")
 		return
 	}
-	req.FromEarning = strings.TrimSpace(req.FromEarning)
-	if req.FromEarning == "" {
-		req.FromEarning = "0"
+	req.PaymentOption = strings.TrimSpace(req.PaymentOption)
+	if req.PaymentOption == "" {
+		req.PaymentOption = payExchange
 	}
-	if !amountRe.MatchString(req.FromEarning) {
-		writeError(w, http.StatusBadRequest, "the Earning Balance part must be a number with up to 8 decimals")
+	if req.PaymentOption != payExchange && req.PaymentOption != paySplit {
+		writeError(w, http.StatusBadRequest, `payment_option must be "exchange" (100% Exchange Balance) or "split" (60% Exchange + 40% Earning Balance)`)
 		return
 	}
 	ctx := r.Context()
@@ -271,18 +276,16 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 	}
 	priceNote := trimZeros(usdt) + " " + quoteCurrency + " at " + quote.Price + " " + quoteCurrency + "/" + coinSymbol + " on " + quote.Source
 
-	// Split the payment: up to 40 % from the Earning Balance, the rest from the
-	// Exchange Balance.
-	var withinCap bool
-	var fromExchange string
-	if err := tx.QueryRow(ctx, `SELECT $2::numeric * 100 <= $1::numeric * 40, ($1::numeric - $2::numeric)::text`,
-		bdx, req.FromEarning).Scan(&withinCap, &fromExchange); err != nil {
-		serverError(w, err, "split payment")
-		return
-	}
-	if !withinCap {
-		writeError(w, http.StatusBadRequest, "at most 40% of the "+trimZeros(bdx)+" "+coinSymbol+" can be paid from the Earning Balance")
-		return
+	// The payment option: 100 % Exchange Balance, or 60 % Exchange + 40 %
+	// Earning (the 40 % is rounded down, so the Exchange part is never under 60 %).
+	fromEarning, fromExchange := "0", bdx
+	if req.PaymentOption == paySplit {
+		if err := tx.QueryRow(ctx, `
+			SELECT TRUNC($1::numeric * 40 / 100, 8)::text, ($1::numeric - TRUNC($1::numeric * 40 / 100, 8))::text`,
+			bdx).Scan(&fromEarning, &fromExchange); err != nil {
+			serverError(w, err, "split payment")
+			return
+		}
 	}
 	// Verify the available balances before holding anything.
 	var haveExchange, haveEarning string
@@ -297,12 +300,12 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 	}
 	var exchangeShort, earningShort bool
 	if err := tx.QueryRow(ctx, `SELECT $1::numeric < $2::numeric, $3::numeric < $4::numeric`,
-		haveExchange, fromExchange, haveEarning, req.FromEarning).Scan(&exchangeShort, &earningShort); err != nil {
+		haveExchange, fromExchange, haveEarning, fromEarning).Scan(&exchangeShort, &earningShort); err != nil {
 		serverError(w, err, "compare balances")
 		return
 	}
 	if earningShort {
-		writeError(w, http.StatusBadRequest, "your Earning Balance is "+trimZeros(haveEarning)+" "+coinSymbol+", less than the "+trimZeros(req.FromEarning)+" "+coinSymbol+" you chose")
+		writeError(w, http.StatusBadRequest, "the 60/40 option needs "+trimZeros(fromEarning)+" "+coinSymbol+" (40%) from your Earning Balance, which has "+trimZeros(haveEarning)+" "+coinSymbol)
 		return
 	}
 	if exchangeShort {
@@ -310,8 +313,8 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 			trimZeros(fromExchange)+" "+coinSymbol+" must come from your Exchange Balance, which has "+trimZeros(haveExchange)+" "+coinSymbol)
 		return
 	}
-	if positiveAmount(req.FromEarning) {
-		ok, err := debitBucket(ctx, tx, userID, coinSymbol, bucketEarning, req.FromEarning)
+	if positiveAmount(trimZeros(fromEarning)) {
+		ok, err := debitBucket(ctx, tx, userID, coinSymbol, bucketEarning, fromEarning)
 		if err != nil {
 			serverError(w, err, "debit earning")
 			return
@@ -341,7 +344,7 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 		       'pending', now(), $4::numeric, $5::numeric, $6::numeric,
 		       `+monthlyRewardExpr("$5::numeric", "p")+` -- the monthly reward in USD
 		FROM staking_plans p WHERE p.id = $2
-		RETURNING id::text`, userID, req.PlanID, bdx, req.FromEarning, usdt, quote.Price).Scan(&stakeID)
+		RETURNING id::text`, userID, req.PlanID, bdx, fromEarning, usdt, quote.Price).Scan(&stakeID)
 	if err != nil {
 		serverError(w, err, "insert stake")
 		return
@@ -350,7 +353,7 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "ledger")
 		return
 	}
-	if err := addLedgerBucket(ctx, tx, userID, coinSymbol, bucketEarning, req.FromEarning, true, "stake_lock", &stakeID, "Held for stake request: "+priceNote); err != nil {
+	if err := addLedgerBucket(ctx, tx, userID, coinSymbol, bucketEarning, fromEarning, true, "stake_lock", &stakeID, "Held for stake request: "+priceNote); err != nil {
 		serverError(w, err, "ledger")
 		return
 	}
@@ -358,7 +361,7 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, userID, "stake.request", stakeID, map[string]string{"plan_id": req.PlanID, "usdt": usdt, "bdx": bdx, "bdx_price": quote.Price, "from_earning": req.FromEarning}, s.clientIP(r))
+	s.audit(ctx, userID, "stake.request", stakeID, map[string]string{"plan_id": req.PlanID, "usdt": usdt, "bdx": bdx, "bdx_price": quote.Price, "payment_option": req.PaymentOption, "from_earning": fromEarning}, s.clientIP(r))
 
 	list, err := queryList[stakeRow](ctx, s.db, `SELECT `+stakeCols+` `+stakeFrom+` WHERE s.id = $1`, stakeID)
 	if err != nil || len(list) == 0 {

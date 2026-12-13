@@ -278,3 +278,9 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 .qr { display: inline-flex; flex-direction: column; align-items: center; gap: .3rem; padding: .5rem; background: #fff; border-radius: 8px; margin: .4rem 0; }
 .qr img { display: block; image-rendering: pixelated; }
 .deposit-scan { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
+
+/* Staking payment options (100% Exchange or 60/40) */
+.pay-options { border: 1px solid var(--border, #e3e3e3); border-radius: 8px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
+.pay-options legend { padding: 0 0.25rem; }
+.pay-options .radio { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0.35rem 0; font-weight: normal; cursor: pointer; }
+.pay-options .radio input { width: auto; margin-top: 0.2rem; }

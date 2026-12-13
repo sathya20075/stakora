@@ -6,7 +6,7 @@ import {
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
 import WalletBalances from '../components/WalletBalances.jsx';
 
-const EARNING_CAP_PCT = 40n; // at most 40% of a stake can come from the Earning Balance
+const EARNING_SPLIT_PCT = 40n; // the 60/40 option takes 40% from the Earning Balance
 const DEC_RE = /^\d+(\.\d{1,8})?$/;
 const USDT = 'USDT';
 const PRICE_REFRESH_MS = 30000;
@@ -18,7 +18,7 @@ const PRICE_REFRESH_MS = 30000;
 function PlanCard({ plan, wallet, onStaked }) {
   const fixed = toUnits(plan.min_amount) === toUnits(plan.max_amount);
   const [usdt, setUsdt] = useState(fixed ? plan.min_amount : '');
-  const [fromEarning, setFromEarning] = useState('');
+  const [payment, setPayment] = useState('exchange'); // 'exchange' = 100% Exchange, 'split' = 60/40
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -40,19 +40,15 @@ function PlanCard({ plan, wallet, onStaked }) {
   const exchangeBal = toUnits(wallet.exchange_balance ?? wallet.balance ?? '0');
   const earningBal = toUnits(wallet.earning_balance ?? '0');
   const bdxUnits = validAmount ? toUnits(bdx) : 0n;
-  const capUnits = (bdxUnits * EARNING_CAP_PCT) / 100n;
-  const maxEarning = earningBal < capUnits ? earningBal : capUnits;
-  const earnText = String(fromEarning).trim();
-  const validEarning = earnText === '' || DEC_RE.test(earnText);
-  const earnUnits = validEarning && earnText !== '' ? toUnits(earnText) : 0n;
+  // 60/40: 40% from Earning (rounded down, as on the server), the rest from Exchange.
+  const splitEarn = (bdxUnits * EARNING_SPLIT_PCT) / 100n;
+  const earnUnits = payment === 'split' ? splitEarn : 0n;
   const exchangeUnits = bdxUnits - earnUnits;
   const c = COIN.symbol;
   const splitError = !validAmount ? ''
-    : !validEarning ? 'Enter a number with up to 8 decimals'
-      : earnUnits > capUnits ? `At most 40% (${fmtCoin(fromUnits(capUnits))} ${c}) can come from the Earning Balance`
-        : earnUnits > earningBal ? `Your Earning Balance is ${fmtCoin(fromUnits(earningBal))} ${c}`
-          : exchangeUnits > exchangeBal ? `Not enough ${c}: ${fmtCoin(fromUnits(exchangeUnits))} ${c} must come from your Exchange Balance, which has ${fmtCoin(fromUnits(exchangeBal))} ${c}`
-            : '';
+    : earnUnits > earningBal ? `The 60/40 option needs ${fmtCoin(fromUnits(earnUnits))} ${c} from your Earning Balance, which has ${fmtCoin(fromUnits(earningBal))} ${c}`
+      : exchangeUnits > exchangeBal ? `Not enough ${c}: ${fmtCoin(fromUnits(exchangeUnits))} ${c} must come from your Exchange Balance, which has ${fmtCoin(fromUnits(exchangeBal))} ${c}`
+        : '';
   const enough = validAmount && !splitError;
 
   const stake = async () => {
@@ -61,11 +57,10 @@ function PlanCard({ plan, wallet, onStaked }) {
     try {
       const s = await api('/stakes', {
         method: 'POST',
-        body: { plan_id: plan.id, amount: String(usdt).trim(), bdx_amount: bdx, from_earning: fromUnits(earnUnits) },
+        body: { plan_id: plan.id, amount: String(usdt).trim(), bdx_amount: bdx, payment_option: payment },
       });
       setMsg({ type: 'success', text: `Stake request sent: ${fmtCoin(s.amount)} ${c} (${fmtUsd(s.usdt_amount)} at ${fmtPrice(s.bdx_price)} ${USDT}/${c}) is held from your balances until an admin approves it. Your ${s.tenure_months}-month tenure starts on approval.` });
       setConfirming(false);
-      setFromEarning('');
       if (!fixed) setUsdt('');
       onStaked();
     } catch (err) {
@@ -131,24 +126,25 @@ function PlanCard({ plan, wallet, onStaked }) {
       )}
       {!fixed && validUsdt && !inRange && <p className="neg small">Between {fmtCoin(plan.min_amount)} and {fmtCoin(plan.max_amount)} {USDT}.</p>}
 
-      {validAmount && (earningBal > 0n || earnUnits > 0n) && (
-        <label>
-          Pay from Earning Balance ({c}, up to 40%)
-          <div className="row">
-            <input inputMode="decimal" placeholder="0" value={fromEarning}
-              onChange={(e) => { setFromEarning(e.target.value.trim()); setConfirming(false); }} />
-            <button type="button" className="btn small" disabled={maxEarning === 0n}
-              onClick={() => { setFromEarning(fromUnits(maxEarning)); setConfirming(false); }}>
-              Use max
-            </button>
-          </div>
-        </label>
-      )}
       {validAmount && (
-        <p className="muted small">
-          You need <strong>{fmtCoin(bdx)} {c}</strong>: from Exchange Balance <strong>{fmtCoin(fromUnits(exchangeUnits > 0n ? exchangeUnits : 0n))}</strong>
-          {earnUnits > 0n && <>, from Earning Balance <strong>{fmtCoin(fromUnits(earnUnits))}</strong></>}.
-        </p>
+        <fieldset className="pay-options">
+          <legend className="small">Payment option</legend>
+          <label className="radio">
+            <input type="radio" name={`pay-${plan.id}`} checked={payment === 'exchange'}
+              onChange={() => { setPayment('exchange'); setConfirming(false); }} />
+            <span>100% Exchange Balance: <strong>{fmtCoin(bdx)} {c}</strong></span>
+          </label>
+          <label className="radio">
+            <input type="radio" name={`pay-${plan.id}`} checked={payment === 'split'}
+              onChange={() => { setPayment('split'); setConfirming(false); }} />
+            <span>
+              60% Exchange + 40% Earning Balance: <strong>{fmtCoin(fromUnits(bdxUnits - splitEarn))}</strong> + <strong>{fmtCoin(fromUnits(splitEarn))} {c}</strong>
+            </span>
+          </label>
+          <p className="muted small">
+            Your balances: Exchange {fmtCoin(fromUnits(exchangeBal))} {c} · Earning {fmtCoin(fromUnits(earningBal))} {c}
+          </p>
+        </fieldset>
       )}
       {splitError && <p className="neg small">{splitError}</p>}
 
