@@ -65,6 +65,8 @@ type depositRow struct {
 	Amount         string     `db:"amount" json:"amount"`
 	CreditedAmount *string    `db:"credited_amount" json:"credited_amount"`
 	TxHash         string     `db:"tx_hash" json:"tx_hash"`
+	PlanID         *string    `db:"plan_id" json:"plan_id"`
+	PlanName       *string    `db:"plan_name" json:"plan_name"`
 	UserNote       *string    `db:"user_note" json:"user_note"`
 	RequestedAt    time.Time  `db:"requested_at" json:"requested_at"`
 	DecidedAt      *time.Time `db:"decided_at" json:"decided_at"`
@@ -73,9 +75,9 @@ type depositRow struct {
 }
 
 const depositCols = `d.id::text AS id, d.status, d.amount::text AS amount, d.credited_amount::text AS credited_amount,
-	d.tx_hash, d.user_note, d.requested_at, d.decided_at, dd.username AS decided_by, d.reject_reason`
+	d.tx_hash, d.plan_id::text AS plan_id, pl.name AS plan_name, d.user_note, d.requested_at, d.decided_at, dd.username AS decided_by, d.reject_reason`
 
-const depositFrom = `FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by`
+const depositFrom = `FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by LEFT JOIN staking_plans pl ON pl.id = d.plan_id`
 
 // ---------- user endpoints ----------
 
@@ -106,6 +108,7 @@ func (s *Server) handleMyDeposits(w http.ResponseWriter, r *http.Request) {
 }
 
 type createDepositReq struct {
+	PlanID string `json:"plan_id"` // the package the user is depositing for
 	Amount string `json:"amount"`
 	TxHash string `json:"tx_hash"`
 	Note   string `json:"note"`
@@ -128,7 +131,11 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 	req.Amount = strings.TrimSpace(req.Amount)
 	req.TxHash = strings.ToLower(strings.TrimSpace(req.TxHash))
 	req.Note = strings.TrimSpace(req.Note)
+	req.PlanID = strings.TrimSpace(req.PlanID)
 	switch {
+	case !uuidRe.MatchString(req.PlanID):
+		writeError(w, http.StatusBadRequest, "please choose a package")
+		return
 	case !validDepositAmount(req.Amount):
 		writeError(w, http.StatusBadRequest, "amount must be a positive number with up to 8 decimals")
 		return
@@ -171,11 +178,35 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "you already have deposit requests waiting; please wait for an admin to review them")
 		return
 	}
+	// The amount must fit the chosen package, like a stake on that package would.
+	var planOK, inRange bool
+	var minAmt, maxAmt string
+	err = tx.QueryRow(ctx, `
+		SELECT is_active AND asset = $2, $3::numeric BETWEEN min_amount AND max_amount,
+		       min_amount::text, max_amount::text
+		FROM staking_plans WHERE id = $1`, req.PlanID, coinSymbol, req.Amount).Scan(&planOK, &inRange, &minAmt, &maxAmt)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !planOK) {
+		writeError(w, http.StatusBadRequest, "that package is not available")
+		return
+	}
+	if err != nil {
+		serverError(w, err, "load package")
+		return
+	}
+	minAmt, maxAmt = trimZeros(minAmt), trimZeros(maxAmt)
+	if !inRange {
+		if minAmt == maxAmt {
+			writeError(w, http.StatusBadRequest, "this package needs exactly "+minAmt+" "+coinSymbol)
+		} else {
+			writeError(w, http.StatusBadRequest, "for this package the amount must be between "+minAmt+" and "+maxAmt+" "+coinSymbol)
+		}
+		return
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO deposits (user_id, asset, amount, tx_hash, user_note)
-		VALUES ($1, $2, $3::numeric, $4, $5) RETURNING id::text`,
-		userID, coinSymbol, req.Amount, req.TxHash, nullIfEmpty(req.Note)).Scan(&id)
+		INSERT INTO deposits (user_id, asset, amount, tx_hash, user_note, plan_id)
+		VALUES ($1, $2, $3::numeric, $4, $5, $6) RETURNING id::text`,
+		userID, coinSymbol, req.Amount, req.TxHash, nullIfEmpty(req.Note), req.PlanID).Scan(&id)
 	if isUniqueViolationOn(err, "deposits_tx_hash_once") {
 		writeError(w, http.StatusConflict, "this transaction ID has already been submitted")
 		return
@@ -188,7 +219,7 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, userID, "deposit.request", id, map[string]string{"amount": req.Amount, "tx_hash": req.TxHash}, s.clientIP(r))
+	s.audit(ctx, userID, "deposit.request", id, map[string]string{"amount": req.Amount, "tx_hash": req.TxHash, "plan_id": req.PlanID}, s.clientIP(r))
 	s.writeDeposit(w, r, http.StatusCreated, id)
 }
 

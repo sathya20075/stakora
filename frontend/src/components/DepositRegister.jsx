@@ -60,8 +60,8 @@ export default function DepositRegister() {
         if (page.length < PAGE) break;
       }
       downloadCsv(`makeadeal-deposits-${status}-${today()}.csv`,
-        ['Requested', 'Name', 'Username', 'Crypto ID', 'Email', `Amount claimed (${c})`, `Amount credited (${c})`, 'Status', 'Transaction ID', 'Decided', 'Decided by', 'Reject reason'],
-        all.map((d) => [d.requested_at, d.user_name, d.username || '', d.crypto_id, d.email, d.amount, d.credited_amount || '',
+        ['Requested', 'Name', 'Username', 'Crypto ID', 'Email', 'Package', `Amount claimed (${c})`, `Amount credited (${c})`, 'Status', 'Transaction ID', 'Decided', 'Decided by', 'Reject reason'],
+        all.map((d) => [d.requested_at, d.user_name, d.username || '', d.crypto_id, d.email, d.plan_name || '', d.amount, d.credited_amount || '',
           d.status, d.tx_hash, d.decided_at || '', d.decided_by || '', d.reject_reason || '']));
     } catch (e) {
       setError(e.message);
@@ -139,7 +139,7 @@ export default function DepositRegister() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Requested</th><th>User</th><th>Crypto ID</th><th className="num">Amount ({c})</th><th>Status</th><th>Transaction ID</th></tr>
+                <tr><th>Requested</th><th>User</th><th>Crypto ID</th><th>Package</th><th className="num">Amount ({c})</th><th>Status</th><th>Transaction ID</th></tr>
               </thead>
               <tbody>
                 {records.map((d) => (
@@ -147,6 +147,7 @@ export default function DepositRegister() {
                     <td>{fmtDate(d.requested_at)}</td>
                     <td>{d.user_name}<div className="muted small">@{d.username || '—'}</div></td>
                     <td className="mono">{d.crypto_id}</td>
+                    <td>{d.plan_name || '—'}</td>
                     <td className="num">
                       {fmtCoin(d.credited_amount || d.amount)}
                       {d.credited_amount && d.credited_amount !== d.amount && <div className="muted small">claimed {fmtCoin(d.amount)}</div>}

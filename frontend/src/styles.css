@@ -277,3 +277,4 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 .card.inset { box-shadow: none; border: 1px solid var(--border); margin-bottom: 1rem; }
 .qr { display: inline-flex; flex-direction: column; align-items: center; gap: .3rem; padding: .5rem; background: #fff; border-radius: 8px; margin: .4rem 0; }
 .qr img { display: block; image-rendering: pixelated; }
+.deposit-scan { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }

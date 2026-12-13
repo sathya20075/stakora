@@ -103,7 +103,7 @@ export default function DepositRequests() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Requested</th><th>User</th><th className="num">Amount</th><th>Transaction ID</th><th className="num">User balance</th><th>Status / action</th></tr>
+              <tr><th>Requested</th><th>User</th><th>Package</th><th className="num">Amount</th><th>Transaction ID</th><th className="num">User balance</th><th>Status / action</th></tr>
             </thead>
             <tbody>
               {rows.map((r) => (
@@ -115,6 +115,7 @@ export default function DepositRequests() {
                     <div className="muted small">{r.email}</div>
                     {r.user_status !== 'active' && <span className="badge blocked small-badge">{r.user_status}</span>}
                   </td>
+                  <td>{r.plan_name || '—'}</td>
                   <td className="num">
                     <strong>{fmtCoin(r.credited_amount || r.amount)}</strong> {c}
                     {r.credited_amount && r.credited_amount !== r.amount && <div className="muted small">claimed {fmtCoin(r.amount)}</div>}
