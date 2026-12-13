@@ -4,6 +4,7 @@ import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, fmtCoin } from '../coin.js';
 import { Watermark, XLogo } from '../components/Logo.jsx';
+import QrCode from '../components/QrCode.jsx';
 
 const STATUS_LABEL = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
 
@@ -72,6 +73,7 @@ export default function Deposit() {
           <div className="card">
             <h2>1. Send {c} to Stakora</h2>
             <p className="muted small">From your own {COIN.name} wallet or an exchange, send {c} to this address:</p>
+            <QrCode value={info.address} label={`Stakora ${c} deposit address`} />
             <div className="deposit-address mono">{info.address}</div>
             <button type="button" className="btn small" onClick={copy}>{copied ? 'Copied ✓' : 'Copy address'}</button>
             {info.instructions && <p className="small deposit-instructions">{info.instructions}</p>}

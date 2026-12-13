@@ -4,11 +4,12 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
 import Operations from '../components/Operations.jsx';
 import DepositRequests from '../components/DepositRequests.jsx';
+import DepositRegister from '../components/DepositRegister.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import { COIN, fmtCoin, fmtDay, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
 
-const TABS = ['Operations', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Audit log'];
+const TABS = ['Operations', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Audit log'];
 
 export default function Admin() {
   const [tab, setTab] = useState('Operations');
@@ -21,6 +22,7 @@ export default function Admin() {
         ))}
       </div>
       {tab === 'Operations' && <><DepositRequests /><Operations /></>}
+      {tab === 'Deposits' && <DepositRegister />}
       {tab === 'Overview' && <Overview />}
       {tab === 'Earnings bonus' && <EarningsBonusAdmin />}
       {tab === 'Users' && <Users />}

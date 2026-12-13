@@ -275,3 +275,5 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 .deposit-instructions { margin-top: .8rem; padding: .6rem .8rem; border-left: 3px solid var(--accent); }
 .tx-hash { word-break: break-all; display: inline-block; max-width: 18rem; }
 .card.inset { box-shadow: none; border: 1px solid var(--border); margin-bottom: 1rem; }
+.qr { display: inline-flex; flex-direction: column; align-items: center; gap: .3rem; padding: .5rem; background: #fff; border-radius: 8px; margin: .4rem 0; }
+.qr img { display: block; image-rendering: pixelated; }

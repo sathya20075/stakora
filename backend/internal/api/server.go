@@ -186,6 +186,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/deposits/{id}/approve", admin(s.handleAdminApproveDeposit))
 	mux.Handle("POST /api/admin/deposits/{id}/reject", admin(s.handleAdminRejectDeposit))
 	mux.Handle("GET /api/admin/deposits/settings", admin(s.handleAdminGetDepositSettings))
+	mux.Handle("GET /api/admin/deposits/by-user", admin(s.handleAdminDepositsByUser))
 	mux.Handle("PUT /api/admin/deposits/settings", admin(s.handleAdminUpdateDepositSettings))
 	mux.Handle("GET /api/admin/audit-logs", admin(s.handleAdminAuditLogs))
 	mux.Handle("GET /api/admin/settings/welcome-bonus", admin(s.handleAdminGetWelcomeBonus))

@@ -463,3 +463,57 @@ func (s *Server) handleAdminUpdateDepositSettings(w http.ResponseWriter, r *http
 	s.audit(ctx, actor, "admin.deposit_settings", depositsKey, st, s.clientIP(r))
 	s.handleAdminGetDepositSettings(w, r)
 }
+
+type depositUserRow struct {
+	UserID         string     `db:"user_id" json:"user_id"`
+	UserName       string     `db:"user_name" json:"user_name"`
+	Username       *string    `db:"username" json:"username"`
+	CryptoID       string     `db:"crypto_id" json:"crypto_id"`
+	Email          string     `db:"email" json:"email"`
+	ApprovedCount  int        `db:"approved_count" json:"approved_count"`
+	TotalDeposited string     `db:"total_deposited" json:"total_deposited"`
+	PendingCount   int        `db:"pending_count" json:"pending_count"`
+	PendingAmount  string     `db:"pending_amount" json:"pending_amount"`
+	RejectedCount  int        `db:"rejected_count" json:"rejected_count"`
+	LastRequestAt  *time.Time `db:"last_request_at" json:"last_request_at"`
+}
+
+// handleAdminDepositsByUser is the deposit register: for every user who has
+// made a deposit request, their crypto ID and how much has been deposited.
+func (s *Server) handleAdminDepositsByUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	users, err := queryList[depositUserRow](ctx, s.db, `
+		SELECT u.id::text AS user_id, u.full_name AS user_name, u.username, u.crypto_id, u.email,
+		       count(*) FILTER (WHERE d.status = 'approved')::int AS approved_count,
+		       COALESCE(SUM(d.credited_amount) FILTER (WHERE d.status = 'approved'), 0)::text AS total_deposited,
+		       count(*) FILTER (WHERE d.status = 'pending')::int AS pending_count,
+		       COALESCE(SUM(d.amount) FILTER (WHERE d.status = 'pending'), 0)::text AS pending_amount,
+		       count(*) FILTER (WHERE d.status = 'rejected')::int AS rejected_count,
+		       MAX(d.requested_at) AS last_request_at
+		FROM deposits d JOIN users u ON u.id = d.user_id
+		WHERE d.asset = $1
+		GROUP BY u.id
+		ORDER BY COALESCE(SUM(d.credited_amount) FILTER (WHERE d.status = 'approved'), 0) DESC, MAX(d.requested_at) DESC`,
+		coinSymbol)
+	if err != nil {
+		serverError(w, err, "deposits by user")
+		return
+	}
+	st, err := loadDepositSetting(ctx, s.db)
+	if err != nil {
+		serverError(w, err, "load deposit settings")
+		return
+	}
+	var total string
+	var count int
+	if err := s.db.QueryRow(ctx, `
+		SELECT COALESCE(SUM(credited_amount), 0)::text, count(*)::int
+		FROM deposits WHERE asset = $1 AND status = 'approved'`, coinSymbol).Scan(&total, &count); err != nil {
+		serverError(w, err, "deposit totals")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"coin_symbol": coinSymbol, "address": st.Address, "open": st.open(),
+		"total_deposited": total, "approved_count": count, "users": users,
+	})
+}
