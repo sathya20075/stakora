@@ -97,6 +97,11 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		} else if n > 0 {
 			slog.Info("maintenance: earnings bonus days processed", "days", n)
 		}
+		if n, err := s.RunMatchingBonus(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("maintenance: matching bonus", "err", err)
+		} else if n > 0 {
+			slog.Info("maintenance: matching bonus months processed", "months", n)
+		}
 		if n, err := s.RunStakeRewards(ctx); err != nil && ctx.Err() == nil {
 			slog.Error("maintenance: stake rewards", "err", err)
 		} else if n > 0 {
@@ -158,7 +163,8 @@ func (s *Server) Routes() http.Handler {
 
 	// Staking
 	mux.Handle("GET /api/plans", authed(s.handleListPlans))
-	mux.Handle("GET /api/rates/bdx-usdt", authed(s.handleBDXPrice)) // live KuCoin price used for packages
+	mux.Handle("GET /api/rates/bdx-usdt", authed(s.handleBDXPrice))   // live KuCoin price used for packages
+	mux.Handle("GET /api/me/team-bonus", authed(s.handleMyTeamBonus)) // referral and matching bonus history
 	mux.Handle("GET /api/stakes", authed(s.handleMyStakes))
 	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
 	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
@@ -192,6 +198,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/admin/stake-requests", admin(s.handleAdminListStakeRequests))
 	mux.Handle("POST /api/admin/stake-requests/{id}/approve", admin(s.handleAdminApproveStake))
 	mux.Handle("POST /api/admin/stake-requests/{id}/reject", admin(s.handleAdminRejectStake))
+	mux.Handle("GET /api/admin/users/{id}/team-bonus", admin(s.handleAdminUserTeamBonus))
 	mux.Handle("GET /api/admin/deposits", admin(s.handleAdminListDeposits))
 	mux.Handle("POST /api/admin/deposits/{id}/approve", admin(s.handleAdminApproveDeposit))
 	mux.Handle("POST /api/admin/deposits/{id}/reject", admin(s.handleAdminRejectDeposit))

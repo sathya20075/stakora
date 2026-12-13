@@ -188,6 +188,11 @@ func (s *Server) handleAdminApproveStake(w http.ResponseWriter, r *http.Request)
 		serverError(w, err, "approve stake")
 		return
 	}
+	// The staker's sponsor earns the 2 % referral bonus on this stake.
+	if err := grantReferralBonus(ctx, tx, id); err != nil {
+		serverError(w, err, "referral bonus")
+		return
+	}
 	if err := tx.Commit(ctx); err != nil {
 		serverError(w, err, "commit")
 		return

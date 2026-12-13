@@ -6,6 +6,7 @@ import Operations from '../components/Operations.jsx';
 import DepositRequests from '../components/DepositRequests.jsx';
 import DepositRegister from '../components/DepositRegister.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
+import TeamBonus from '../components/TeamBonus.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import { BUCKETS } from '../components/WalletBalances.jsx';
 import { COIN, fmtCoin, fmtDay, fmtUsd, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
@@ -278,6 +279,9 @@ function UserDetail({ id, onClose }) {
             </p>
             <h3>Earnings bonus</h3>
             <BonusSummary path={`/admin/users/${id}/bonus`} />
+
+            <h3>Referral &amp; matching bonuses</h3>
+            <TeamBonus path={`/admin/users/${id}/team-bonus`} compact />
 
             <h3>{COIN.name} wallet</h3>
             {w && (

@@ -9,10 +9,13 @@ import BinaryTree from '../components/BinaryTree.jsx';
 import CryptoId from '../components/CryptoId.jsx';
 import WalletBalances, { bucketLabel } from '../components/WalletBalances.jsx';
 import StakingDetails from '../components/StakingDetails.jsx';
+import TeamBonus from '../components/TeamBonus.jsx';
 
 const KIND_LABELS = {
   deposit: 'Deposit',
   deposit_provided: 'Deposit provided to team',
+  referral_bonus: 'Referral bonus',
+  matching_bonus: 'Matching bonus',
   admin_credit: 'Credit by admin',
   admin_debit: 'Withdrawal',
   stake_lock: 'Staked (held)',
@@ -83,6 +86,9 @@ export default function Dashboard() {
       </section>
 
       <StakingDetails stakes={stakes} livePrice={livePrice} />
+
+      <h2>Referral &amp; matching bonuses</h2>
+      <TeamBonus path="/me/team-bonus" compact />
 
       <BinaryTree user={user} />
 
