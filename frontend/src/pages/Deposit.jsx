@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, fmtCoin, fmtPrice, fromUnits, rateLabel, toUnits, usdtToBdx } from '../coin.js';
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
 import QrCode from '../components/QrCode.jsx';
+import ChainDeposit from '../components/ChainDeposit.jsx';
 import TeamDeposits from '../components/TeamDeposits.jsx';
 
 const STATUS_LABEL = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
@@ -191,6 +192,8 @@ export default function Deposit() {
           </div>
         </form>
       )}
+
+      <ChainDeposit onCredited={load} />
 
       <TeamDeposits onChange={load} />
 

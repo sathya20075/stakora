@@ -13,6 +13,7 @@ import TeamBonus from '../components/TeamBonus.jsx';
 
 const KIND_LABELS = {
   deposit: 'Deposit',
+  chain_deposit: 'Deposit from exchange (on-chain)',
   deposit_provided: 'Deposit provided to team',
   referral_bonus: 'Referral bonus',
   matching_bonus: 'Matching bonus',

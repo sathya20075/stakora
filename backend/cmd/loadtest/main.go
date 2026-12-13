@@ -143,6 +143,10 @@ func cleanup() {
 	if _, err := pool.Exec(ctx, `DELETE FROM audit_logs WHERE actor_id IN (SELECT id FROM users WHERE email LIKE $1)`, like); err != nil {
 		log.Fatal(err)
 	}
+	// On-chain deposit records block user deletion (ON DELETE RESTRICT); test users only.
+	if _, err := pool.Exec(ctx, `DELETE FROM chain_deposits WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)`, like); err != nil {
+		log.Fatal(err)
+	}
 	tag, err := pool.Exec(ctx, `DELETE FROM users WHERE email LIKE $1`, like)
 	if err != nil {
 		log.Fatal(err)

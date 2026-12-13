@@ -5,6 +5,7 @@ import { maskGovId } from '../components/IdentityFields.jsx';
 import Operations from '../components/Operations.jsx';
 import DepositRequests from '../components/DepositRequests.jsx';
 import DepositRegister from '../components/DepositRegister.jsx';
+import ChainDepositsAdmin from '../components/ChainDepositsAdmin.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import TeamBonus from '../components/TeamBonus.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
@@ -24,7 +25,7 @@ export default function Admin() {
         ))}
       </div>
       {tab === 'Operations' && <><DepositRequests /><Operations /></>}
-      {tab === 'Deposits' && <DepositRegister />}
+      {tab === 'Deposits' && <><ChainDepositsAdmin /><DepositRegister /></>}
       {tab === 'Overview' && <Overview />}
       {tab === 'Earnings bonus' && <EarningsBonusAdmin />}
       {tab === 'Users' && <Users />}

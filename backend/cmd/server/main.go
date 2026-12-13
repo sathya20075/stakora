@@ -76,6 +76,7 @@ func main() {
 
 	srv.PromoteBootstrapAdmins(ctx)
 	go srv.RunMaintenance(ctx)
+	go srv.RunChainDeposits(ctx)
 
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.Port,

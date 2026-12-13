@@ -34,6 +34,12 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 	GoogleRedirectURL  string
+
+	// On-chain deposits (Step 6). Empty BDXGateURL = automatic deposits off.
+	BDXGateURL          string // bdxgate in front of the view-only wallet, e.g. http://beldex.railway.internal:8080
+	BDXGateToken        string
+	BDXMinConfirmations int // blocks before a transfer is credited (default 60)
+	BDXAtomicDecimals   int // atomic units per BDX = 10^n (Beldex: 9)
 }
 
 func (c *Config) IsProduction() bool { return c.Env == "production" }
@@ -83,6 +89,18 @@ func Load() (*Config, error) {
 	}
 	if c.APIRatePerMin, err = strconv.ParseFloat(get("API_RATE_LIMIT_PER_MIN", "300"), 64); err != nil || c.APIRatePerMin <= 0 {
 		return nil, errors.New("API_RATE_LIMIT_PER_MIN must be a positive number")
+	}
+
+	c.BDXGateURL = strings.TrimRight(get("BDX_GATE_URL", ""), "/")
+	c.BDXGateToken = get("BDX_GATE_TOKEN", "")
+	if c.BDXGateURL != "" && len(c.BDXGateToken) < 32 {
+		return nil, errors.New("BDX_GATE_TOKEN must be at least 32 characters when BDX_GATE_URL is set")
+	}
+	if c.BDXMinConfirmations, err = strconv.Atoi(get("BDX_MIN_CONFIRMATIONS", "60")); err != nil || c.BDXMinConfirmations < 10 || c.BDXMinConfirmations > 1000 {
+		return nil, errors.New("BDX_MIN_CONFIRMATIONS must be between 10 and 1000")
+	}
+	if c.BDXAtomicDecimals, err = strconv.Atoi(get("BDX_ATOMIC_DECIMALS", "9")); err != nil || c.BDXAtomicDecimals < 0 || c.BDXAtomicDecimals > 18 {
+		return nil, errors.New("BDX_ATOMIC_DECIMALS must be between 0 and 18")
 	}
 
 	secret := os.Getenv("JWT_SECRET")

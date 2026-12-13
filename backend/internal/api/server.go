@@ -26,6 +26,8 @@ type Server struct {
 	authLimiter *RateLimiter
 	apiLimiter  *RateLimiter
 	govIDKey    []byte
+	wallet      *walletRPC // nil = on-chain deposits off
+	chain       chainState
 }
 
 // dbtx is satisfied by both *pgxpool.Pool and pgx.Tx.
@@ -52,6 +54,9 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
 			Scopes:       []string{"openid", "email", "profile"},
 			Endpoint:     google.Endpoint,
 		}
+	}
+	if cfg.BDXGateURL != "" {
+		s.wallet = &walletRPC{url: cfg.BDXGateURL, token: cfg.BDXGateToken, hc: &http.Client{Timeout: 90 * time.Second}}
 	}
 	// Burst = half the per-minute rate (min 5 / 60), e.g. auth 10/min burst 5.
 	s.authLimiter = NewRateLimiter(cfg.AuthRatePerMin, max(5, int(cfg.AuthRatePerMin/2)), s.clientIP)
@@ -171,6 +176,8 @@ func (s *Server) Routes() http.Handler {
 	// Deposits: a user requests BDX from their supervisor (placed-under parent),
 	// who provides it from their own balance; admins can also approve any request.
 	mux.Handle("GET /api/deposits/info", authed(s.handleDepositInfo))
+	mux.Handle("GET /api/me/deposit-address", authed(s.handleMyDepositAddress)) // own on-chain address
+	mux.Handle("GET /api/me/chain-deposits", authed(s.handleMyChainDeposits))
 	mux.Handle("GET /api/deposits", authed(s.handleMyDeposits))
 	mux.Handle("POST /api/deposits", verified(s.handleCreateDeposit))
 	mux.Handle("GET /api/team/deposits", authed(s.handleTeamDeposits))
@@ -200,6 +207,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/stake-requests/{id}/reject", admin(s.handleAdminRejectStake))
 	mux.Handle("GET /api/admin/users/{id}/team-bonus", admin(s.handleAdminUserTeamBonus))
 	mux.Handle("GET /api/admin/deposits", admin(s.handleAdminListDeposits))
+	mux.Handle("GET /api/admin/chain-deposits", admin(s.handleAdminChainDeposits))
 	mux.Handle("POST /api/admin/deposits/{id}/approve", admin(s.handleAdminApproveDeposit))
 	mux.Handle("POST /api/admin/deposits/{id}/reject", admin(s.handleAdminRejectDeposit))
 	mux.Handle("GET /api/admin/deposits/settings", admin(s.handleAdminGetDepositSettings))
