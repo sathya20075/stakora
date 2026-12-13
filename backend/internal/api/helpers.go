@@ -212,20 +212,58 @@ func queryList[T any](ctx context.Context, q dbtx, sql string, args ...any) ([]T
 	return list, nil
 }
 
-// creditWallet adds amount (a validated decimal string) to the user's wallet.
+// The three balances of a wallet (migration 020).
+const (
+	bucketExchange = "exchange" // Exchange Balance: purchased coins, used for staking
+	bucketEarning  = "earning"  // Earning Balance: bonuses, up to 40 % of a stake
+	bucketReturns  = "returns"  // Monthly Returns: staking rewards
+)
+
+// bucketColumn maps a balance name to its wallets column; "" if unknown.
+func bucketColumn(bucket string) string {
+	switch bucket {
+	case bucketExchange:
+		return "balance"
+	case bucketEarning:
+		return "earning_balance"
+	case bucketReturns:
+		return "returns_balance"
+	}
+	return ""
+}
+
+// creditWallet adds amount (a validated decimal string) to the user's Exchange Balance.
 func creditWallet(ctx context.Context, q dbtx, userID, asset, amount string) error {
+	return creditBucket(ctx, q, userID, asset, bucketExchange, amount)
+}
+
+// creditBucket adds amount to one of the user's three balances.
+func creditBucket(ctx context.Context, q dbtx, userID, asset, bucket, amount string) error {
+	col := bucketColumn(bucket)
+	if col == "" {
+		return errors.New("unknown balance " + bucket)
+	}
 	_, err := q.Exec(ctx, `
-		INSERT INTO wallets (user_id, asset, balance) VALUES ($1, $2, $3::numeric)
-		ON CONFLICT (user_id, asset) DO UPDATE SET balance = wallets.balance + EXCLUDED.balance`,
+		INSERT INTO wallets (user_id, asset, `+col+`) VALUES ($1, $2, $3::numeric)
+		ON CONFLICT (user_id, asset) DO UPDATE SET `+col+` = wallets.`+col+` + EXCLUDED.`+col,
 		userID, asset, amount)
 	return err
 }
 
-// debitWallet subtracts amount; returns false if the balance is insufficient.
+// debitWallet subtracts amount from the Exchange Balance; returns false if it is insufficient.
 func debitWallet(ctx context.Context, q dbtx, userID, asset, amount string) (bool, error) {
+	return debitBucket(ctx, q, userID, asset, bucketExchange, amount)
+}
+
+// debitBucket subtracts amount from one balance; returns false if it is insufficient.
+func debitBucket(ctx context.Context, q dbtx, userID, asset, bucket, amount string) (bool, error) {
+	col := bucketColumn(bucket)
+	if col == "" {
+		return false, errors.New("unknown balance " + bucket)
+	}
 	tag, err := q.Exec(ctx, `
-		UPDATE wallets SET balance = balance - $3::numeric
-		WHERE user_id = $1 AND asset = $2 AND balance >= $3::numeric`,
+		UPDATE wallets SET `+col+` = `+col+` - $3::numeric
+		WHERE user_id = $1 AND asset = $2 AND `+col+` >= $3::numeric`,
 		userID, asset, amount)
 	if err != nil {
 		return false, err
@@ -233,15 +271,20 @@ func debitWallet(ctx context.Context, q dbtx, userID, asset, amount string) (boo
 	return tag.RowsAffected() == 1, nil
 }
 
-// addLedger records a signed movement. Pass negate=true for debits.
+// addLedger records a signed movement of the Exchange Balance. Pass negate=true for debits.
 func addLedger(ctx context.Context, q dbtx, userID, asset, amount string, negate bool, kind string, refID *string, note string) error {
+	return addLedgerBucket(ctx, q, userID, asset, bucketExchange, amount, negate, kind, refID, note)
+}
+
+// addLedgerBucket records a signed movement of the given balance.
+func addLedgerBucket(ctx context.Context, q dbtx, userID, asset, bucket, amount string, negate bool, kind string, refID *string, note string) error {
 	sign := "1"
 	if negate {
 		sign = "-1"
 	}
 	_, err := q.Exec(ctx, `
-		INSERT INTO ledger (user_id, asset, amount, kind, ref_id, note)
-		SELECT $1, $2, $3::numeric * $4::numeric, $5, $6, $7 WHERE $3::numeric <> 0`,
-		userID, asset, amount, sign, kind, refID, nullIfEmpty(note))
+		INSERT INTO ledger (user_id, asset, amount, kind, ref_id, note, bucket)
+		SELECT $1, $2, $3::numeric * $4::numeric, $5, $6, $7, $8 WHERE $3::numeric <> 0`,
+		userID, asset, amount, sign, kind, refID, nullIfEmpty(note), bucket)
 	return err
 }

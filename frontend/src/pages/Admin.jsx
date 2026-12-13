@@ -7,7 +7,8 @@ import DepositRequests from '../components/DepositRequests.jsx';
 import DepositRegister from '../components/DepositRegister.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
-import { COIN, fmtCoin, fmtDay, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
+import { BUCKETS } from '../components/WalletBalances.jsx';
+import { COIN, fmtCoin, fmtDay, fmtUsd, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
 
 const TABS = ['Operations', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Audit log'];
 
@@ -56,10 +57,13 @@ function Overview() {
         <Stat label="Active stakes" value={data.active_stakes} />
       </section>
       <section className="grid cards">
-        <Stat label={`Wallet balances (${c})`} value={fmtCoin(data.wallet_total)} sub="Available, not staked" />
+        <Stat label={`Wallet balances (${c})`} value={fmtCoin(data.wallet_total)} sub="All three balances, not staked" />
+        <Stat label={`Exchange Balance (${c})`} value={fmtCoin(data.exchange_total)} sub="Purchased coins, for staking" />
+        <Stat label={`Earning Balance (${c})`} value={fmtCoin(data.earning_total)} sub="Referral & matching bonuses" />
+        <Stat label={`Monthly Returns (${c})`} value={fmtCoin(data.returns_total)} sub="Staking rewards paid out" />
         <Stat label={`Total staked (${c})`} value={fmtCoin(data.staked_total)} sub="Principal locked in active stakes" />
-        <Stat label={`Rewards accrued (${c})`} value={fmtCoin(data.rewards_accrued)} sub="Earned so far, owed at maturity" />
-        <Stat label={`Rewards committed (${c})`} value={fmtCoin(data.rewards_committed)} sub="Full-tenure liability of active stakes" />
+        <Stat label={`Rewards paid (${c})`} value={fmtCoin(data.rewards_accrued)} sub="Credited so far on active stakes" />
+        <Stat label="Rewards still to pay (USD)" value={fmtUsd(data.rewards_remaining_usd)} sub="Active USD packages, paid monthly in BDX at that day's price" />
       </section>
       <WelcomeBonus />
     </>
@@ -220,7 +224,7 @@ function Users() {
 
 function UserDetail({ id, onClose }) {
   const { data, error, reload } = useLoad(`/admin/users/${id}`);
-  const [adj, setAdj] = useState({ amount: '', direction: 'credit', note: '' });
+  const [adj, setAdj] = useState({ amount: '', direction: 'credit', bucket: 'exchange', note: '' });
   const [msg, setMsg] = useState(null);
 
   const adjust = async (e) => {
@@ -228,7 +232,7 @@ function UserDetail({ id, onClose }) {
     setMsg(null);
     try {
       await api(`/admin/users/${id}/balance`, { method: 'POST', body: adj });
-      setMsg({ type: 'success', text: `${fmtCoin(adj.amount)} ${COIN.symbol} ${adj.direction === 'credit' ? 'credited' : 'debited'}` });
+      setMsg({ type: 'success', text: `${fmtCoin(adj.amount)} ${COIN.symbol} ${adj.direction === 'credit' ? 'credited to' : 'debited from'} ${BUCKETS[adj.bucket].label}` });
       setAdj({ ...adj, amount: '', note: '' });
       reload();
     } catch (err) {
@@ -278,7 +282,9 @@ function UserDetail({ id, onClose }) {
             <h3>{COIN.name} wallet</h3>
             {w && (
               <table><tbody>
-                <tr><td>Available</td><td className="num">{fmtCoin(w.balance)} {COIN.symbol}</td></tr>
+                {Object.entries(BUCKETS).map(([key, b]) => (
+                  <tr key={key}><td>{b.label}</td><td className="num">{fmtCoin(w[`${key}_balance`] ?? '0')} {COIN.symbol}</td></tr>
+                ))}
                 <tr><td>Staked</td><td className="num">{fmtCoin(w.staked)} {COIN.symbol}</td></tr>
                 <tr><td>Accumulated rewards</td><td className="num pos">{fmtCoin(w.accrued)} {COIN.symbol}</td></tr>
               </tbody></table>
@@ -290,6 +296,9 @@ function UserDetail({ id, onClose }) {
               <select value={adj.direction} onChange={(e) => setAdj({ ...adj, direction: e.target.value })}>
                 <option value="credit">Credit</option>
                 <option value="debit">Debit</option>
+              </select>
+              <select value={adj.bucket} onChange={(e) => setAdj({ ...adj, bucket: e.target.value })}>
+                {Object.entries(BUCKETS).map(([key, b]) => <option key={key} value={key}>{b.label}</option>)}
               </select>
               <input required minLength={3} maxLength={200} placeholder="Reason (required, audited)" value={adj.note} onChange={(e) => setAdj({ ...adj, note: e.target.value })} />
               <button className="btn primary">Apply</button>
@@ -372,7 +381,7 @@ function Plans() {
     if (form.min_amount && form.rate_percent && parseInt(form.tenure_months, 10) > 0) {
       const m = monthlyReward(form.min_amount, form.rate_percent, form.rate_period);
       const total = mulInt(m, parseInt(form.tenure_months, 10));
-      preview = `Staking ${fmtCoin(form.min_amount)} ${COIN.symbol} earns ${fmtCoin(m)} ${COIN.symbol}/month, ${fmtCoin(total)} ${COIN.symbol} total; withdrawal at maturity ${fmtCoin(addDec(form.min_amount, total))} ${COIN.symbol}.`;
+      preview = `A ${fmtUsd(form.min_amount)} package earns ${fmtUsd(m)} a month, ${fmtUsd(total)} in total; maturity value ${fmtUsd(addDec(form.min_amount, total))}. The ${COIN.symbol} staked and each monthly reward are converted at the live KuCoin price.`;
     }
   } catch {
     preview = null;
@@ -420,8 +429,8 @@ function Plans() {
           <label>Tenure (months)<input required type="number" min="1" max="120" value={form.tenure_months} onChange={set('tenure_months')} /></label>
         </div>
         <div className="row">
-          <label>Min stake ({COIN.symbol})<input required inputMode="decimal" value={form.min_amount} onChange={set('min_amount')} /></label>
-          <label>Max stake ({COIN.symbol})<input inputMode="decimal" placeholder="same as min = fixed" value={form.max_amount} onChange={set('max_amount')} /></label>
+          <label>Package price, min (USDT)<input required inputMode="decimal" value={form.min_amount} onChange={set('min_amount')} /></label>
+          <label>Package price, max (USDT)<input inputMode="decimal" placeholder="same as min = fixed" value={form.max_amount} onChange={set('max_amount')} /></label>
         </div>
         <label>Description<textarea maxLength={500} value={form.description} onChange={set('description')} /></label>
         <label className="checkbox"><input type="checkbox" checked={form.is_active} onChange={set('is_active')} /> Active</label>
@@ -439,7 +448,7 @@ function Plans() {
         {data && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Stake</th><th>Rate</th><th>Tenure</th><th className="num">Per month</th><th>Status</th><th /></tr></thead>
+              <thead><tr><th>Name</th><th>Package price</th><th>Rate</th><th>Tenure</th><th className="num">Per month (USD)</th><th>Status</th><th /></tr></thead>
               <tbody>
                 {data.map((p) => (
                   <tr key={p.id}>
@@ -447,11 +456,11 @@ function Plans() {
                     <td>
                       {toUnits(p.min_amount) === toUnits(p.max_amount)
                         ? fmtCoin(p.min_amount)
-                        : `${fmtCoin(p.min_amount)}–${fmtCoin(p.max_amount)}`} {p.asset}
+                        : `${fmtCoin(p.min_amount)}–${fmtCoin(p.max_amount)}`} USDT
                     </td>
                     <td>{rateLabel(p.rate_percent, p.rate_period)}</td>
                     <td>{p.tenure_months} m</td>
-                    <td className="num">{fmtCoin(p.monthly_reward_at_min)}</td>
+                    <td className="num">{fmtUsd(p.monthly_reward_at_min)}</td>
                     <td><span className={`badge ${p.is_active ? 'active' : 'blocked'}`}>{p.is_active ? 'active' : 'inactive'}</span></td>
                     <td className="actions">
                       <button className="btn small" onClick={() => { setEditing(p.id); setForm(planToForm(p)); }}>Edit</button>

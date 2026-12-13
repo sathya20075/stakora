@@ -97,6 +97,11 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		} else if n > 0 {
 			slog.Info("maintenance: earnings bonus days processed", "days", n)
 		}
+		if n, err := s.RunStakeRewards(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("maintenance: stake rewards", "err", err)
+		} else if n > 0 {
+			slog.Info("maintenance: monthly stake rewards paid", "months", n)
+		}
 		tag, err := s.db.Exec(ctx, `DELETE FROM refresh_tokens WHERE expires_at < now() - interval '1 day'`)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("maintenance: purge refresh tokens", "err", err)
@@ -153,13 +158,18 @@ func (s *Server) Routes() http.Handler {
 
 	// Staking
 	mux.Handle("GET /api/plans", authed(s.handleListPlans))
+	mux.Handle("GET /api/rates/bdx-usdt", authed(s.handleBDXPrice)) // live KuCoin price used for packages
 	mux.Handle("GET /api/stakes", authed(s.handleMyStakes))
 	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
 	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
-	// Deposits: user claims a transfer to Make A Deal's wallet; an admin approves it.
+	// Deposits: a user requests BDX from their supervisor (placed-under parent),
+	// who provides it from their own balance; admins can also approve any request.
 	mux.Handle("GET /api/deposits/info", authed(s.handleDepositInfo))
 	mux.Handle("GET /api/deposits", authed(s.handleMyDeposits))
 	mux.Handle("POST /api/deposits", verified(s.handleCreateDeposit))
+	mux.Handle("GET /api/team/deposits", authed(s.handleTeamDeposits))
+	mux.Handle("POST /api/team/deposits/{id}/approve", authed(s.handleTeamApproveDeposit))
+	mux.Handle("POST /api/team/deposits/{id}/reject", authed(s.handleTeamRejectDeposit))
 
 	// Admin
 	mux.Handle("GET /api/admin/stats", admin(s.handleAdminStats))

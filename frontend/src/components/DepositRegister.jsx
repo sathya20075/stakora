@@ -4,6 +4,7 @@ import { COIN, fmtCoin } from '../coin.js';
 import QrCode from './QrCode.jsx';
 
 const PAGE = 200;
+const SOURCE = { supervisor: "Supervisor's balance", admin: 'Make A Deal (admin)' };
 
 // CSV cell: quote everything, double inner quotes, and neutralise spreadsheet formulas.
 const cell = (v) => {
@@ -60,9 +61,9 @@ export default function DepositRegister() {
         if (page.length < PAGE) break;
       }
       downloadCsv(`makeadeal-deposits-${status}-${today()}.csv`,
-        ['Requested', 'Name', 'Username', 'Crypto ID', 'Email', 'Package', `Amount claimed (${c})`, `Amount credited (${c})`, 'Status', 'Transaction ID', 'Decided', 'Decided by', 'Reject reason'],
+        ['Requested', 'Name', 'Username', 'Crypto ID', 'Email', 'Package', `Amount requested (${c})`, `Amount credited (${c})`, 'Status', 'Supervisor', 'Provided by', 'Decided', 'Decided by', 'Reject reason', 'Transaction ID (older requests)'],
         all.map((d) => [d.requested_at, d.user_name, d.username || '', d.crypto_id, d.email, d.plan_name || '', d.amount, d.credited_amount || '',
-          d.status, d.tx_hash, d.decided_at || '', d.decided_by || '', d.reject_reason || '']));
+          d.status, d.supervisor || '', SOURCE[d.source] || '', d.decided_at || '', d.decided_by || '', d.reject_reason || '', d.tx_hash || '']));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -139,7 +140,7 @@ export default function DepositRegister() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Requested</th><th>User</th><th>Crypto ID</th><th>Package</th><th className="num">Amount ({c})</th><th>Status</th><th>Transaction ID</th></tr>
+                <tr><th>Requested</th><th>User</th><th>Crypto ID</th><th>Package</th><th className="num">Amount ({c})</th><th>Status</th><th>Supervisor</th></tr>
               </thead>
               <tbody>
                 {records.map((d) => (
@@ -150,10 +151,13 @@ export default function DepositRegister() {
                     <td>{d.plan_name || '—'}</td>
                     <td className="num">
                       {fmtCoin(d.credited_amount || d.amount)}
-                      {d.credited_amount && d.credited_amount !== d.amount && <div className="muted small">claimed {fmtCoin(d.amount)}</div>}
+                      {d.credited_amount && d.credited_amount !== d.amount && <div className="muted small">requested {fmtCoin(d.amount)}</div>}
                     </td>
-                    <td><span className={`badge ${d.status === 'approved' ? 'active' : d.status}`}>{d.status}</span></td>
-                    <td className="mono small" title={d.tx_hash}>{d.tx_hash.slice(0, 10)}…{d.tx_hash.slice(-6)}</td>
+                    <td>
+                      <span className={`badge ${d.status === 'approved' ? 'active' : d.status}`}>{d.status}</span>
+                      {d.source && <div className="muted small">{SOURCE[d.source]}</div>}
+                    </td>
+                    <td>{d.supervisor ? `@${d.supervisor}` : <span className="muted">None</span>}</td>
                   </tr>
                 ))}
               </tbody>

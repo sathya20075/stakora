@@ -10,8 +10,10 @@ const FILTERS = [
 ];
 const REFRESH_MS = 30000;
 
-// Admin: deposit requests from users (approve credits the wallet), plus the
-// Make A Deal wallet address users send BDX to.
+// Admin: every deposit request. Users request BDX from their supervisor (the
+// user they are placed under), who usually provides it from their own balance;
+// an admin can also approve (credited by Make A Deal, nothing is taken from the
+// supervisor) or reject any request. Also the Make A Deal wallet address.
 export default function DepositRequests() {
   const [filter, setFilter] = useState('pending');
   const [q, setQ] = useState('');
@@ -91,7 +93,7 @@ export default function DepositRequests() {
           ))}
         </div>
         <form className="row search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); }}>
-          <input placeholder="Name, username, email, crypto ID or tx hash" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Name, username, email, crypto ID or supervisor" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn">Search</button>
         </form>
       </div>
@@ -103,7 +105,7 @@ export default function DepositRequests() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Requested</th><th>User</th><th>Package</th><th className="num">Amount</th><th>Transaction ID</th><th className="num">User balance</th><th>Status / action</th></tr>
+              <tr><th>Requested</th><th>User</th><th>Package</th><th className="num">Amount</th><th>Supervisor</th><th className="num">User balance</th><th>Status / action</th></tr>
             </thead>
             <tbody>
               {rows.map((r) => (
@@ -121,7 +123,8 @@ export default function DepositRequests() {
                     {r.credited_amount && r.credited_amount !== r.amount && <div className="muted small">claimed {fmtCoin(r.amount)}</div>}
                   </td>
                   <td>
-                    <span className="mono small tx-hash">{r.tx_hash}</span>
+                    {r.supervisor ? <>@{r.supervisor}<div className="muted small">{r.supervisor_name}</div></> : <span className="muted">None (admins)</span>}
+                    {r.tx_hash && <div className="mono small tx-hash" title="Transaction ID (older request)">{r.tx_hash}</div>}
                     {r.user_note && <div className="muted small">“{r.user_note}”</div>}
                   </td>
                   <td className="num">{fmtCoin(r.wallet_balance)}</td>
@@ -130,14 +133,16 @@ export default function DepositRequests() {
                       <>
                         <span className={`badge ${r.status === 'approved' ? 'active' : r.status}`}>{r.status}</span>
                         <div className="muted small">{r.decided_by ? `by @${r.decided_by}` : ''} {r.decided_at ? `· ${fmtDate(r.decided_at)}` : ''}</div>
+                        {r.source && <div className="muted small">{r.source === 'supervisor' ? 'From the supervisor’s balance' : 'Credited by Make A Deal'}</div>}
                         {r.reject_reason && <div className="muted small">Reason: {r.reject_reason}</div>}
                       </>
                     ) : approving.id === r.id ? (
                       <div className="reject-box">
-                        <label className="small">Amount received ({c})
+                        <label className="small">Amount to credit ({c})
                           <input autoFocus inputMode="decimal" value={approving.amount}
                             onChange={(e) => setApproving({ id: r.id, amount: e.target.value })} />
                         </label>
+                        <div className="muted small">Credited by Make A Deal; nothing is taken from {r.supervisor ? `@${r.supervisor}` : 'a supervisor'}.</div>
                         <div className="row">
                           <button className="btn small primary" disabled={busyId === r.id} onClick={() => approve(r)}>Confirm credit</button>
                           <button className="btn small ghost" onClick={() => setApproving({ id: '', amount: '' })}>Cancel</button>

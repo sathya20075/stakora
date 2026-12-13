@@ -15,26 +15,35 @@ import (
 func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var users, blocked, activeStakes int
-	var walletTotal, staked, accrued, committed string
+	var walletTotal, exchangeTotal, earningTotal, returnsTotal, staked, accrued, committed, remainingUSD string
 	err := s.db.QueryRow(ctx, `
 		SELECT (SELECT count(*) FROM users),
 		       (SELECT count(*) FROM users WHERE status = 'blocked'),
 		       (SELECT count(*) FROM stakes WHERE status = 'active'),
-		       (SELECT COALESCE(SUM(balance), 0)::text FROM wallets WHERE asset = $1),
-		       st.staked, st.accrued, st.committed
+		       w.total, w.exchange, w.earning, w.returns,
+		       st.staked, st.accrued, st.committed, st.remaining_usd
 		FROM (SELECT COALESCE(SUM(s.amount), 0)::text AS staked,
-		             COALESCE(SUM(s.monthly_reward * stake_months_elapsed(s.started_at, s.tenure_months, now())), 0)::text AS accrued,
+		             COALESCE(SUM((SELECT SUM(r.bdx_amount) FROM stake_rewards r WHERE r.stake_id = s.id)), 0)::text AS accrued,
+		             COALESCE(SUM(s.monthly_usd * (s.tenure_months -
+		                 (SELECT count(*) FROM stake_rewards r WHERE r.stake_id = s.id))), 0)::text AS remaining_usd,
 		             COALESCE(SUM(s.monthly_reward * s.tenure_months), 0)::text AS committed
-		      FROM stakes s WHERE s.status = 'active' AND s.asset = $1) st`, coinSymbol).
-		Scan(&users, &blocked, &activeStakes, &walletTotal, &staked, &accrued, &committed)
+		      FROM stakes s WHERE s.status = 'active' AND s.asset = $1) st,
+		     (SELECT COALESCE(SUM(balance + earning_balance + returns_balance), 0)::text AS total,
+		             COALESCE(SUM(balance), 0)::text AS exchange,
+		             COALESCE(SUM(earning_balance), 0)::text AS earning,
+		             COALESCE(SUM(returns_balance), 0)::text AS returns
+		      FROM wallets WHERE asset = $1) w`, coinSymbol).
+		Scan(&users, &blocked, &activeStakes, &walletTotal, &exchangeTotal, &earningTotal, &returnsTotal, &staked, &accrued, &committed, &remainingUSD)
 	if err != nil {
 		serverError(w, err, "stats")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"coin": coinSymbol, "users": users, "blocked_users": blocked, "active_stakes": activeStakes,
-		"wallet_total": walletTotal, "staked_total": staked,
+		"wallet_total": walletTotal, "exchange_total": exchangeTotal, "earning_total": earningTotal, "returns_total": returnsTotal,
+		"staked_total":    staked,
 		"rewards_accrued": accrued, "rewards_committed": committed,
+		"rewards_remaining_usd": remainingUSD, // USD rewards still to pay on active USD-priced stakes
 	})
 }
 
@@ -184,6 +193,7 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 type adjustBalanceReq struct {
 	Amount    string `json:"amount"`
 	Direction string `json:"direction"` // credit | debit
+	Bucket    string `json:"bucket"`    // exchange (default) | earning | returns
 	Note      string `json:"note"`
 }
 
@@ -206,6 +216,9 @@ func (s *Server) handleAdminAdjustBalance(w http.ResponseWriter, r *http.Request
 	case req.Direction != "credit" && req.Direction != "debit":
 		writeError(w, http.StatusBadRequest, "direction must be credit or debit")
 		return
+	case req.Bucket != "" && bucketColumn(req.Bucket) == "":
+		writeError(w, http.StatusBadRequest, "bucket must be exchange, earning or returns")
+		return
 	case utf8.RuneCountInString(req.Note) < 3 || utf8.RuneCountInString(req.Note) > 200:
 		writeError(w, http.StatusBadRequest, "a note of 3-200 characters is required")
 		return
@@ -225,11 +238,14 @@ func (s *Server) handleAdminAdjustBalance(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "user not found")
 		return
 	}
+	if req.Bucket == "" {
+		req.Bucket = bucketExchange
+	}
 	if req.Direction == "credit" {
-		err = creditWallet(ctx, tx, id, coinSymbol, req.Amount)
+		err = creditBucket(ctx, tx, id, coinSymbol, req.Bucket, req.Amount)
 	} else {
 		var ok bool
-		ok, err = debitWallet(ctx, tx, id, coinSymbol, req.Amount)
+		ok, err = debitBucket(ctx, tx, id, coinSymbol, req.Bucket, req.Amount)
 		if err == nil && !ok {
 			writeError(w, http.StatusBadRequest, "insufficient balance for debit")
 			return
@@ -239,7 +255,7 @@ func (s *Server) handleAdminAdjustBalance(w http.ResponseWriter, r *http.Request
 		serverError(w, err, "adjust balance")
 		return
 	}
-	if err := addLedger(ctx, tx, id, coinSymbol, req.Amount, req.Direction == "debit", "admin_"+req.Direction, nil, req.Note); err != nil {
+	if err := addLedgerBucket(ctx, tx, id, coinSymbol, req.Bucket, req.Amount, req.Direction == "debit", "admin_"+req.Direction, nil, req.Note); err != nil {
 		serverError(w, err, "ledger")
 		return
 	}

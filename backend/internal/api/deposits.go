@@ -18,19 +18,21 @@ import (
 
 // ---------- Deposit requests ----------
 //
-// A user sends BDX to Make A Deal's wallet address outside the app, then claims it
-// here with the transaction ID. Nothing is credited until an admin has checked
-// the transfer arrived and approves the request.
+// A user requests BDX for a package. The request goes to their supervisor (the
+// user they are placed under in the binary tree), who provides the BDX from
+// their own balance. An admin sees every request and can also approve one
+// (credited by Make A Deal, e.g. after BDX was sent to the central wallet) or
+// reject it. Nothing is credited until someone approves.
 
 const (
 	depositsKey        = "deposits"
 	maxPendingDeposits = 5
 	maxDepositAmount   = 100_000_000 // per request, guards against typos
 	depositKind        = "deposit"
+	depositGivenKind   = "deposit_provided" // the supervisor's side of a deposit they provided
 )
 
 var (
-	txHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// Beldex addresses are base58; standard, integrated and sub-addresses are ~95-110 chars.
 	bdxAddressRe = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{90,120}$`)
 )
@@ -64,7 +66,12 @@ type depositRow struct {
 	Status         string     `db:"status" json:"status"`
 	Amount         string     `db:"amount" json:"amount"`
 	CreditedAmount *string    `db:"credited_amount" json:"credited_amount"`
-	TxHash         string     `db:"tx_hash" json:"tx_hash"`
+	USDTAmount     *string    `db:"usdt_amount" json:"usdt_amount"` // package price in USDT
+	BDXPrice       *string    `db:"bdx_price" json:"bdx_price"`     // USDT per BDX used to convert
+	TxHash         *string    `db:"tx_hash" json:"tx_hash"`         // only on requests made before supervisors
+	Supervisor     *string    `db:"supervisor" json:"supervisor"`   // username the request went to; null = admins
+	SupervisorName *string    `db:"supervisor_name" json:"supervisor_name"`
+	Source         *string    `db:"source" json:"source"` // supervisor | admin, once approved
 	PlanID         *string    `db:"plan_id" json:"plan_id"`
 	PlanName       *string    `db:"plan_name" json:"plan_name"`
 	UserNote       *string    `db:"user_note" json:"user_note"`
@@ -75,9 +82,11 @@ type depositRow struct {
 }
 
 const depositCols = `d.id::text AS id, d.status, d.amount::text AS amount, d.credited_amount::text AS credited_amount,
-	d.tx_hash, d.plan_id::text AS plan_id, pl.name AS plan_name, d.user_note, d.requested_at, d.decided_at, dd.username AS decided_by, d.reject_reason`
+	d.usdt_amount::text AS usdt_amount, d.bdx_price::text AS bdx_price,
+	d.tx_hash, sv.username AS supervisor, sv.full_name AS supervisor_name, d.source, d.plan_id::text AS plan_id, pl.name AS plan_name, d.user_note, d.requested_at, d.decided_at, dd.username AS decided_by, d.reject_reason`
 
-const depositFrom = `FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by LEFT JOIN staking_plans pl ON pl.id = d.plan_id`
+const depositFrom = `FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by LEFT JOIN staking_plans pl ON pl.id = d.plan_id
+	LEFT JOIN users sv ON sv.id = d.supervisor_id`
 
 // ---------- user endpoints ----------
 
@@ -88,7 +97,19 @@ func (s *Server) handleDepositInfo(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "load deposit settings")
 		return
 	}
-	res := map[string]any{"open": st.open(), "coin_symbol": coinSymbol, "max_pending": maxPendingDeposits}
+	res := map[string]any{"open": st.open(), "coin_symbol": coinSymbol, "max_pending": maxPendingDeposits, "supervisor": nil}
+	var svUser *string
+	var svName string
+	err = s.db.QueryRow(r.Context(), `
+		SELECT p.username, p.full_name FROM users u JOIN users p ON p.id = u.placement_parent_id
+		WHERE u.id = $1`, currentUser(r).ID).Scan(&svUser, &svName)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		serverError(w, err, "load supervisor")
+		return
+	}
+	if err == nil {
+		res["supervisor"] = map[string]any{"username": svUser, "full_name": svName}
+	}
 	if st.open() {
 		res["address"] = st.Address
 		res["instructions"] = st.Instructions
@@ -108,10 +129,10 @@ func (s *Server) handleMyDeposits(w http.ResponseWriter, r *http.Request) {
 }
 
 type createDepositReq struct {
-	PlanID string `json:"plan_id"` // the package the user is depositing for
-	Amount string `json:"amount"`
-	TxHash string `json:"tx_hash"`
-	Note   string `json:"note"`
+	PlanID    string `json:"plan_id"`    // the package the user is depositing for
+	Amount    string `json:"amount"`     // the package price in USDT
+	BDXAmount string `json:"bdx_amount"` // optional: the BDX quantity the user confirmed
+	Note      string `json:"note"`
 }
 
 func validDepositAmount(a string) bool {
@@ -129,18 +150,18 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Amount = strings.TrimSpace(req.Amount)
-	req.TxHash = strings.ToLower(strings.TrimSpace(req.TxHash))
 	req.Note = strings.TrimSpace(req.Note)
 	req.PlanID = strings.TrimSpace(req.PlanID)
+	req.BDXAmount = strings.TrimSpace(req.BDXAmount)
 	switch {
 	case !uuidRe.MatchString(req.PlanID):
 		writeError(w, http.StatusBadRequest, "please choose a package")
 		return
 	case !validDepositAmount(req.Amount):
-		writeError(w, http.StatusBadRequest, "amount must be a positive number with up to 8 decimals")
+		writeError(w, http.StatusBadRequest, "amount must be the package price in "+quoteCurrency+", with up to 8 decimals")
 		return
-	case !txHashRe.MatchString(req.TxHash):
-		writeError(w, http.StatusBadRequest, "transaction ID must be the 64-character hash from your wallet or exchange")
+	case req.BDXAmount != "" && !positiveAmount(req.BDXAmount):
+		writeError(w, http.StatusBadRequest, "bdx_amount must be a positive number with up to 8 decimals")
 		return
 	case utf8.RuneCountInString(req.Note) > 200:
 		writeError(w, http.StatusBadRequest, "note must be at most 200 characters")
@@ -157,6 +178,11 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := currentUser(r).ID
+	quote, err := bdxPrice.quote(ctx)
+	if err != nil {
+		writePriceError(w, err)
+		return
+	}
 
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -175,7 +201,7 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pending >= maxPendingDeposits {
-		writeError(w, http.StatusBadRequest, "you already have deposit requests waiting; please wait for an admin to review them")
+		writeError(w, http.StatusBadRequest, "you already have deposit requests waiting; please wait for your supervisor or an admin to review them")
 		return
 	}
 	// The amount must fit the chosen package, like a stake on that package would.
@@ -196,21 +222,40 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 	minAmt, maxAmt = trimZeros(minAmt), trimZeros(maxAmt)
 	if !inRange {
 		if minAmt == maxAmt {
-			writeError(w, http.StatusBadRequest, "this package needs exactly "+minAmt+" "+coinSymbol)
+			writeError(w, http.StatusBadRequest, "this package costs exactly "+minAmt+" "+quoteCurrency)
 		} else {
-			writeError(w, http.StatusBadRequest, "for this package the amount must be between "+minAmt+" and "+maxAmt+" "+coinSymbol)
+			writeError(w, http.StatusBadRequest, "for this package the amount must be between "+minAmt+" and "+maxAmt+" "+quoteCurrency)
 		}
 		return
 	}
-	var id string
-	err = tx.QueryRow(ctx, `
-		INSERT INTO deposits (user_id, asset, amount, tx_hash, user_note, plan_id)
-		VALUES ($1, $2, $3::numeric, $4, $5, $6) RETURNING id::text`,
-		userID, coinSymbol, req.Amount, req.TxHash, nullIfEmpty(req.Note), req.PlanID).Scan(&id)
-	if isUniqueViolationOn(err, "deposits_tx_hash_once") {
-		writeError(w, http.StatusConflict, "this transaction ID has already been submitted")
+	// Convert the USDT price to BDX at the live rate.
+	usdt := req.Amount
+	bdx, err := bdxForUSDT(ctx, tx, usdt, quote.Price)
+	if err != nil {
+		serverError(w, err, "convert price")
 		return
 	}
+	if req.BDXAmount != "" {
+		drifted, err := quoteDrifted(ctx, tx, req.BDXAmount, bdx)
+		if err != nil {
+			serverError(w, err, "check quote")
+			return
+		}
+		if drifted {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error":      "the " + coinSymbol + " price has changed; this package now needs " + trimZeros(bdx) + " " + coinSymbol + ". Please review and submit again.",
+				"bdx_amount": bdx, "bdx_price": quote.Price, "price_at": quote.FetchedAt,
+			})
+			return
+		}
+	}
+	// The request goes to the user's placed-under parent (none: admins only).
+	var id string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO deposits (user_id, asset, amount, user_note, plan_id, supervisor_id, usdt_amount, bdx_price)
+		SELECT $1, $2, $3::numeric, $4, $5, placement_parent_id, $6::numeric, $7::numeric FROM users WHERE id = $1
+		RETURNING id::text`,
+		userID, coinSymbol, bdx, nullIfEmpty(req.Note), req.PlanID, usdt, quote.Price).Scan(&id)
 	if err != nil {
 		serverError(w, err, "insert deposit")
 		return
@@ -219,7 +264,7 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, userID, "deposit.request", id, map[string]string{"amount": req.Amount, "tx_hash": req.TxHash, "plan_id": req.PlanID}, s.clientIP(r))
+	s.audit(ctx, userID, "deposit.request", id, map[string]string{"usdt": usdt, "bdx": bdx, "bdx_price": quote.Price, "plan_id": req.PlanID}, s.clientIP(r))
 	s.writeDeposit(w, r, http.StatusCreated, id)
 }
 
@@ -272,7 +317,7 @@ func (s *Server) handleAdminListDeposits(w http.ResponseWriter, r *http.Request)
 		`+depositFrom+` JOIN users u ON u.id = d.user_id
 		WHERE ($1 = 'all' OR d.status = $1)
 		  AND ($2 = '' OR u.full_name ILIKE $3 OR u.username ILIKE $3 OR u.email ILIKE $3
-		       OR u.crypto_id ILIKE $3 OR d.tx_hash ILIKE $3)
+		       OR u.crypto_id ILIKE $3 OR d.tx_hash ILIKE $3 OR sv.username ILIKE $3)
 		ORDER BY `+order+` LIMIT $4 OFFSET $5`, status, q, "%"+escapeLike(q)+"%", limit, offset)
 	if err != nil {
 		serverError(w, err, "list deposits")
@@ -282,13 +327,14 @@ func (s *Server) handleAdminListDeposits(w http.ResponseWriter, r *http.Request)
 }
 
 // loadPendingDeposit locks a deposit request; writes 404/409 and returns ok=false otherwise.
-func loadPendingDeposit(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id string) (userID, amount string, ok bool) {
+// supervisorID limits it to requests sent to that supervisor ("" = any, for admins).
+func loadPendingDeposit(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id, supervisorID string) (userID, amount string, ok bool) {
 	var status string
 	var decidedBy *string
 	err := tx.QueryRow(r.Context(), `
 		SELECT d.user_id::text, d.amount::text, d.status, dd.username
 		FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by
-		WHERE d.id = $1 FOR UPDATE OF d`, id).Scan(&userID, &amount, &status, &decidedBy)
+		WHERE d.id = $1 AND ($2 = '' OR d.supervisor_id::text = $2) FOR UPDATE OF d`, id, supervisorID).Scan(&userID, &amount, &status, &decidedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "deposit request not found")
 		return "", "", false
@@ -346,7 +392,7 @@ func (s *Server) handleAdminApproveDeposit(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer tx.Rollback(ctx)
-	userID, claimed, ok := loadPendingDeposit(w, r, tx, id)
+	userID, claimed, ok := loadPendingDeposit(w, r, tx, id, "")
 	if !ok {
 		return
 	}
@@ -355,7 +401,8 @@ func (s *Server) handleAdminApproveDeposit(w http.ResponseWriter, r *http.Reques
 		credit = req.Amount
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE deposits SET status = 'approved', credited_amount = $3::numeric, decided_at = now(), decided_by = $2
+		UPDATE deposits SET status = 'approved', credited_amount = $3::numeric, decided_at = now(), decided_by = $2,
+		       source = 'admin'
 		WHERE id = $1`, id, actor, credit); err != nil {
 		serverError(w, err, "approve deposit")
 		return
@@ -400,7 +447,7 @@ func (s *Server) handleAdminRejectDeposit(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer tx.Rollback(ctx)
-	userID, amount, ok := loadPendingDeposit(w, r, tx, id)
+	userID, amount, ok := loadPendingDeposit(w, r, tx, id, "")
 	if !ok {
 		return
 	}

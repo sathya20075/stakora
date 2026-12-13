@@ -57,8 +57,8 @@ func grantWelcomeBonus(ctx context.Context, q dbtx, userID string) (string, erro
 		return "", nil // existing accounts from before the bonus was introduced
 	}
 	tag, err := q.Exec(ctx, `
-		INSERT INTO ledger (user_id, asset, amount, kind, note)
-		VALUES ($1, $2, $3::numeric, $4, 'Welcome bonus')
+		INSERT INTO ledger (user_id, asset, amount, kind, note, bucket)
+		VALUES ($1, $2, $3::numeric, $4, 'Welcome bonus', 'earning')
 		ON CONFLICT (user_id) WHERE kind = 'welcome_bonus' DO NOTHING`,
 		userID, coinSymbol, st.Amount, welcomeBonusKind)
 	if err != nil {
@@ -67,7 +67,7 @@ func grantWelcomeBonus(ctx context.Context, q dbtx, userID string) (string, erro
 	if tag.RowsAffected() == 0 {
 		return "", nil // already received it
 	}
-	if err := creditWallet(ctx, q, userID, coinSymbol, st.Amount); err != nil {
+	if err := creditBucket(ctx, q, userID, coinSymbol, bucketEarning, st.Amount); err != nil {
 		return "", err
 	}
 	return st.Amount, nil

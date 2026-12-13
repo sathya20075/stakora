@@ -56,3 +56,27 @@ export const rateLabel = (rate, period) => `${fromUnits(toUnits(rate))}% per ${p
 
 export const tenureLabel = (months) =>
   months % 12 === 0 ? `${months / 12} year${months === 12 ? '' : 's'} (${months} months)` : `${months} months`;
+
+// BDX needed for `usdt` at `price` USDT per BDX, rounded UP to 8 decimals
+// (the same rule the server uses). Returns null if the price is missing.
+export function usdtToBdx(usdt, price) {
+  const p = String(price ?? '').trim();
+  if (!/^\d+(\.\d+)?$/.test(p)) return null;
+  const [i, f = ''] = p.split('.');
+  const num = BigInt(i + f); // price = num / 10^f.length
+  if (num === 0n) return null;
+  const top = toUnits(usdt) * 10n ** BigInt(f.length);
+  return fromUnits((top + num - 1n) / num);
+}
+
+// A price such as "0.070800000000" shown as "0.0708".
+export const fmtPrice = (p) => (p == null ? '' : String(p).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
+
+// A USD amount as "$0.20" (rounded half-up to cents).
+export function fmtUsd(dec) {
+  const u = toUnits(dec ?? '0');
+  const neg = u < 0n;
+  const cents = ((neg ? -u : u) + 500000n) / 1000000n;
+  const s = `${(cents / 100n).toLocaleString('en-US')}.${(cents % 100n).toString().padStart(2, '0')}`;
+  return `${neg ? '-' : ''}$${s}`;
+}

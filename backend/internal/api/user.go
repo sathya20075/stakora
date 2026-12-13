@@ -128,10 +128,14 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 
 type walletRow struct {
 	Asset   string `db:"asset" json:"asset"`
-	Balance string `db:"balance" json:"balance"`
-	Staked  string `db:"staked" json:"staked"`
-	Accrued string `db:"accrued" json:"accrued"` // rewards accumulated so far on active stakes
-	Pending string `db:"pending" json:"pending"` // held in stake requests awaiting admin approval
+	Balance string `db:"balance" json:"balance"` // = exchange_balance, kept for older clients
+	// The three balances (migration 020).
+	ExchangeBalance string `db:"exchange_balance" json:"exchange_balance"` // purchased coins, used for staking
+	EarningBalance  string `db:"earning_balance" json:"earning_balance"`   // bonuses; up to 40 % of a stake
+	ReturnsBalance  string `db:"returns_balance" json:"returns_balance"`   // staking rewards
+	Staked          string `db:"staked" json:"staked"`
+	Accrued         string `db:"accrued" json:"accrued"` // rewards credited so far on active stakes (now in Monthly Returns)
+	Pending         string `db:"pending" json:"pending"` // held in stake requests awaiting admin approval
 }
 
 // userWallets returns the user's BELDEX position: available balance, amount
@@ -139,13 +143,17 @@ type walletRow struct {
 func (s *Server) userWallets(ctx context.Context, userID string) ([]walletRow, error) {
 	return queryList[walletRow](ctx, s.db, `
 		SELECT $2::text AS asset,
-		       COALESCE((SELECT balance FROM wallets WHERE user_id = $1 AND asset = $2), 0)::text AS balance,
+		       COALESCE(wl.balance, 0)::text AS balance,
+		       COALESCE(wl.balance, 0)::text AS exchange_balance,
+		       COALESCE(wl.earning_balance, 0)::text AS earning_balance,
+		       COALESCE(wl.returns_balance, 0)::text AS returns_balance,
 		       COALESCE(st.staked, 0)::text AS staked,
 		       COALESCE(st.accrued, 0)::text AS accrued,
 		       COALESCE((SELECT SUM(amount) FROM stakes WHERE user_id = $1 AND status = 'pending' AND asset = $2), 0)::text AS pending
 		FROM (SELECT SUM(s.amount) AS staked,
-		             SUM(s.monthly_reward * stake_months_elapsed(s.started_at, s.tenure_months, now())) AS accrued
-		      FROM stakes s WHERE s.user_id = $1 AND s.status = 'active' AND s.asset = $2) st`, userID, coinSymbol)
+		             SUM((SELECT COALESCE(SUM(r.bdx_amount), 0) FROM stake_rewards r WHERE r.stake_id = s.id)) AS accrued
+		      FROM stakes s WHERE s.user_id = $1 AND s.status = 'active' AND s.asset = $2) st
+		LEFT JOIN wallets wl ON wl.user_id = $1 AND wl.asset = $2`, userID, coinSymbol)
 }
 
 func (s *Server) handleMyWallets(w http.ResponseWriter, r *http.Request) {
@@ -162,13 +170,14 @@ type ledgerRow struct {
 	Asset     string    `db:"asset" json:"asset"`
 	Amount    string    `db:"amount" json:"amount"`
 	Kind      string    `db:"kind" json:"kind"`
+	Bucket    string    `db:"bucket" json:"bucket"` // exchange | earning | returns
 	Note      *string   `db:"note" json:"note"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
 func (s *Server) handleMyLedger(w http.ResponseWriter, r *http.Request) {
 	list, err := queryList[ledgerRow](r.Context(), s.db, `
-		SELECT id, asset, amount::text AS amount, kind, note, created_at
+		SELECT id, asset, amount::text AS amount, kind, bucket, note, created_at
 		FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT 100`, currentUser(r).ID)
 	if err != nil {
 		serverError(w, err, "ledger")

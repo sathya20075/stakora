@@ -234,13 +234,25 @@ func (s *Server) handleAdminRejectStake(w http.ResponseWriter, r *http.Request) 
 		serverError(w, err, "reject stake")
 		return
 	}
-	if err := creditWallet(ctx, tx, userID, coinSymbol, amount); err != nil {
-		serverError(w, err, "refund")
+	// Refund each part to the balance it was paid from.
+	var fromEarning, fromExchange string
+	if err := tx.QueryRow(ctx, `SELECT from_earning::text, (amount - from_earning)::text FROM stakes WHERE id = $1`, id).
+		Scan(&fromEarning, &fromExchange); err != nil {
+		serverError(w, err, "load stake split")
 		return
 	}
-	if err := addLedger(ctx, tx, userID, coinSymbol, amount, false, "stake_refund", &id, "Stake request rejected: "+reason); err != nil {
-		serverError(w, err, "ledger")
-		return
+	for _, part := range []struct{ bucket, amount string }{{bucketExchange, fromExchange}, {bucketEarning, fromEarning}} {
+		if !positiveAmount(trimZeros(part.amount)) {
+			continue
+		}
+		if err := creditBucket(ctx, tx, userID, coinSymbol, part.bucket, part.amount); err != nil {
+			serverError(w, err, "refund")
+			return
+		}
+		if err := addLedgerBucket(ctx, tx, userID, coinSymbol, part.bucket, part.amount, false, "stake_refund", &id, "Stake request rejected: "+reason); err != nil {
+			serverError(w, err, "ledger")
+			return
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		serverError(w, err, "commit")

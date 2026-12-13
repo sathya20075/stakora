@@ -7,9 +7,11 @@ import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
 import StartStaking from '../components/StartStaking.jsx';
 import BinaryTree from '../components/BinaryTree.jsx';
 import CryptoId from '../components/CryptoId.jsx';
+import WalletBalances, { bucketLabel } from '../components/WalletBalances.jsx';
 
 const KIND_LABELS = {
   deposit: 'Deposit',
+  deposit_provided: 'Deposit provided to team',
   admin_credit: 'Credit by admin',
   admin_debit: 'Withdrawal',
   stake_lock: 'Staked (held)',
@@ -55,12 +57,10 @@ export default function Dashboard() {
         <StartStaking everStaked={stakes.length > 0} />
       )}
 
+      <h2>{COIN.name} wallet</h2>
+      <WalletBalances wallet={wallet} />
+
       <section className="grid cards">
-        <div className="card stat">
-          <div className="muted">{COIN.name} balance</div>
-          <div className="big"><CoinAmount value={wallet.balance} /></div>
-          <div className="row spread"><span className="muted small">Available to stake</span><Link to="/deposit" className="btn small primary">Deposit</Link></div>
-        </div>
         <div className="card stat">
           <div className="muted">Staked</div>
           <div className="big"><CoinAmount value={wallet.staked} /></div>
@@ -72,7 +72,7 @@ export default function Dashboard() {
           <div className="muted small">Held in stake requests</div>
         </div>
         <div className="card stat">
-          <div className="muted">Accumulated coins</div>
+          <div className="muted">Rewards paid on active stakes</div>
           <div className="big pos"><CoinAmount value={wallet.accrued} /></div>
           <Link to="/staking" className="small">View stakes →</Link>
         </div>
@@ -84,7 +84,7 @@ export default function Dashboard() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Plan</th><th className="num">Staked</th><th>Start</th><th>End</th><th>Progress</th><th className="num">Accumulated</th></tr>
+                <tr><th>Plan</th><th className="num">Staked</th><th>Start</th><th>End</th><th>Progress</th><th className="num">Rewards paid</th></tr>
               </thead>
               <tbody>
                 {active.map((s) => (
@@ -113,13 +113,14 @@ export default function Dashboard() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Date</th><th>Type</th><th className="num">Amount</th><th>Note</th></tr>
+                <tr><th>Date</th><th>Type</th><th>Balance</th><th className="num">Amount</th><th>Note</th></tr>
               </thead>
               <tbody>
                 {ledger.map((l) => (
                   <tr key={l.id}>
                     <td>{fmtDate(l.created_at)}</td>
                     <td>{KIND_LABELS[l.kind] || l.kind}</td>
+                    <td className="small">{bucketLabel(l.bucket)}</td>
                     <td className={`num ${l.amount.startsWith('-') ? 'neg' : 'pos'}`}><CoinAmount value={l.amount} /></td>
                     <td className="muted">{l.note || ''}</td>
                   </tr>

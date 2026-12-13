@@ -1,37 +1,78 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import {
-  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits,
+  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd,
 } from '../coin.js';
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
+import WalletBalances from '../components/WalletBalances.jsx';
+
+const EARNING_CAP_PCT = 40n; // at most 40% of a stake can come from the Earning Balance
+const DEC_RE = /^\d+(\.\d{1,8})?$/;
+const USDT = 'USDT';
+const PRICE_REFRESH_MS = 30000;
 
 // ---------------- Plan card ----------------
 
-function PlanCard({ plan, balance, onStaked }) {
+// Packages are priced in USDT. The BDX needed is worked out from the live
+// BDX/USDT price on KuCoin; the server checks it again when the request is sent.
+function PlanCard({ plan, wallet, onStaked }) {
   const fixed = toUnits(plan.min_amount) === toUnits(plan.max_amount);
-  const [amount, setAmount] = useState(fixed ? plan.min_amount : '');
+  const [usdt, setUsdt] = useState(fixed ? plan.min_amount : '');
+  const [fromEarning, setFromEarning] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
-  const validAmount = /^\d+(\.\d{1,8})?$/.test(String(amount).trim()) && toUnits(amount) > 0n;
-  const monthly = validAmount ? monthlyReward(amount, plan.rate_percent, plan.rate_period) : '0';
-  const total = mulInt(monthly, plan.tenure_months);
+  const validUsdt = DEC_RE.test(String(usdt).trim()) && toUnits(usdt) > 0n;
+  const inRange = validUsdt && toUnits(usdt) >= toUnits(plan.min_amount) && toUnits(usdt) <= toUnits(plan.max_amount);
+  const hasPrice = !!plan.bdx_price;
+  const bdx = inRange && hasPrice ? usdtToBdx(usdt, plan.bdx_price) : null; // BDX needed
+  const validAmount = !!bdx;
+  // Rewards are USD amounts (2% of the package price a month), paid in BDX at
+  // the KuCoin price on the day each one is credited.
+  const usdBase = inRange ? String(usdt).trim() : plan.min_amount;
+  const monthlyUsd = monthlyReward(usdBase, plan.rate_percent, plan.rate_period);
+  const totalUsd = mulInt(monthlyUsd, plan.tenure_months);
+  const monthlyBdxNow = hasPrice ? usdtToBdx(monthlyUsd, plan.bdx_price) : null;
   const start = new Date();
   const end = addMonthsUTC(start, plan.tenure_months);
-  const enough = validAmount && toUnits(balance) >= toUnits(amount);
+  // Payment split: up to 40% from the Earning Balance, the rest from the Exchange Balance.
+  const exchangeBal = toUnits(wallet.exchange_balance ?? wallet.balance ?? '0');
+  const earningBal = toUnits(wallet.earning_balance ?? '0');
+  const bdxUnits = validAmount ? toUnits(bdx) : 0n;
+  const capUnits = (bdxUnits * EARNING_CAP_PCT) / 100n;
+  const maxEarning = earningBal < capUnits ? earningBal : capUnits;
+  const earnText = String(fromEarning).trim();
+  const validEarning = earnText === '' || DEC_RE.test(earnText);
+  const earnUnits = validEarning && earnText !== '' ? toUnits(earnText) : 0n;
+  const exchangeUnits = bdxUnits - earnUnits;
+  const c = COIN.symbol;
+  const splitError = !validAmount ? ''
+    : !validEarning ? 'Enter a number with up to 8 decimals'
+      : earnUnits > capUnits ? `At most 40% (${fmtCoin(fromUnits(capUnits))} ${c}) can come from the Earning Balance`
+        : earnUnits > earningBal ? `Your Earning Balance is ${fmtCoin(fromUnits(earningBal))} ${c}`
+          : exchangeUnits > exchangeBal ? `Not enough ${c}: ${fmtCoin(fromUnits(exchangeUnits))} ${c} must come from your Exchange Balance, which has ${fmtCoin(fromUnits(exchangeBal))} ${c}`
+            : '';
+  const enough = validAmount && !splitError;
 
   const stake = async () => {
     setMsg(null);
     setBusy(true);
     try {
-      const s = await api('/stakes', { method: 'POST', body: { plan_id: plan.id, amount: String(amount).trim() } });
-      setMsg({ type: 'success', text: `Stake request sent: ${fmtCoin(s.amount)} ${COIN.symbol} is held from your balance until an admin approves it. Your ${s.tenure_months}-month tenure starts on approval.` });
+      const s = await api('/stakes', {
+        method: 'POST',
+        body: { plan_id: plan.id, amount: String(usdt).trim(), bdx_amount: bdx, from_earning: fromUnits(earnUnits) },
+      });
+      setMsg({ type: 'success', text: `Stake request sent: ${fmtCoin(s.amount)} ${c} (${fmtUsd(s.usdt_amount)} at ${fmtPrice(s.bdx_price)} ${USDT}/${c}) is held from your balances until an admin approves it. Your ${s.tenure_months}-month tenure starts on approval.` });
       setConfirming(false);
-      if (!fixed) setAmount('');
+      setFromEarning('');
+      if (!fixed) setUsdt('');
       onStaked();
     } catch (err) {
+      // 409: the price moved since the user confirmed; reload to show the new amount.
       setMsg({ type: 'error', text: err.message });
+      setConfirming(false);
+      onStaked();
     } finally {
       setBusy(false);
     }
@@ -49,53 +90,85 @@ function PlanCard({ plan, balance, onStaked }) {
         <div>
           <div className="plan-amount">
             {fixed ? fmtCoin(plan.min_amount) : `${fmtCoin(plan.min_amount)}–${fmtCoin(plan.max_amount)}`}
-            <span className="coin-sym"> {COIN.symbol}</span>
+            <span className="coin-sym"> {USDT}</span>
           </div>
-          <div className="muted small">Stake amount</div>
+          <div className="muted small">
+            {!hasPrice ? 'Live price unavailable'
+              : bdx ? <>= <strong>{fmtCoin(bdx)} {c}</strong> at the live rate</>
+                : `≈ ${fmtCoin(plan.bdx_min)}–${fmtCoin(plan.bdx_max)} ${c} at the live rate`}
+          </div>
         </div>
       </div>
 
       <dl className="plan-terms">
-        <dt>Earn every month</dt>
-        <dd className="pos"><CoinAmount value={monthly} sign="+" /></dd>
-        <dt>Total reward ({plan.tenure_months} months)</dt>
-        <dd className="pos"><CoinAmount value={total} sign="+" /></dd>
-        <dt>You withdraw at maturity</dt>
-        <dd><strong><CoinAmount value={validAmount ? addDec(amount, total) : '0'} /></strong></dd>
-        <dt>Interest</dt>
-        <dd className="muted">{rateLabel(plan.rate_percent, plan.rate_period)}</dd>
+        <dt>Initial investment</dt>
+        <dd><strong>{fmtUsd(usdBase)}</strong></dd>
+        <dt>Monthly earnings ({rateLabel(plan.rate_percent, plan.rate_period)})</dt>
+        <dd className="pos">+{fmtUsd(monthlyUsd)}{monthlyBdxNow && <span className="muted small"> ≈ {fmtCoin(monthlyBdxNow)} {c} today</span>}</dd>
+        <dt>Investment period</dt>
+        <dd>{plan.tenure_months} months</dd>
+        <dt>Total rewards</dt>
+        <dd className="pos">+{fmtUsd(totalUsd)}</dd>
+        <dt>Total maturity value</dt>
+        <dd><strong>{fmtUsd(addDec(usdBase, totalUsd))}</strong></dd>
       </dl>
+      <p className="muted small">
+        Rewards are credited every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.
+        The {c} you stake stays locked for {plan.tenure_months} months and is returned at maturity.
+      </p>
       {plan.description && <p className="muted small">{plan.description}</p>}
 
       {!fixed && (
         <label>
-          Amount ({COIN.symbol})
+          Amount ({USDT})
           <input
             inputMode="decimal"
             placeholder={`${fmtCoin(plan.min_amount)} – ${fmtCoin(plan.max_amount)}`}
-            value={amount}
-            onChange={(e) => { setAmount(e.target.value); setConfirming(false); }}
+            value={usdt}
+            onChange={(e) => { setUsdt(e.target.value); setConfirming(false); }}
           />
         </label>
       )}
+      {!fixed && validUsdt && !inRange && <p className="neg small">Between {fmtCoin(plan.min_amount)} and {fmtCoin(plan.max_amount)} {USDT}.</p>}
+
+      {validAmount && (earningBal > 0n || earnUnits > 0n) && (
+        <label>
+          Pay from Earning Balance ({c}, up to 40%)
+          <div className="row">
+            <input inputMode="decimal" placeholder="0" value={fromEarning}
+              onChange={(e) => { setFromEarning(e.target.value.trim()); setConfirming(false); }} />
+            <button type="button" className="btn small" disabled={maxEarning === 0n}
+              onClick={() => { setFromEarning(fromUnits(maxEarning)); setConfirming(false); }}>
+              Use max
+            </button>
+          </div>
+        </label>
+      )}
+      {validAmount && (
+        <p className="muted small">
+          You need <strong>{fmtCoin(bdx)} {c}</strong>: from Exchange Balance <strong>{fmtCoin(fromUnits(exchangeUnits > 0n ? exchangeUnits : 0n))}</strong>
+          {earnUnits > 0n && <>, from Earning Balance <strong>{fmtCoin(fromUnits(earnUnits))}</strong></>}.
+        </p>
+      )}
+      {splitError && <p className="neg small">{splitError}</p>}
 
       {!confirming ? (
         <button className="btn primary block" disabled={!validAmount || !enough} onClick={() => setConfirming(true)}>
-          {validAmount && !enough
-            ? `Insufficient balance (${fmtCoin(balance)} ${COIN.symbol})`
-            : `Request stake ${validAmount ? fmtCoin(amount) : ''} ${COIN.symbol}`}
+          {!hasPrice ? 'Waiting for the live price…' : `Request stake ${validAmount ? `${fmtCoin(bdx)} ${c}` : ''}`}
         </button>
       ) : (
         <div className="confirm-box">
           <p>
-            Lock <strong><CoinAmount value={amount} /></strong> for {plan.tenure_months} months.
+            Lock <strong><CoinAmount value={bdx} /></strong> ({fmtCoin(usdt)} {USDT} at {plan.bdx_price} {USDT}/{c}) for {plan.tenure_months} months.
           </p>
           <p className="small">
             Start: <strong>{fmtDay(start)}</strong> · End: <strong>{fmtDay(end)}</strong>
           </p>
           <p className="muted small">
-            {fmtCoin(monthly)} {COIN.symbol} accumulates each month. Your {fmtCoin(amount)} {COIN.symbol} plus all
-            accumulated coins are paid out on the end date. Early withdrawal is not possible.
+            Every month {fmtUsd(monthlyUsd)} worth of {c} (at that day&apos;s KuCoin price) is credited to your Monthly Returns,
+            {fmtUsd(totalUsd)} in total. On the end date your {fmtCoin(bdx)} {c} goes back to your Exchange Balance.
+            Early withdrawal is not possible. If the price moves more than 1% before you confirm, you will be asked to
+            review the new amount.
           </p>
           <div className="row">
             <button className="btn primary" disabled={busy} onClick={stake}>{busy ? 'Staking…' : 'Confirm stake'}</button>
@@ -115,6 +188,8 @@ function StakeCard({ stake, onRedeem }) {
   const pctDone = Math.round((stake.months_elapsed / stake.tenure_months) * 100);
   const active = stake.status === 'active';
 
+  const usd = !!stake.monthly_usd; // USD-priced: rewards are USD amounts paid in BDX at the day's price
+  const perMonth = usd ? fmtUsd(stake.monthly_usd) : `${fmtCoin(stake.monthly_reward)} ${COIN.symbol}`;
   const schedule = useMemo(
     () =>
       Array.from({ length: stake.tenure_months }, (_, i) => {
@@ -122,12 +197,12 @@ function StakeCard({ stake, onRedeem }) {
         return {
           n,
           date: addMonthsUTC(stake.started_at, n),
-          credit: stake.monthly_reward,
-          cumulative: mulInt(stake.monthly_reward, n),
-          done: n <= stake.months_elapsed,
+          credit: usd ? fmtUsd(stake.monthly_usd) : `+${fmtCoin(stake.monthly_reward)}`,
+          cumulative: usd ? fmtUsd(mulInt(stake.monthly_usd, n)) : fmtCoin(mulInt(stake.monthly_reward, n)),
+          done: n <= stake.rewards_paid_months,
         };
       }),
-    [stake]
+    [stake, usd]
   );
 
   return (
@@ -137,7 +212,7 @@ function StakeCard({ stake, onRedeem }) {
           <XLogo size={34} />
           <div>
             <h3>{fmtCoin(stake.amount)} <span className="coin-sym">{COIN.symbol}</span></h3>
-            <div className="muted small">{stake.plan_name} · {stake.tenure_months} months</div>
+            <div className="muted small">{stake.plan_name} · {stake.tenure_months} months{stake.usdt_amount && ` · ${fmtUsd(stake.usdt_amount)} at ${fmtPrice(stake.bdx_price)} ${USDT}/${COIN.symbol}`}</div>
           </div>
         </div>
         <span className={`badge ${stake.status}`}>
@@ -147,16 +222,16 @@ function StakeCard({ stake, onRedeem }) {
 
       <div className="stake-figures">
         <div>
-          <div className="muted small">Accumulated</div>
+          <div className="muted small">Rewards paid ({stake.rewards_paid_months}/{stake.tenure_months})</div>
           <div className="big pos"><CoinAmount value={stake.accumulated} /></div>
         </div>
         <div>
           <div className="muted small">Per month</div>
-          <div className="mid"><CoinAmount value={stake.monthly_reward} /></div>
+          <div className="mid">{perMonth}</div>
         </div>
         <div>
-          <div className="muted small">At maturity</div>
-          <div className="mid"><CoinAmount value={stake.maturity_value} /></div>
+          <div className="muted small">{usd ? 'Maturity value' : 'At maturity'}</div>
+          <div className="mid">{usd ? fmtUsd(stake.maturity_value_usd) : <CoinAmount value={stake.maturity_value} />}</div>
         </div>
       </div>
 
@@ -183,12 +258,12 @@ function StakeCard({ stake, onRedeem }) {
       </>)}
       {active && stake.next_credit_at && (
         <p className="muted small">
-          Next +{fmtCoin(stake.monthly_reward)} {COIN.symbol} on {fmtDay(stake.next_credit_at)}
+          Next {usd ? `${perMonth} worth of ${COIN.symbol}` : `+${perMonth}`} on {fmtDay(stake.next_credit_at)}, to your Monthly Returns
         </p>
       )}
       {stake.status === 'redeemed' && (
         <p className="muted small">
-          Withdrawn on {fmtDay(stake.redeemed_at)}: {fmtCoin(stake.amount)} {COIN.symbol} principal + {fmtCoin(stake.accumulated)} {COIN.symbol} accumulated.
+          Withdrawn on {fmtDay(stake.redeemed_at)}: {fmtCoin(stake.amount)} {COIN.symbol} principal returned to your Exchange Balance; {fmtCoin(stake.accumulated)} {COIN.symbol} in rewards paid to your Monthly Returns.
         </p>
       )}
 
@@ -198,7 +273,7 @@ function StakeCard({ stake, onRedeem }) {
         </button>}
         {stake.redeemable && (
           <button className="btn small primary" onClick={() => onRedeem(stake)}>
-            Withdraw {fmtCoin(stake.maturity_value)} {COIN.symbol}
+            Withdraw {fmtCoin(stake.amount)} {COIN.symbol}
           </button>
         )}
       </div>
@@ -207,16 +282,16 @@ function StakeCard({ stake, onRedeem }) {
         <div className="table-wrap schedule">
           <table>
             <thead>
-              <tr><th>Month</th><th>Date</th><th className="num">Credit</th><th className="num">Accumulated</th><th>Status</th></tr>
+              <tr><th>Month</th><th>Date</th><th className="num">Reward</th><th className="num">Total</th><th>Status</th></tr>
             </thead>
             <tbody>
               {schedule.map((r) => (
                 <tr key={r.n} className={r.done ? '' : 'muted'}>
                   <td>{r.n}</td>
                   <td>{fmtDay(r.date)}</td>
-                  <td className="num">+{fmtCoin(r.credit)}</td>
-                  <td className="num"><CoinAmount value={r.cumulative} /></td>
-                  <td>{r.done ? '✓ accumulated' : 'upcoming'}</td>
+                  <td className="num">{r.credit}</td>
+                  <td className="num">{r.cumulative}</td>
+                  <td>{r.done ? '✓ paid' : 'upcoming'}</td>
                 </tr>
               ))}
             </tbody>
@@ -246,13 +321,19 @@ export default function Staking() {
       .catch((e) => setError(e.message));
   }, []);
   useEffect(load, [load]);
+  // Keep the live BDX/USDT price (and so the BDX per package) current.
+  useEffect(() => {
+    const t = setInterval(() => api('/plans').then(setPlans).catch(() => {}), PRICE_REFRESH_MS);
+    return () => clearInterval(t);
+  }, []);
+  const live = plans.find((p) => p.bdx_price);
 
   const redeem = async (stake) => {
     setError('');
     setNotice('');
     try {
       const r = await api(`/stakes/${stake.id}/redeem`, { method: 'POST' });
-      setNotice(`Withdrawn: ${fmtCoin(r.principal)} ${COIN.symbol} staked + ${fmtCoin(r.reward)} ${COIN.symbol} accumulated, now in your wallet`);
+      setNotice(`Withdrawn: ${fmtCoin(r.principal)} ${COIN.symbol} staked is back in your Exchange Balance. Your rewards (${fmtCoin(r.reward)} ${COIN.symbol} in total) were paid to your Monthly Returns.`);
       load();
     } catch (e) {
       setError(e.message);
@@ -269,11 +350,9 @@ export default function Staking() {
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert success">{notice}</div>}
 
+      <WalletBalances wallet={wallet} />
+
       <section className="grid cards">
-        <div className="card stat">
-          <div className="muted">Available</div>
-          <div className="big"><CoinAmount value={wallet.balance} /></div>
-        </div>
         <div className="card stat">
           <div className="muted">Staked</div>
           <div className="big"><CoinAmount value={wallet.staked} /></div>
@@ -285,17 +364,23 @@ export default function Staking() {
           <div className="muted small">Held in stake requests</div>
         </div>
         <div className="card stat">
-          <div className="muted">Accumulated coins</div>
+          <div className="muted">Rewards paid on active stakes</div>
           <div className="big pos"><CoinAmount value={wallet.accrued} /></div>
-          <div className="muted small">Paid out on withdrawal at maturity</div>
+          <div className="muted small">Credited monthly to your Monthly Returns</div>
         </div>
       </section>
 
       <h2>Plans</h2>
+      <p className="muted small">
+        Packages are priced in {USDT}.{' '}
+        {live
+          ? <>Live rate: <strong>1 {COIN.symbol} = {live.bdx_price} {USDT}</strong> (KuCoin, updated {new Date(live.price_at).toLocaleTimeString()}). The {COIN.symbol} you need is worked out from this rate.</>
+          : <span className="neg">The live {COIN.symbol}/{USDT} price is unavailable right now, so staking is paused. Please try again shortly.</span>}
+      </p>
       <section className="grid plans">
         {plans.length === 0 && <div className="card muted">No staking plans available right now.</div>}
         {plans.map((p) => (
-          <PlanCard key={p.id} plan={p} balance={wallet.balance} onStaked={load} />
+          <PlanCard key={p.id} plan={p} wallet={wallet} onStaked={load} />
         ))}
       </section>
 

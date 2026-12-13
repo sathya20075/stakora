@@ -134,14 +134,14 @@ func (s *Server) runBonusDay(ctx context.Context, day time.Time, rate string) er
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO wallets (user_id, asset, balance)
+		INSERT INTO wallets (user_id, asset, earning_balance)
 		SELECT user_id, $2, paid FROM bonus_accruals WHERE accrual_date = $1 AND paid > 0
-		ON CONFLICT (user_id, asset) DO UPDATE SET balance = wallets.balance + EXCLUDED.balance`, day, coinSymbol); err != nil {
+		ON CONFLICT (user_id, asset) DO UPDATE SET earning_balance = wallets.earning_balance + EXCLUDED.earning_balance`, day, coinSymbol); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO ledger (user_id, asset, amount, kind, note)
-		SELECT user_id, $2, paid, $3, 'Earnings bonus for ' || to_char($1::date, 'DD Mon YYYY')
+		INSERT INTO ledger (user_id, asset, amount, kind, note, bucket)
+		SELECT user_id, $2, paid, $3, 'Earnings bonus for ' || to_char($1::date, 'DD Mon YYYY'), 'earning'
 		FROM bonus_accruals WHERE accrual_date = $1 AND paid > 0`, day, coinSymbol, earningsBonusKind); err != nil {
 		return err
 	}
