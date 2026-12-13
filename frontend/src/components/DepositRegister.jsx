@@ -24,7 +24,7 @@ function downloadCsv(name, header, rows) {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-// Admin: the deposit register. Every user's deposits into Stakora's central
+// Admin: the deposit register. Every user's deposits into Make A Deal's central
 // BDX wallet, with their crypto ID and amounts, plus every individual record.
 export default function DepositRegister() {
   const [reg, setReg] = useState(null);
@@ -43,7 +43,7 @@ export default function DepositRegister() {
   useEffect(load, [load]);
 
   const exportUsers = () =>
-    downloadCsv(`stakora-deposits-by-user-${today()}.csv`,
+    downloadCsv(`makeadeal-deposits-by-user-${today()}.csv`,
       ['Name', 'Username', 'Crypto ID', 'Email', `Total deposited (${c})`, 'Approved deposits', `Pending (${c})`, 'Pending requests', 'Rejected', 'Last request'],
       reg.users.map((u) => [u.user_name, u.username || '', u.crypto_id, u.email, u.total_deposited, u.approved_count,
         u.pending_amount, u.pending_count, u.rejected_count, u.last_request_at || '']));
@@ -59,7 +59,7 @@ export default function DepositRegister() {
         all.push(...page);
         if (page.length < PAGE) break;
       }
-      downloadCsv(`stakora-deposits-${status}-${today()}.csv`,
+      downloadCsv(`makeadeal-deposits-${status}-${today()}.csv`,
         ['Requested', 'Name', 'Username', 'Crypto ID', 'Email', `Amount claimed (${c})`, `Amount credited (${c})`, 'Status', 'Transaction ID', 'Decided', 'Decided by', 'Reject reason'],
         all.map((d) => [d.requested_at, d.user_name, d.username || '', d.crypto_id, d.email, d.amount, d.credited_amount || '',
           d.status, d.tx_hash, d.decided_at || '', d.decided_by || '', d.reject_reason || '']));
@@ -86,7 +86,7 @@ export default function DepositRegister() {
         <p className="muted small">All users send their deposits to this address.</p>
         {reg.address ? (
           <div className="row wrap">
-            <QrCode value={reg.address} size={160} label={`Stakora ${c} deposit address`} />
+            <QrCode value={reg.address} size={160} label={`Make A Deal ${c} deposit address`} />
             <div className="deposit-address mono" style={{ flex: 1, minWidth: '14rem' }}>{reg.address}</div>
           </div>
         ) : <p className="muted">No address set.</p>}

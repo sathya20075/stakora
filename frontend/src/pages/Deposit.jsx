@@ -8,7 +8,7 @@ import QrCode from '../components/QrCode.jsx';
 
 const STATUS_LABEL = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
 
-// Deposit BDX: the user sends coins to Stakora's wallet from their own wallet or
+// Deposit BDX: the user sends coins to Make A Deal's wallet from their own wallet or
 // an exchange, then submits the transaction ID here. An admin checks the
 // transfer arrived and approves it; only then is the wallet credited.
 export default function Deposit() {
@@ -19,6 +19,7 @@ export default function Deposit() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showAddress, setShowAddress] = useState(false); // only if copying is blocked
   const [form, setForm] = useState({ amount: '', tx_hash: '', note: '' });
   const c = COIN.symbol;
 
@@ -33,7 +34,9 @@ export default function Deposit() {
       await navigator.clipboard.writeText(info.address);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch { /* clipboard blocked: the address is still selectable */ }
+    } catch {
+      setShowAddress(true); // clipboard blocked: show the address so it can be selected
+    }
   };
 
   const submit = async (e) => {
@@ -71,11 +74,12 @@ export default function Deposit() {
       {info && info.open && (
         <div className="grid two">
           <div className="card">
-            <h2>1. Send {c} to Stakora</h2>
-            <p className="muted small">From your own {COIN.name} wallet or an exchange, send {c} to this address:</p>
-            <QrCode value={info.address} label={`Stakora ${c} deposit address`} />
-            <div className="deposit-address mono">{info.address}</div>
+            <h2>1. Send {c} to Make A Deal</h2>
+            <p className="muted small">Scan this QR code with your {COIN.name} wallet or exchange app and send {c} to it.</p>
+            <QrCode value={info.address} size={240} label={`Make A Deal ${c} deposit address`} />
+            <p className="muted small">On the same phone? Copy the address and paste it into your wallet instead.</p>
             <button type="button" className="btn small" onClick={copy}>{copied ? 'Copied ✓' : 'Copy address'}</button>
+            {showAddress && <div className="deposit-address mono">{info.address}</div>}
             {info.instructions && <p className="small deposit-instructions">{info.instructions}</p>}
             <ul className="muted small">
               <li>Send only {COIN.name} ({c}). Other coins sent here cannot be recovered.</li>

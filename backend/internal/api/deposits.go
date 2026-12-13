@@ -18,7 +18,7 @@ import (
 
 // ---------- Deposit requests ----------
 //
-// A user sends BDX to Stakora's wallet address outside the app, then claims it
+// A user sends BDX to Make A Deal's wallet address outside the app, then claims it
 // here with the transaction ID. Nothing is credited until an admin has checked
 // the transfer arrived and approves the request.
 
@@ -448,7 +448,7 @@ func (s *Server) handleAdminUpdateDepositSettings(w http.ResponseWriter, r *http
 		st.Enabled = *req.Enabled
 	}
 	if st.Enabled && st.Address == "" {
-		writeError(w, http.StatusBadRequest, "set Stakora's "+coinSymbol+" wallet address before opening deposits")
+		writeError(w, http.StatusBadRequest, "set Make A Deal's "+coinSymbol+" wallet address before opening deposits")
 		return
 	}
 	raw, _ := json.Marshal(st)

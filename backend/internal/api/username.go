@@ -14,7 +14,7 @@ var usernameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{2,29}$`)
 // Names that could be mistaken for staff or the system.
 var reservedUsernames = map[string]bool{
 	"admin": true, "administrator": true, "root": true, "system": true, "support": true,
-	"help": true, "staff": true, "moderator": true, "xcrypto": true, "x_crypto": true, "stakora": true, "stakora_official": true,
+	"help": true, "staff": true, "moderator": true, "xcrypto": true, "x_crypto": true, "stakora": true, "stakora_official": true, "makeadeal": true, "make_a_deal": true, "makeadeal_official": true,
 	"official": true, "security": true, "api": true, "null": true, "undefined": true,
 }
 

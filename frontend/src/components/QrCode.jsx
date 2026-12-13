@@ -32,7 +32,7 @@ export default function QrCode({ value, size = 200, label = 'QR code' }) {
   return (
     <div className="qr">
       <img src={src} width={size} height={size} alt={label} />
-      <a className="small" href={src} download={official ? 'stakora-deposit-qr.jpg' : 'stakora-deposit-qr.svg'}>Download QR</a>
+      <a className="small" href={src} download={official ? 'makeadeal-deposit-qr.jpg' : 'makeadeal-deposit-qr.svg'}>Download QR</a>
     </div>
   );
 }

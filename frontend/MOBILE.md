@@ -1,7 +1,7 @@
-# Stakora mobile apps (Android + iOS)
+# Make A Deal mobile apps (Android + iOS)
 
 The apps are the same React code as the website, packaged with Capacitor 8.
-App ID: `com.stakora.app` · Name: `Stakora`
+App ID: `com.stakora.app` · Name: `Make A Deal`
 
 | Folder / file | What it is |
 |---|---|

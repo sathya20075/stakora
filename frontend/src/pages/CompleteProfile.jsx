@@ -47,7 +47,7 @@ export default function CompleteProfile() {
     <div className="auth-page">
       <Watermark />
       <form className="card auth-card" onSubmit={onSubmit}>
-        <div className="auth-brand"><XLogo size={56} title="Stakora" /><span>Stakora</span></div>
+        <div className="auth-brand"><XLogo size={56} title="Make A Deal" /><span>Make A Deal</span></div>
         <h1>Complete your profile</h1>
         <p className="muted">One account per person. Please finish setting up your account to continue.</p>
         {error && <div className="alert error">{error}</div>}

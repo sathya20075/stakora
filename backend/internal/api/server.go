@@ -156,7 +156,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/stakes", authed(s.handleMyStakes))
 	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
 	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
-	// Deposits: user claims a transfer to Stakora's wallet; an admin approves it.
+	// Deposits: user claims a transfer to Make A Deal's wallet; an admin approves it.
 	mux.Handle("GET /api/deposits/info", authed(s.handleDepositInfo))
 	mux.Handle("GET /api/deposits", authed(s.handleMyDeposits))
 	mux.Handle("POST /api/deposits", verified(s.handleCreateDeposit))

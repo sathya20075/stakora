@@ -1,6 +1,6 @@
 // Package govid defines, per country, the government ID collected at sign-up
 // (e.g. Aadhaar for India) and how to normalise and validate it. One ID number
-// may belong to only one Stakora account.
+// may belong to only one Make A Deal account.
 package govid
 
 import (

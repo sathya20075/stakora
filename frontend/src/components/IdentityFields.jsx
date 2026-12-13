@@ -64,7 +64,7 @@ export default function IdentityFields({ value, onChange }) {
             onChange={(e) => onChange({ ...value, govId: e.target.value })}
           />
           <span className="hint">
-            One {selected.id_label} can be linked to only one Stakora account. It is stored encrypted.
+            One {selected.id_label} can be linked to only one Make A Deal account. It is stored encrypted.
           </span>
         </label>
       )}

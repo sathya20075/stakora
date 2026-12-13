@@ -15,7 +15,7 @@ export default function Layout() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <XLogo size={30} title="Stakora" /> Stakora
+          <XLogo size={30} title="Make A Deal" /> Make A Deal
         </div>
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>

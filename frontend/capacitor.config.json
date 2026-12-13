@@ -1,6 +1,6 @@
 {
   "appId": "com.stakora.app",
-  "appName": "Stakora",
+  "appName": "Make A Deal",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

@@ -26,7 +26,7 @@ function maxDob() {
 function Credentials({ username, password, cryptoId }) {
   const [copied, setCopied] = useState(false);
   const loginUrl = `${PUBLIC_SITE_URL}/login`;
-  const text = `Your Stakora account
+  const text = `Your Make A Deal account
 Login: ${loginUrl}
 Username: ${username}
 Crypto ID: ${cryptoId}

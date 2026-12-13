@@ -42,7 +42,7 @@ func (s *Server) prepareGovID(countryCode, rawID string) (*govIDInput, string, e
 }
 
 func duplicateGovIDMsg(c *govid.Country) string {
-	return "this " + c.IDLabel + " is already registered to another Stakora account"
+	return "this " + c.IDLabel + " is already registered to another Make A Deal account"
 }
 
 // handleCountries lists supported countries and the ID each one requires.

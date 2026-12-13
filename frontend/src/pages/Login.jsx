@@ -39,9 +39,9 @@ export default function Login() {
     <div className="auth-page">
       <Watermark />
       <form className="card auth-card" onSubmit={onSubmit}>
-        <div className="auth-brand"><XLogo size={56} title="Stakora" /><span>Stakora</span></div>
+        <div className="auth-brand"><XLogo size={56} title="Make A Deal" /><span>Make A Deal</span></div>
         <h1>Welcome back</h1>
-        <p className="muted">Sign in to your Stakora account</p>
+        <p className="muted">Sign in to your Make A Deal account</p>
         {error && <div className="alert error">{error}</div>}
 
         <label>

@@ -11,7 +11,7 @@ const FILTERS = [
 const REFRESH_MS = 30000;
 
 // Admin: deposit requests from users (approve credits the wallet), plus the
-// Stakora wallet address users send BDX to.
+// Make A Deal wallet address users send BDX to.
 export default function DepositRequests() {
   const [filter, setFilter] = useState('pending');
   const [q, setQ] = useState('');
@@ -62,7 +62,7 @@ export default function DepositRequests() {
 
   const approve = (r) => {
     const amount = approving.amount.trim() || r.amount;
-    if (!window.confirm(`Credit ${fmtCoin(amount)} ${c} to ${who(r)}?\n\nOnly approve after confirming the transfer arrived in Stakora's wallet.`)) return;
+    if (!window.confirm(`Credit ${fmtCoin(amount)} ${c} to ${who(r)}?\n\nOnly approve after confirming the transfer arrived in Make A Deal's wallet.`)) return;
     act(r, 'approve', { amount }, `Approved. ${fmtCoin(amount)} ${c} credited to ${who(r)}.`);
   };
 
@@ -201,7 +201,7 @@ function DepositSettings({ info, onSaved }) {
     <div className="card inset">
       {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
       <label>
-        Stakora {c} wallet address (users send coins here)
+        Make A Deal {c} wallet address (users send coins here)
         <input className="mono" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value.trim() })} />
       </label>
       <label>
