@@ -113,6 +113,8 @@ func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request) {
 type adminUpdateUserReq struct {
 	Status *string `json:"status"`
 	Role   *string `json:"role"`
+	// GovIDExempt lets the user deposit and stake without a government ID.
+	GovIDExempt *bool `json:"gov_id_exempt"`
 }
 
 func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
@@ -145,8 +147,9 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
-		UPDATE users SET status = COALESCE($2::text, status), role = COALESCE($3::text, role), updated_at = now()
-		WHERE id = $1`, id, req.Status, req.Role)
+		UPDATE users SET status = COALESCE($2::text, status), role = COALESCE($3::text, role),
+		       gov_id_exempt = COALESCE($4::boolean, gov_id_exempt), updated_at = now()
+		WHERE id = $1`, id, req.Status, req.Role, req.GovIDExempt)
 	if isMaxAdminsError(err) {
 		writeError(w, http.StatusConflict, maxAdminsMsg)
 		return

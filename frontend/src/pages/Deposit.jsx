@@ -84,7 +84,7 @@ export default function Deposit() {
           <form className="card" onSubmit={submit}>
             <h2>2. Tell us about your transfer</h2>
             {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-            {!user.gov_id_last4 && (
+            {!user.has_gov_id && !user.gov_id_exempt && (
               <div className="alert error">Add your government ID in <Link to="/complete-profile">your profile</Link> before depositing.</div>
             )}
             <label>

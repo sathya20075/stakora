@@ -43,6 +43,7 @@ type userDTO struct {
 	GovIDType     *string   `json:"gov_id_type"`
 	GovIDLast4    *string   `json:"gov_id_last4"` // only the last 4 digits ever leave the server
 	HasGovID      bool      `json:"has_gov_id"`
+	GovIDExempt   bool      `json:"gov_id_exempt"`    // admin let this user skip the government ID
 	Sponsor       *string   `json:"sponsor_username"` // who referred / created this user
 	HasSponsor    bool      `json:"has_sponsor"`
 	DateOfBirth   *string   `json:"date_of_birth"`
@@ -65,7 +66,7 @@ func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, err
 	err := q.QueryRow(ctx, `
 		SELECT u.id::text, u.crypto_id, u.username, u.email, u.full_name, u.phone, u.role, u.status, u.email_verified,
 		       u.password_hash IS NOT NULL, u.google_sub IS NOT NULL,
-		       u.country, u.gov_id_type, u.gov_id_last4, u.gov_id_hash IS NOT NULL,
+		       u.country, u.gov_id_type, u.gov_id_last4, u.gov_id_hash IS NOT NULL, u.gov_id_exempt,
 		       sp.username, u.sponsor_id IS NOT NULL,
 		       to_char(u.date_of_birth, 'YYYY-MM-DD'), pp.username, u.placement_side, u.created_at
 		FROM users u
@@ -73,7 +74,7 @@ func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, err
 		LEFT JOIN users pp ON pp.id = u.placement_parent_id
 		WHERE u.id = $1`, id).
 		Scan(&u.ID, &u.CryptoID, &u.Username, &u.Email, &u.FullName, &u.Phone, &u.Role, &u.Status, &u.EmailVerified,
-			&u.HasPassword, &u.GoogleLinked, &u.Country, &u.GovIDType, &u.GovIDLast4, &u.HasGovID,
+			&u.HasPassword, &u.GoogleLinked, &u.Country, &u.GovIDType, &u.GovIDLast4, &u.HasGovID, &u.GovIDExempt,
 			&u.Sponsor, &u.HasSponsor, &u.DateOfBirth, &u.PlacedUnder, &u.PlacementSide, &u.CreatedAt)
 	return u, err
 }

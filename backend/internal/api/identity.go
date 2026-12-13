@@ -112,12 +112,12 @@ func (s *Server) handleSetIdentity(w http.ResponseWriter, r *http.Request) {
 }
 
 // requireIdentity blocks money-moving actions until the user has a government
-// ID on file. Must be wrapped by requireAuth.
+// ID on file, unless an admin has exempted them. Must be wrapped by requireAuth.
 func (s *Server) requireIdentity(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var ok bool
 		if err := s.db.QueryRow(r.Context(),
-			`SELECT gov_id_hash IS NOT NULL FROM users WHERE id = $1`, currentUser(r).ID).Scan(&ok); err != nil {
+			`SELECT gov_id_hash IS NOT NULL OR gov_id_exempt FROM users WHERE id = $1`, currentUser(r).ID).Scan(&ok); err != nil {
 			serverError(w, err, "check identity")
 			return
 		}

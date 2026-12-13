@@ -234,6 +234,19 @@ function UserDetail({ id, onClose }) {
     }
   };
 
+  const toggleExempt = async () => {
+    const on = !data.user.gov_id_exempt;
+    if (on && !window.confirm(`Let @${data.user.username || data.user.email} deposit and stake without a government ID?`)) return;
+    setMsg(null);
+    try {
+      await api(`/admin/users/${id}`, { method: 'PATCH', body: { gov_id_exempt: on } });
+      setMsg({ type: 'success', text: on ? 'User exempted from the government ID requirement.' : 'Government ID required again.' });
+      reload();
+    } catch (err) {
+      setMsg({ type: 'error', text: err.message });
+    }
+  };
+
   const w = data?.wallets?.[0];
 
   return (
@@ -251,6 +264,11 @@ function UserDetail({ id, onClose }) {
               {data.user.has_gov_id
                 ? `${data.user.country} · ${data.user.gov_id_type} · ${maskGovId(data.user.gov_id_last4)}`
                 : 'No government ID on file'}
+              {data.user.gov_id_exempt && <span className="badge pending small-badge">exempt from government ID</span>}
+              {' '}
+              <button className="btn small ghost" onClick={toggleExempt}>
+                {data.user.gov_id_exempt ? 'Require government ID' : 'Exempt from government ID'}
+              </button>
             </p>
             <h3>Earnings bonus</h3>
             <BonusSummary path={`/admin/users/${id}/bonus`} />

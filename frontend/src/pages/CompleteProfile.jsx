@@ -7,7 +7,7 @@ import { Watermark, XLogo } from '../components/Logo.jsx';
 import UsernameField from '../components/UsernameField.jsx';
 
 export function profileComplete(user) {
-  return Boolean(user?.username && user?.has_gov_id);
+  return Boolean(user?.username && (user?.has_gov_id || user?.gov_id_exempt));
 }
 
 // Shown to accounts missing a username and/or government ID: Google sign-ups
@@ -22,7 +22,7 @@ export default function CompleteProfile() {
 
   if (profileComplete(user)) return <Navigate to="/" replace />;
   const needUsername = !user.username;
-  const needId = !user.has_gov_id;
+  const needId = !user.has_gov_id && !user.gov_id_exempt;
 
   const onSubmit = async (e) => {
     e.preventDefault();
