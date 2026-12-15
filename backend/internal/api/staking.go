@@ -76,14 +76,15 @@ type stakeRow struct {
 	DecidedAt         *time.Time `db:"decided_at" json:"decided_at"`
 	RejectReason      *string    `db:"reject_reason" json:"reject_reason"`
 	// Emergency withdrawal (after the lock-in, before maturity).
-	EmergencyFrom          time.Time `db:"emergency_from" json:"emergency_from"`
-	EmergencyAvailable     bool      `db:"emergency_available" json:"emergency_available"`
-	WithdrawalStatus       *string   `db:"withdrawal_status" json:"withdrawal_status"` // pending | paid | rejected
-	WithdrawalNet          *string   `db:"withdrawal_net" json:"withdrawal_net"`
-	WithdrawalFee          *string   `db:"withdrawal_fee" json:"withdrawal_fee"`
-	WithdrawalTx           *string   `db:"withdrawal_tx" json:"withdrawal_tx"`
-	WithdrawalRejectReason *string   `db:"withdrawal_reject_reason" json:"withdrawal_reject_reason"`
-	WithdrawalAddress      *string   `db:"withdrawal_address" json:"withdrawal_address"`
+	EmergencyFrom          time.Time  `db:"emergency_from" json:"emergency_from"`
+	EmergencyAvailable     bool       `db:"emergency_available" json:"emergency_available"`
+	WithdrawalStatus       *string    `db:"withdrawal_status" json:"withdrawal_status"` // pending | paid | rejected
+	WithdrawalNet          *string    `db:"withdrawal_net" json:"withdrawal_net"`
+	WithdrawalFee          *string    `db:"withdrawal_fee" json:"withdrawal_fee"`
+	WithdrawalTx           *string    `db:"withdrawal_tx" json:"withdrawal_tx"`
+	WithdrawalRequestedAt  *time.Time `db:"withdrawal_requested_at" json:"withdrawal_requested_at"`
+	WithdrawalRejectReason *string    `db:"withdrawal_reject_reason" json:"withdrawal_reject_reason"`
+	WithdrawalAddress      *string    `db:"withdrawal_address" json:"withdrawal_address"`
 }
 
 const stakeCols = `s.id::text AS id, p.name AS plan_name, s.asset, s.amount::text AS amount,
@@ -104,15 +105,16 @@ const stakeCols = `s.id::text AS id, p.name AS plan_name, s.asset, s.amount::tex
 	(s.status = 'active' AND s.ends_at <= now()) AS redeemable,
 	s.requested_at, s.decided_at, s.reject_reason,
 	s.started_at + interval '` + emergencyLockInDaysSQL + ` days' AS emergency_from,
-	(s.status = 'active' AND now() >= s.started_at + interval '` + emergencyLockInDaysSQL + ` days' AND now() < s.ends_at) AS emergency_available,
+	(s.status = 'active' AND now() >= s.started_at + interval '` + emergencyLockInDaysSQL + ` days' AND now() < s.ends_at
+	 AND wd.status IS DISTINCT FROM 'pending') AS emergency_available,
 	wd.status AS withdrawal_status, wd.net_amount::text AS withdrawal_net, wd.fee::text AS withdrawal_fee,
-	wd.tx_hash AS withdrawal_tx, wd.reject_reason AS withdrawal_reject_reason, wd.to_address AS withdrawal_address`
+	wd.tx_hash AS withdrawal_tx, wd.requested_at AS withdrawal_requested_at, wd.reject_reason AS withdrawal_reject_reason, wd.to_address AS withdrawal_address`
 
 const stakeFrom = `FROM stakes s
 	JOIN staking_plans p ON p.id = s.plan_id
 	CROSS JOIN LATERAL (SELECT CASE WHEN s.status IN ('active', 'redeemed', 'withdrawn')
 	                                THEN stake_months_elapsed(s.started_at, s.tenure_months, COALESCE(s.redeemed_at, now())) ELSE 0 END AS months) m
-	LEFT JOIN LATERAL (SELECT sw.status, sw.net_amount, sw.fee, sw.tx_hash, sw.reject_reason, sw.to_address
+	LEFT JOIN LATERAL (SELECT sw.status, sw.net_amount, sw.fee, sw.tx_hash, sw.reject_reason, sw.to_address, sw.requested_at
 	                   FROM stake_withdrawals sw WHERE sw.stake_id = s.id ORDER BY sw.requested_at DESC LIMIT 1) wd ON true
 	LEFT JOIN LATERAL (SELECT SUM(r.bdx_amount) AS paid_bdx, count(*)::int AS paid_months
 	                   FROM stake_rewards r WHERE r.stake_id = s.id) rw ON true`
@@ -449,6 +451,11 @@ func (s *Server) handleRedeemStake(w http.ResponseWriter, r *http.Request) {
 		`UPDATE stakes SET status = 'redeemed', reward = $2::numeric, redeemed_at = now() WHERE id = $1`,
 		id, reward); err != nil {
 		serverError(w, err, "update stake")
+		return
+	}
+	// Redeemed at maturity without deduction: any emergency request still waiting is moot.
+	if _, err := tx.Exec(ctx, `UPDATE stake_withdrawals SET status = 'cancelled', decided_at = now() WHERE stake_id = $1 AND status = 'pending'`, id); err != nil {
+		serverError(w, err, "cancel withdrawal request")
 		return
 	}
 	// The principal (the BDX quantity staked) goes back to the Exchange Balance;

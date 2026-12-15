@@ -288,3 +288,9 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 /* Emergency withdrawal panel on a stake card */
 .card.emergency { margin-top: .8rem; }
 .card.emergency table td { padding: .35rem .5rem; }
+
+/* Admin transaction log filters */
+.tx-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 1rem; }
+.tx-filters select, .tx-filters input { width: auto; margin: 0; }
+.tx-filters input:not([type]) { flex: 1 1 240px; }
+.tx-filters label.inline { display: flex; flex-direction: row; align-items: center; gap: .35rem; margin: 0; }

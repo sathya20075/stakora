@@ -7,13 +7,14 @@ import DepositRequests from '../components/DepositRequests.jsx';
 import WithdrawalRequests from '../components/WithdrawalRequests.jsx';
 import DepositRegister from '../components/DepositRegister.jsx';
 import ChainDepositsAdmin from '../components/ChainDepositsAdmin.jsx';
+import TransactionLog from '../components/TransactionLog.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import TeamBonus from '../components/TeamBonus.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import { BUCKETS } from '../components/WalletBalances.jsx';
 import { COIN, fmtCoin, fmtDay, fmtUsd, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
 
-const TABS = ['Operations', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Audit log'];
+const TABS = ['Operations', 'Transactions', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Audit log'];
 
 export default function Admin() {
   const [tab, setTab] = useState('Operations');
@@ -26,6 +27,7 @@ export default function Admin() {
         ))}
       </div>
       {tab === 'Operations' && <><DepositRequests /><WithdrawalRequests /><Operations /></>}
+      {tab === 'Transactions' && <TransactionLog />}
       {tab === 'Deposits' && <><ChainDepositsAdmin /><DepositRegister /></>}
       {tab === 'Overview' && <Overview />}
       {tab === 'Earnings bonus' && <EarningsBonusAdmin />}

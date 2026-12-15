@@ -1,29 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin } from '../coin.js';
+import { downloadCsv, today } from '../csv.js';
 import QrCode from './QrCode.jsx';
 
 const PAGE = 200;
 const SOURCE = { supervisor: "Supervisor's balance", admin: 'Make A Deal (admin)' };
-
-// CSV cell: quote everything, double inner quotes, and neutralise spreadsheet formulas.
-const cell = (v) => {
-  let s = v === null || v === undefined ? '' : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
-};
-
-function downloadCsv(name, header, rows) {
-  const text = [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 // Admin: the deposit register. Every user's deposits into Make A Deal's central
 // BDX wallet, with their crypto ID and amounts, plus every individual record.

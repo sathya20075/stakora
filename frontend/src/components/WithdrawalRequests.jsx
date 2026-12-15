@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin, fmtUsd } from '../coin.js';
 
-const FILTERS = [['pending', 'To send'], ['paid', 'Sent'], ['rejected', 'Declined'], ['all', 'All']];
-const STATUS = { pending: 'To send', paid: 'Sent', rejected: 'Declined' };
+const FILTERS = [['pending', 'To approve'], ['approved', 'To send'], ['paid', 'Sent'], ['rejected', 'Declined'], ['all', 'All']];
+const STATUS = { pending: 'To approve', approved: 'Approved · to send', paid: 'Sent', rejected: 'Declined', cancelled: 'Cancelled by user' };
 
-// Admin queue of emergency withdrawals. The server cannot send BDX (its wallet
-// is view-only): send the net amount from the offline wallet to the address
-// shown, then record the transaction hash here. Declining puts the stake back
-// to active.
+// Admin queue of emergency withdrawals. A request first needs approval: the
+// stake keeps running until then and ends when approved. The server cannot send
+// BDX (its wallet is view-only): after approving, send the net amount from the
+// offline wallet to the address shown and record the transaction hash here.
+// Declining leaves the stake running (or, once approved, puts it back to active).
 export default function WithdrawalRequests() {
   const [filter, setFilter] = useState('pending');
   const [q, setQ] = useState('');
@@ -26,12 +27,12 @@ export default function WithdrawalRequests() {
   }, [filter, query]);
   useEffect(() => { load(); }, [load]);
 
-  const act = async (id) => {
+  const act = async (id, mode = open?.mode) => {
     setBusy(true);
     setError('');
     try {
-      const body = open.mode === 'paid' ? { tx_hash: text.trim() } : { reason: text.trim() };
-      await api(`/admin/withdrawals/${id}/${open.mode}`, { method: 'POST', body });
+      const body = mode === 'paid' ? { tx_hash: text.trim() } : mode === 'reject' ? { reason: text.trim() } : undefined;
+      await api(`/admin/withdrawals/${id}/${mode}`, { method: 'POST', body });
       setOpen(null);
       setText('');
       load();
@@ -58,7 +59,7 @@ export default function WithdrawalRequests() {
           <button className="btn">Search</button>
         </form>
       </div>
-      <p className="muted small">Send the <strong>net amount</strong> from Make A Deal&apos;s wallet to the user&apos;s address, then record the transaction hash. Declining returns the stake to active.</p>
+      <p className="muted small"><strong>Approve</strong> ends the stake (it keeps earning until then). Then send the <strong>net amount</strong> from Make A Deal&apos;s wallet to the user&apos;s address and record the transaction hash. Declining keeps the stake running.</p>
       {error && <div className="alert error">{error}</div>}
       {list && (list.length === 0 ? <p className="muted">Nothing here.</p> : (
         <div className="table-wrap">
@@ -76,13 +77,14 @@ export default function WithdrawalRequests() {
                     <button type="button" className="btn small ghost" onClick={() => copy(w.to_address)}>Copy</button>
                   </td>
                   <td>
-                    <span className={`badge ${w.status === 'paid' ? 'active' : w.status}`}>{STATUS[w.status]}</span>
+                    <span className={`badge ${w.status === 'paid' ? 'active' : w.status === 'approved' ? 'pending' : w.status === 'cancelled' ? 'rejected' : w.status}`}>{STATUS[w.status]}</span>
+                    {w.approved_at && w.status !== 'pending' && <div className="muted small">approved {fmtDate(w.approved_at)}</div>}
                     {w.decided_at && <div className="muted small">{w.decided_by ? `@${w.decided_by} · ` : ''}{fmtDate(w.decided_at)}</div>}
                     {w.tx_hash && <div className="mono small" title={w.tx_hash}>tx {w.tx_hash.slice(0, 10)}…</div>}
                     {w.reject_reason && <div className="neg small">{w.reject_reason}</div>}
                   </td>
                   <td>
-                    {w.status === 'pending' && (open?.id === w.id ? (
+                    {(w.status === 'pending' || w.status === 'approved') && (open?.id === w.id ? (
                       <div className="reject-box">
                         <input autoFocus className={open.mode === 'paid' ? 'mono' : ''} value={text} onChange={(e) => setText(e.target.value)}
                           placeholder={open.mode === 'paid' ? 'Transaction hash (64 characters)' : 'Reason (the user sees it)'} />
@@ -95,7 +97,9 @@ export default function WithdrawalRequests() {
                       </div>
                     ) : (
                       <div className="row">
-                        <button type="button" className="btn small primary" onClick={() => { setOpen({ id: w.id, mode: 'paid' }); setText(''); }}>Sent…</button>
+                        {w.status === 'pending'
+                          ? <button type="button" className="btn small primary" disabled={busy} onClick={() => act(w.id, 'approve')}>Approve</button>
+                          : <button type="button" className="btn small primary" onClick={() => { setOpen({ id: w.id, mode: 'paid' }); setText(''); }}>Sent…</button>}
                         <button type="button" className="btn small ghost" onClick={() => { setOpen({ id: w.id, mode: 'reject' }); setText(''); }}>Decline…</button>
                       </div>
                     ))}

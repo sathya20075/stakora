@@ -17,11 +17,12 @@ import (
 //  2. For the first 90 days (from approval) emergency withdrawal is disabled.
 //  3. After that the user can withdraw early.
 //  4. 1% of the BDX locked is deducted.
-//  5. The user reviews the amount and confirms, giving their BDX address.
-//  6. An admin sends the BDX from Make A Deal's offline wallet (the server's
+//  5. The user reviews the amount and requests it, giving their BDX address.
+//     The stake keeps running (and earning) while the request waits.
+//  6. An admin approves it: the stake ends there (months completed by then are
+//     paid and kept; no further months), or declines it (nothing changes).
+//  7. The admin sends the BDX from Make A Deal's offline wallet (the server's
 //     wallet is view-only and cannot send) and records the transaction hash.
-//
-// Rewards already paid stay with the user; no further months are paid.
 
 const (
 	emergencyLockInDays    = 90
@@ -55,6 +56,7 @@ func loadEmergencyQuote(ctx context.Context, q dbtx, stakeID, userID string, loc
 	var eq emergencyQuote
 	var status string
 	var startedAt time.Time
+	var requested bool
 	err := q.QueryRow(ctx, `
 		SELECT s.id::text, s.status, s.started_at, s.ends_at, s.amount::text,
 		       ROUND(s.amount * $3::numeric / 100, 8)::text,
@@ -62,11 +64,12 @@ func loadEmergencyQuote(ctx context.Context, q dbtx, stakeID, userID string, loc
 		       s.usdt_amount::text,
 		       ROUND(s.usdt_amount * $3::numeric / 100, 2)::text,
 		       ROUND(s.usdt_amount - ROUND(s.usdt_amount * $3::numeric / 100, 2), 2)::text,
-		       COALESCE((SELECT SUM(r.bdx_amount) FROM stake_rewards r WHERE r.stake_id = s.id), 0)::text
+		       COALESCE((SELECT SUM(r.bdx_amount) FROM stake_rewards r WHERE r.stake_id = s.id), 0)::text,
+		       EXISTS (SELECT 1 FROM stake_withdrawals w WHERE w.stake_id = s.id AND w.status = 'pending')
 		FROM stakes s WHERE s.id = $1 AND s.user_id = $2`+forUpdate,
 		stakeID, userID, emergencyFeePercent).
 		Scan(&eq.StakeID, &status, &startedAt, &eq.EndsAt, &eq.Principal, &eq.Fee, &eq.NetAmount,
-			&eq.USDTAmount, &eq.FeeUSD, &eq.NetUSD, &eq.RewardsPaid)
+			&eq.USDTAmount, &eq.FeeUSD, &eq.NetUSD, &eq.RewardsPaid, &requested)
 	if err != nil {
 		return nil, "", err
 	}
@@ -81,6 +84,8 @@ func loadEmergencyQuote(ctx context.Context, q dbtx, stakeID, userID string, loc
 			" (after the 90-day lock-in)"
 	case !now.Before(eq.EndsAt):
 		eq.Reason = "this stake has matured; redeem it instead (no deduction)"
+	case requested:
+		eq.Reason = "you have already requested an emergency withdrawal for this stake; it is waiting for an admin's approval"
 	default:
 		eq.Eligible = true
 	}
@@ -169,29 +174,6 @@ func (s *Server) handleEmergencyWithdraw(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Pay any month that has already completed, then stop the stake.
-	var quote *priceQuote
-	if q, err := bdxPrice.quote(ctx); err == nil {
-		quote = &q
-	}
-	if _, err := payStakeRewards(ctx, tx, id, quote); err != nil {
-		if errors.Is(err, errPriceUnavailable) {
-			writePriceError(w, err)
-			return
-		}
-		serverError(w, err, "pay rewards")
-		return
-	}
-	var reward string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(bdx_amount), 0)::text FROM stake_rewards WHERE stake_id = $1`, id).Scan(&reward); err != nil {
-		serverError(w, err, "sum rewards")
-		return
-	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE stakes SET status = 'withdrawn', reward = $2::numeric, redeemed_at = now() WHERE id = $1`, id, reward); err != nil {
-		serverError(w, err, "update stake")
-		return
-	}
 	var wid string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO stake_withdrawals (stake_id, user_id, asset, principal, fee_percent, fee, net_amount, usdt_amount, to_address)
@@ -199,7 +181,7 @@ func (s *Server) handleEmergencyWithdraw(w http.ResponseWriter, r *http.Request)
 		FROM stakes s WHERE s.id = $1
 		RETURNING id::text`, id, eq.Principal, eq.FeePercent, eq.Fee, eq.NetAmount, req.Address).Scan(&wid)
 	if isUniqueViolationOn(err, "stake_withdrawals_one_per_stake") {
-		writeError(w, http.StatusConflict, "this stake already has a withdrawal")
+		writeError(w, http.StatusConflict, "this stake already has an emergency withdrawal request")
 		return
 	}
 	if err != nil {
@@ -210,8 +192,59 @@ func (s *Server) handleEmergencyWithdraw(w http.ResponseWriter, r *http.Request)
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, uid, "stake.emergency_withdraw", id, map[string]any{"withdrawal": wid, "net_amount": eq.NetAmount, "fee": eq.Fee, "address": req.Address}, s.clientIP(r))
+	s.audit(ctx, uid, "stake.emergency_withdraw_request", id, map[string]any{"withdrawal": wid, "net_amount": eq.NetAmount, "fee": eq.Fee, "address": req.Address}, s.clientIP(r))
 	s.writeWithdrawal(w, r, http.StatusCreated, wid)
+}
+
+// handleCancelEmergency: POST /stakes/{id}/emergency-withdrawal/cancel, while still pending.
+func (s *Server) handleCancelEmergency(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var wid string
+	err := s.db.QueryRow(r.Context(), `
+		UPDATE stake_withdrawals SET status = 'cancelled', decided_at = now()
+		WHERE stake_id = $1 AND user_id = $2 AND status = 'pending'
+		RETURNING id::text`, id, currentUser(r).ID).Scan(&wid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "no emergency withdrawal request is waiting for this stake")
+		return
+	}
+	if err != nil {
+		serverError(w, err, "cancel withdrawal")
+		return
+	}
+	s.audit(r.Context(), currentUser(r).ID, "stake.emergency_withdraw_cancel", id, map[string]any{"withdrawal": wid}, s.clientIP(r))
+	s.writeWithdrawal(w, r, http.StatusOK, wid)
+}
+
+// endStakeEarly pays the months completed so far and ends the stake as withdrawn.
+// It returns a user-facing reason (and no error) when the stake can't be ended.
+func endStakeEarly(ctx context.Context, tx pgx.Tx, stakeID string) (reason string, err error) {
+	var status string
+	var endsAt time.Time
+	if err := tx.QueryRow(ctx, `SELECT status, ends_at FROM stakes WHERE id = $1 FOR UPDATE`, stakeID).Scan(&status, &endsAt); err != nil {
+		return "", err
+	}
+	if status != "active" {
+		return "the stake is no longer active (" + status + ")", nil
+	}
+	if !time.Now().Before(endsAt) {
+		return "the stake has matured; decline this request so the user can redeem it without the deduction", nil
+	}
+	var quote *priceQuote
+	if q, err := bdxPrice.quote(ctx); err == nil {
+		quote = &q
+	}
+	if _, err := payStakeRewards(ctx, tx, stakeID, quote); err != nil {
+		return "", err
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE stakes SET status = 'withdrawn', redeemed_at = now(),
+		       reward = (SELECT COALESCE(SUM(bdx_amount), 0) FROM stake_rewards WHERE stake_id = $1)
+		WHERE id = $1`, stakeID)
+	return "", err
 }
 
 // sameAmount compares two decimal strings numerically ("1.5" == "1.50000000").
@@ -248,6 +281,7 @@ type withdrawalRow struct {
 	ToAddress    string     `db:"to_address" json:"to_address"`
 	Status       string     `db:"status" json:"status"`
 	RequestedAt  time.Time  `db:"requested_at" json:"requested_at"`
+	ApprovedAt   *time.Time `db:"approved_at" json:"approved_at"`
 	DecidedAt    *time.Time `db:"decided_at" json:"decided_at"`
 	TxHash       *string    `db:"tx_hash" json:"tx_hash"`
 	RejectReason *string    `db:"reject_reason" json:"reject_reason"`
@@ -255,7 +289,7 @@ type withdrawalRow struct {
 
 const withdrawalCols = `w.id::text AS id, w.stake_id::text AS stake_id, p.name AS plan_name, w.principal::text AS principal,
 	w.fee_percent::text AS fee_percent, w.fee::text AS fee, w.net_amount::text AS net_amount, w.usdt_amount::text AS usdt_amount,
-	w.to_address, w.status, w.requested_at, w.decided_at, w.tx_hash, w.reject_reason`
+	w.to_address, w.status, w.requested_at, w.approved_at, w.decided_at, w.tx_hash, w.reject_reason`
 
 const withdrawalFrom = `FROM stake_withdrawals w JOIN stakes s ON s.id = w.stake_id JOIN staking_plans p ON p.id = s.plan_id`
 
@@ -299,17 +333,17 @@ func (s *Server) handleAdminWithdrawals(w http.ResponseWriter, r *http.Request) 
 	switch status {
 	case "":
 		status = "pending"
-	case "pending", "paid", "rejected", "all":
+	case "pending", "approved", "paid", "rejected", "cancelled", "all":
 	default:
-		writeError(w, http.StatusBadRequest, "status must be pending, paid, rejected or all")
+		writeError(w, http.StatusBadRequest, "status must be pending, approved, paid, rejected, cancelled or all")
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len(q) > 100 {
 		q = q[:100]
 	}
-	order := "w.requested_at ASC" // oldest first: the queue to pay
-	if status != "pending" {
+	order := "w.requested_at ASC" // oldest first: the queues to approve and to send
+	if status != "pending" && status != "approved" {
 		order = "COALESCE(w.decided_at, w.requested_at) DESC"
 	}
 	list, err := queryList[adminWithdrawalRow](r.Context(), s.db, `
@@ -327,23 +361,72 @@ func (s *Server) handleAdminWithdrawals(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, list)
 }
 
-// lockPendingWithdrawal locks a pending withdrawal; writes 404/409 and returns ok=false otherwise.
-func lockPendingWithdrawal(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id string) (stakeID string, ok bool) {
-	var status string
+// lockWithdrawal locks a withdrawal in one of the given statuses; writes 404/409 and returns ok=false otherwise.
+func lockWithdrawal(w http.ResponseWriter, r *http.Request, tx pgx.Tx, id string, allowed ...string) (stakeID, status string, ok bool) {
 	err := tx.QueryRow(r.Context(), `SELECT stake_id::text, status FROM stake_withdrawals WHERE id = $1 FOR UPDATE`, id).Scan(&stakeID, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "withdrawal not found")
-		return "", false
+		return "", "", false
 	}
 	if err != nil {
 		serverError(w, err, "load withdrawal")
-		return "", false
+		return "", "", false
 	}
-	if status != "pending" {
-		writeError(w, http.StatusConflict, "this withdrawal is already "+status)
-		return "", false
+	for _, a := range allowed {
+		if status == a {
+			return stakeID, status, true
+		}
 	}
-	return stakeID, true
+	msg := "this withdrawal is already " + status
+	if status == "pending" {
+		msg = "approve this withdrawal first"
+	}
+	writeError(w, http.StatusConflict, msg)
+	return "", "", false
+}
+
+// handleAdminWithdrawalApprove: POST /admin/withdrawals/{id}/approve. Ends the
+// stake; the BDX is then sent and recorded with /paid.
+func (s *Server) handleAdminWithdrawalApprove(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	actor := currentUser(r).ID
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		serverError(w, err, "begin tx")
+		return
+	}
+	defer tx.Rollback(ctx)
+	stakeID, _, ok := lockWithdrawal(w, r, tx, id, "pending")
+	if !ok {
+		return
+	}
+	reason, err := endStakeEarly(ctx, tx, stakeID)
+	if errors.Is(err, errPriceUnavailable) {
+		writePriceError(w, err)
+		return
+	}
+	if err != nil {
+		serverError(w, err, "end stake")
+		return
+	}
+	if reason != "" {
+		writeError(w, http.StatusConflict, reason)
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE stake_withdrawals SET status = 'approved', approved_at = now(), approved_by = $2 WHERE id = $1`, id, actor); err != nil {
+		serverError(w, err, "approve withdrawal")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		serverError(w, err, "commit")
+		return
+	}
+	s.audit(ctx, actor, "admin.withdrawal_approved", id, nil, s.clientIP(r))
+	s.writeWithdrawal(w, r, http.StatusOK, id)
 }
 
 // handleAdminWithdrawalPaid: POST /admin/withdrawals/{id}/paid {tx_hash}.
@@ -372,7 +455,7 @@ func (s *Server) handleAdminWithdrawalPaid(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, ok := lockPendingWithdrawal(w, r, tx, id); !ok {
+	if _, _, ok := lockWithdrawal(w, r, tx, id, "approved"); !ok {
 		return
 	}
 	_, err = tx.Exec(ctx, `UPDATE stake_withdrawals SET status = 'paid', tx_hash = $2, decided_at = now(), decided_by = $3 WHERE id = $1`,
@@ -394,7 +477,8 @@ func (s *Server) handleAdminWithdrawalPaid(w http.ResponseWriter, r *http.Reques
 }
 
 // handleAdminWithdrawalReject: POST /admin/withdrawals/{id}/reject {reason}.
-// The stake goes back to active, as if the withdrawal was never asked for.
+// A pending request is simply declined (the stake never stopped); an approved
+// but unsent one puts the stake back to active.
 func (s *Server) handleAdminWithdrawalReject(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -419,7 +503,7 @@ func (s *Server) handleAdminWithdrawalReject(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer tx.Rollback(ctx)
-	stakeID, ok := lockPendingWithdrawal(w, r, tx, id)
+	stakeID, prev, ok := lockWithdrawal(w, r, tx, id, "pending", "approved")
 	if !ok {
 		return
 	}
@@ -428,9 +512,11 @@ func (s *Server) handleAdminWithdrawalReject(w http.ResponseWriter, r *http.Requ
 		serverError(w, err, "reject withdrawal")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE stakes SET status = 'active', redeemed_at = NULL WHERE id = $1 AND status = 'withdrawn'`, stakeID); err != nil {
-		serverError(w, err, "reactivate stake")
-		return
+	if prev == "approved" { // the stake had ended: put it back
+		if _, err := tx.Exec(ctx, `UPDATE stakes SET status = 'active', redeemed_at = NULL WHERE id = $1 AND status = 'withdrawn'`, stakeID); err != nil {
+			serverError(w, err, "reactivate stake")
+			return
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		serverError(w, err, "commit")
