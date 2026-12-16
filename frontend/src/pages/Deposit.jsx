@@ -4,7 +4,6 @@ import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, fmtCoin, fmtPrice, fromUnits, rateLabel, toUnits, usdtToBdx } from '../coin.js';
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
-import QrCode from '../components/QrCode.jsx';
 import ChainDeposit from '../components/ChainDeposit.jsx';
 import TeamDeposits from '../components/TeamDeposits.jsx';
 
@@ -16,11 +15,10 @@ const isFixed = (p) => toUnits(p.min_amount) === toUnits(p.max_amount);
 const USDT = 'USDT';
 const PRICE_REFRESH_MS = 30000;
 
-// Deposit BDX for a package: the user picks a package and amount and requests
-// the BDX from their supervisor (the user they are placed under), who provides
-// it from their own balance. An admin can also approve a request, e.g. after
-// BDX was sent to Make A Deal's wallet with the QR code. Only then is the
-// user's balance credited. Supervisors also see their team's requests here.
+// Deposit BDX for a package: the user picks a package, sees the BDX amount at
+// the live rate and submits the request to their supervisor (the user they are
+// placed under), who provides it from their own balance, or to an admin.
+// Only once it is approved is the user's balance credited. Supervisors also see their team's requests here.
 export default function Deposit() {
   const { user } = useAuth();
   const [info, setInfo] = useState(null);
@@ -30,8 +28,6 @@ export default function Deposit() {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [showAddress, setShowAddress] = useState(false); // only if copying is blocked
   const [form, setForm] = useState(EMPTY);
   const c = COIN.symbol;
 
@@ -61,16 +57,6 @@ export default function Deposit() {
   const choosePlan = (id) => {
     const p = plans.find((x) => x.id === id);
     setForm({ ...form, plan_id: id, amount: p && isFixed(p) ? fromUnits(toUnits(p.min_amount)) : '' });
-  };
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(info.address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setShowAddress(true); // clipboard blocked: show the address so it can be selected
-    }
   };
 
   const submit = async (e) => {
@@ -126,7 +112,7 @@ export default function Deposit() {
       )}
 
       {info && info.open && (
-        <form className="card" onSubmit={submit}>
+        <form className="card deposit-form" onSubmit={submit}>
           <h2>2. Make a Deposit</h2>
           {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
           <p className="muted">
@@ -138,8 +124,7 @@ export default function Deposit() {
             <div className="alert error">Add your government ID in <Link to="/complete-profile">your profile</Link> before depositing.</div>
           )}
 
-          <div className="grid two">
-            <div>
+          <div className="deposit-fields">
               <label>
                 Package
                 <select required value={form.plan_id} onChange={(e) => choosePlan(e.target.value)}>
@@ -175,21 +160,7 @@ export default function Deposit() {
               {pending.length >= info.max_pending && <p className="muted small">You have {pending.length} requests waiting. Please wait for {sv ? svLabel : 'an admin'} to review them.</p>}
             </div>
 
-            <div className="deposit-scan">
-              <p className="small"><strong>Sending {c} yourself?</strong> Scan the QR code with your {COIN.name} wallet or exchange app and send
-                {bdx ? <> <strong>{fmtCoin(bdx)} {c}</strong></> : ' the amount for your package'} to Make A Deal&apos;s wallet.</p>
-              <QrCode value={info.address} size={240} label={`Make A Deal ${c} deposit address`} />
-              <p className="muted small">On the same phone? Copy the address and paste it into your wallet instead.</p>
-              <button type="button" className="btn small" onClick={copy}>{copied ? 'Copied ✓' : 'Copy address'}</button>
-              {showAddress && <div className="deposit-address mono">{info.address}</div>}
-              {info.instructions && <p className="small deposit-instructions">{info.instructions}</p>}
-              <ul className="muted small">
-                <li>Send only {COIN.name} ({c}). Other coins sent here cannot be recovered.</li>
-                <li>Then submit the request and say in the note that you sent it yourself.</li>
-                <li>An admin checks that the coins arrived, then adds them to your balance.</li>
-              </ul>
-            </div>
-          </div>
+          {info.instructions && <p className="small deposit-instructions">{info.instructions}</p>}
         </form>
       )}
 
