@@ -1,3 +1,14 @@
+/* Calibri where installed (Windows, Office); elsewhere Carlito, an open font
+   with the same shapes and spacing (public/fonts, SIL Open Font License). */
+@font-face { font-family: 'Carlito'; font-style: normal; font-weight: 400; font-display: swap;
+  src: local('Carlito'), url('/fonts/carlito-400-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Carlito'; font-style: normal; font-weight: 400; font-display: swap;
+  src: local('Carlito'), url('/fonts/carlito-400-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Carlito'; font-style: normal; font-weight: 700; font-display: swap;
+  src: local('Carlito'), url('/fonts/carlito-700-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Carlito'; font-style: normal; font-weight: 700; font-display: swap;
+  src: local('Carlito'), url('/fonts/carlito-700-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
 :root {
   /* Clean light fintech theme */
   --bg: #EAF2FC;
@@ -33,11 +44,11 @@ html, body, #root { margin: 0; min-height: 100%; }
 body {
   background: linear-gradient(180deg, #E4EEFB 0, var(--bg) 320px) fixed, var(--bg);
   color: var(--text);
-  font: 15px/1.5 Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 16px/1.5 Calibri, Carlito, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
 }
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--accent-2); }
-h1 { font-size: 1.65rem; margin: 0 0 .4rem; font-weight: 700; letter-spacing: -0.4px; }
+h1 { font-size: 1.65rem; margin: 0 0 .4rem; font-weight: 700; letter-spacing: -0.2px; }
 h2 { font-size: 1.1rem; margin: 0 0 1rem; font-weight: 700; }
 h3 { font-size: 1rem; margin: 1.2rem 0 .5rem; }
 code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
@@ -107,7 +118,7 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: .85em; 
   background: linear-gradient(120deg, #FFFFFF 40%, #E3EDFC 100%); border: 1px solid var(--border); border-radius: 16px; padding: 1.6rem 1.75rem; margin-bottom: 1rem;
 }
 .eyebrow { font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
-.hero-amount { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.8px; margin-top: .3rem; line-height: 1.15; }
+.hero-amount { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.3px; margin-top: .3rem; line-height: 1.15; }
 .hero-amount .coin-sym { font-size: 1.1rem; }
 .hero-actions { display: flex; gap: .7rem; flex-wrap: wrap; }
 .hero-actions .btn { min-height: 44px; padding: 0 1.2rem; }
@@ -156,7 +167,7 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: .85em; 
 .grid > .card { margin-bottom: 0; }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
 .stat > .muted:first-child { font-size: .85rem; font-weight: 600; color: var(--text-2); }
-.stat .big { font-size: 1.6rem; letter-spacing: -0.4px; font-weight: 700; margin: .2rem 0; font-variant-numeric: tabular-nums; }
+.stat .big { font-size: 1.6rem; letter-spacing: -0.2px; font-weight: 700; margin: .2rem 0; font-variant-numeric: tabular-nums; }
 
 /* forms */
 label { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .9rem; font-size: .88rem; color: var(--muted); flex: 1; }
@@ -260,7 +271,7 @@ tr.muted td { color: var(--muted); }
 .plan-hero.compact { margin: 0; gap: .6rem; }
 .plan-amount {
   font-size: 2.3rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums;
-  color: var(--text); letter-spacing: -0.6px;
+  color: var(--text); letter-spacing: -0.2px;
 }
 .plan-amount .coin-sym { font-size: 1rem; }
 .plan { position: relative; overflow: hidden; }
