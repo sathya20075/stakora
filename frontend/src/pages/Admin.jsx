@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
@@ -14,14 +15,24 @@ import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import { BUCKETS } from '../components/WalletBalances.jsx';
 import { COIN, fmtCoin, fmtDay, fmtUsd, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
 
-const TABS = ['Operations', 'Transactions', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Audit log'];
+import { ADMIN_TABS } from '../components/Layout.jsx';
 
+const TABS = ADMIN_TABS.map((t) => t.tab);
+
+// The section is chosen in the sidebar (or the tabs below) and kept in the URL: /admin?tab=Users
 export default function Admin() {
-  const [tab, setTab] = useState('Operations');
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.includes(params.get('tab')) ? params.get('tab') : TABS[0];
+  const setTab = (t) => setParams({ tab: t });
   return (
     <>
-      <h1>Admin console</h1>
-      <div className="tabs">
+      <div className="page-head">
+        <div>
+          <h1>{tab}</h1>
+          <p className="muted">Admin console</p>
+        </div>
+      </div>
+      <div className="tabs admin-tabs">
         {TABS.map((t) => (
           <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{t}</button>
         ))}

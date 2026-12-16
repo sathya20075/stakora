@@ -1,38 +1,147 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { fmtPrice } from '../coin.js';
 import { XLogo } from './Logo.jsx';
+
+// Simple line icons (24x24, stroke = currentColor).
+const ICONS = {
+  dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
+  deposit: 'M12 3v12M6 9l6 6 6-6M4 21h16',
+  staking: 'M12 2 3 7l9 5 9-5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5',
+  team: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  ops: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  tx: 'M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4',
+  inbox: 'M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z',
+  chart: 'M3 3v18h18M7 15l4-4 3 3 5-6',
+  gift: 'M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  audit: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h6',
+  add: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+};
+
+export function Icon({ name, size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+const USER_LINKS = [
+  { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
+  { to: '/deposit', label: 'Deposit', icon: 'deposit' },
+  { to: '/staking', label: 'Staking', icon: 'staking' },
+  { to: '/team', label: 'Team', icon: 'team' },
+  { to: '/profile', label: 'Profile', icon: 'profile' },
+];
+
+// Admin console sections; each opens /admin?tab=<name>.
+export const ADMIN_TABS = [
+  { tab: 'Operations', icon: 'ops' },
+  { tab: 'Transactions', icon: 'tx' },
+  { tab: 'Deposits', icon: 'inbox' },
+  { tab: 'Overview', icon: 'chart' },
+  { tab: 'Earnings bonus', icon: 'gift' },
+  { tab: 'Users', icon: 'users' },
+  { tab: 'Plans', icon: 'list' },
+  { tab: 'Stakes', icon: 'lock' },
+  { tab: 'Audit log', icon: 'audit' },
+];
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [price, setPrice] = useState(null);
+  const isAdmin = user?.role === 'admin';
+
+  // Close the mobile menu after navigating.
+  useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
+
+  // Live BDX/USDT price for the sidebar, refreshed every minute.
+  useEffect(() => {
+    let live = true;
+    const load = () => api('/rates/bdx-usdt').then((q) => live && setPrice(q.price)).catch(() => {});
+    load();
+    const t = setInterval(load, 60000);
+    return () => { live = false; clearInterval(t); };
+  }, []);
 
   const onLogout = async () => {
     await logout();
     navigate('/login');
   };
 
+  const currentTab = location.pathname === '/admin'
+    ? new URLSearchParams(location.search).get('tab') || ADMIN_TABS[0].tab
+    : null;
+  const name = user?.full_name || user?.email || '';
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
+    <div className={`app ${menuOpen ? 'menu-open' : ''}`}>
+      <aside className="sidebar" aria-label="Sidebar">
+        <Link to="/" className="brand">
           <XLogo size={30} title="Make A Deal" /> Make A Deal
-        </div>
-        <nav>
-          <NavLink to="/" end>Dashboard</NavLink>
-          <NavLink to="/deposit">Deposit</NavLink>
-          <NavLink to="/staking">Staking</NavLink>
-          {user?.role === 'admin' && <NavLink to="/team/add">Add User</NavLink>}
-          <NavLink to="/profile">Profile</NavLink>
-          {user?.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
+        </Link>
+
+        <nav className="side-nav" aria-label="Main">
+          <div className="side-label">Menu</div>
+          {USER_LINKS.map((l) => (
+            <NavLink key={l.to} to={l.to} end={l.end}><Icon name={l.icon} />{l.label}</NavLink>
+          ))}
+          {isAdmin && (
+            <>
+              <div className="side-label">Admin</div>
+              {ADMIN_TABS.map((t) => (
+                <Link key={t.tab} to={`/admin?tab=${encodeURIComponent(t.tab)}`}
+                  className={currentTab === t.tab ? 'active' : ''} aria-current={currentTab === t.tab ? 'page' : undefined}>
+                  <Icon name={t.icon} />{t.tab}
+                </Link>
+              ))}
+              <NavLink to="/team/add"><Icon name="add" />Add user</NavLink>
+            </>
+          )}
         </nav>
-        <div className="user-box">
-          <span className="muted">{user?.email}</span>
-          <button className="btn ghost small" onClick={onLogout}>Log out</button>
+
+        <div className="side-foot">
+          <div className="price-box">
+            <span className={`live-dot ${price ? '' : 'off'}`} />KuCoin live
+            <strong>{price ? `1 BDX = ${fmtPrice(price)} USDT` : 'Price unavailable'}</strong>
+          </div>
+          <div className="user-box">
+            <div className="avatar">{name.charAt(0).toUpperCase()}</div>
+            <div className="user-meta">
+              <div title={name}>{name}</div>
+              <span>{user?.crypto_id || user?.email}</span>
+            </div>
+            <button type="button" className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">
+              <Icon name="logout" />
+            </button>
+          </div>
         </div>
-      </header>
-      <main className="content">
-        <Outlet />
-      </main>
+      </aside>
+      <div className="scrim" onClick={() => setMenuOpen(false)} />
+
+      <div className="main-col">
+        <header className="mobile-bar">
+          <button type="button" className="icon-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+            <Icon name="menu" size={22} />
+          </button>
+          <Link to="/" className="brand"><XLogo size={26} /> Make A Deal</Link>
+        </header>
+        <main className="content">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

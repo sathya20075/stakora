@@ -10,6 +10,7 @@ import Admin from './pages/Admin.jsx';
 import CompleteProfile from './pages/CompleteProfile.jsx';
 import AddUser from './pages/AddUser.jsx';
 import Deposit from './pages/Deposit.jsx';
+import Team from './pages/Team.jsx';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/staking" element={<Staking />} />
           <Route path="/deposit" element={<Deposit />} />
+          <Route path="/team" element={<Team />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
       </Route>

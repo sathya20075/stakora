@@ -3,9 +3,9 @@ import { CoinAmount } from './Logo.jsx';
 
 // The three balances of a wallet.
 export const BUCKETS = {
-  exchange: { label: 'Exchange Balance', source: 'Purchased coins from exchange', use: 'Used for staking investments' },
-  earning: { label: 'Earning Balance', source: 'Referral & matching bonuses', use: 'Can pay up to 40% of a stake' },
-  returns: { label: 'Monthly Returns', source: 'Staking rewards', use: 'Rewards credited when a stake matures' },
+  exchange: { label: 'Exchange Balance', source: 'Purchased coins from exchange', use: 'Used for staking investments', chip: 'For staking', tone: 'blue' },
+  earning: { label: 'Earning Balance', source: 'Referral & matching bonuses', use: 'Can pay up to 40% of a stake', chip: 'Bonuses', tone: 'amber' },
+  returns: { label: 'Monthly Returns', source: 'Staking rewards', use: 'Rewards credited when a stake matures', chip: 'Rewards', tone: 'green' },
 };
 
 export const bucketLabel = (b) => BUCKETS[b]?.label || BUCKETS.exchange.label;
@@ -19,9 +19,12 @@ export default function WalletBalances({ wallet, showDeposit = true }) {
   return (
     <section className="grid cards">
       {Object.entries(BUCKETS).map(([key, b]) => (
-        <div className="card stat" key={key}>
-          <div className="muted">{b.label}</div>
-          <div className={`big ${key === 'returns' ? 'pos' : ''}`}><CoinAmount value={values[key]} /></div>
+        <div className="card stat bal-card" key={key}>
+          <div className="bal-head">
+            <span>{b.label}</span>
+            <span className={`chip ${b.tone}`}>{b.chip}</span>
+          </div>
+          <div className="big"><CoinAmount value={values[key]} /></div>
           <div className="muted small">{b.source}</div>
           <div className="row spread">
             <span className="muted small">{b.use}</span>
