@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -18,10 +19,15 @@ import (
 
 // ---------- Deposit requests ----------
 //
-// A user requests BDX for a package. The request goes to their supervisor (the
-// user they are placed under in the binary tree), who provides the BDX from
-// their own balance. An admin sees every request and can also approve one
-// (credited by Make A Deal, e.g. after BDX was sent to the central wallet) or
+// A user requests BDX for a package in one of two ways:
+//
+//   - From their supervisor (the user they are placed under in the binary
+//     tree), who provides the BDX from their own balance.
+//   - From an exchange: the user sent BDX to Make A Deal's central wallet and
+//     submits the Transaction ID with a screenshot as proof. These always go
+//     to the admins, who check the proof.
+//
+// An admin sees every request and can approve (credited by Make A Deal) or
 // reject it. Nothing is credited until someone approves.
 
 const (
@@ -30,6 +36,9 @@ const (
 	maxDepositAmount   = 100_000_000 // per request, guards against typos
 	depositKind        = "deposit"
 	depositGivenKind   = "deposit_provided" // the supervisor's side of a deposit they provided
+
+	maxProofBytes       = 3 << 20         // screenshot size limit (decoded)
+	maxExchangeBodySize = 4<<20 + 256<<10 // base64 screenshot plus the other fields
 )
 
 var (
@@ -79,11 +88,13 @@ type depositRow struct {
 	DecidedAt      *time.Time `db:"decided_at" json:"decided_at"`
 	DecidedBy      *string    `db:"decided_by" json:"decided_by"`
 	RejectReason   *string    `db:"reject_reason" json:"reject_reason"`
+	HasProof       bool       `db:"has_proof" json:"has_proof"` // an exchange deposit with a screenshot
 }
 
 const depositCols = `d.id::text AS id, d.status, d.amount::text AS amount, d.credited_amount::text AS credited_amount,
 	d.usdt_amount::text AS usdt_amount, d.bdx_price::text AS bdx_price,
-	d.tx_hash, sv.username AS supervisor, sv.full_name AS supervisor_name, d.source, d.plan_id::text AS plan_id, pl.name AS plan_name, d.user_note, d.requested_at, d.decided_at, dd.username AS decided_by, d.reject_reason`
+	d.tx_hash, sv.username AS supervisor, sv.full_name AS supervisor_name, d.source, d.plan_id::text AS plan_id, pl.name AS plan_name, d.user_note, d.requested_at, d.decided_at, dd.username AS decided_by, d.reject_reason,
+	EXISTS (SELECT 1 FROM deposit_proofs dp WHERE dp.deposit_id = d.id) AS has_proof`
 
 const depositFrom = `FROM deposits d LEFT JOIN users dd ON dd.id = d.decided_by LEFT JOIN staking_plans pl ON pl.id = d.plan_id
 	LEFT JOIN users sv ON sv.id = d.supervisor_id`
@@ -143,12 +154,86 @@ func validDepositAmount(a string) bool {
 	return ok && f.Cmp(big.NewFloat(maxDepositAmount)) <= 0
 }
 
-// handleCreateDeposit records a deposit request. Nothing is credited yet.
+// handleCreateDeposit records a deposit request to the user's supervisor (or
+// the admins if they have none). Nothing is credited yet.
 func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 	var req createDepositReq
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	s.createDeposit(w, r, req, nil)
+}
+
+// exchangeProof is the evidence for an exchange deposit.
+type exchangeProof struct {
+	txHash      string
+	contentType string
+	data        []byte
+}
+
+type exchangeDepositReq struct {
+	createDepositReq
+	TxID       string `json:"tx_id"`      // the transfer's transaction hash, as the exchange shows it
+	Screenshot string `json:"screenshot"` // data:image/...;base64,... or plain base64
+}
+
+// handleCreateExchangeDeposit records a deposit the user sent from an exchange
+// to Make A Deal's wallet, with the Transaction ID and a screenshot as proof.
+// It always goes to the admins. Nothing is credited until an admin approves.
+func (s *Server) handleCreateExchangeDeposit(w http.ResponseWriter, r *http.Request) {
+	var req exchangeDepositReq
+	if !decodeJSONLimit(w, r, &req, maxExchangeBodySize) {
+		return
+	}
+	txHash := strings.ToLower(strings.TrimSpace(req.TxID))
+	if !txidRe.MatchString(txHash) {
+		writeError(w, http.StatusBadRequest, "the Transaction ID must be the 64-character transaction hash shown by the exchange (letters a-f and digits)")
+		return
+	}
+	data, ctype, msg := decodeProofImage(req.Screenshot)
+	if msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	s.createDeposit(w, r, req.createDepositReq, &exchangeProof{txHash: txHash, contentType: ctype, data: data})
+}
+
+// decodeProofImage decodes a screenshot sent as a data URL or plain base64 and
+// checks it is a JPEG, PNG or WebP image within the size limit. The type is
+// taken from the bytes, not from what the client claimed.
+func decodeProofImage(in string) (data []byte, contentType, problem string) {
+	in = strings.TrimSpace(in)
+	if in == "" {
+		return nil, "", "please attach a screenshot of the transaction"
+	}
+	if strings.HasPrefix(in, "data:") {
+		i := strings.Index(in, ",")
+		if i < 0 || !strings.HasSuffix(in[:i], ";base64") {
+			return nil, "", "the screenshot could not be read"
+		}
+		in = in[i+1:]
+	}
+	if base64.StdEncoding.DecodedLen(len(in)) > maxProofBytes+3 {
+		return nil, "", "the screenshot is too large (3 MB at most)"
+	}
+	data, err := base64.StdEncoding.DecodeString(in)
+	if err != nil || len(data) == 0 {
+		return nil, "", "the screenshot could not be read"
+	}
+	if len(data) > maxProofBytes {
+		return nil, "", "the screenshot is too large (3 MB at most)"
+	}
+	switch ct := http.DetectContentType(data); ct {
+	case "image/jpeg", "image/png", "image/webp":
+		return data, ct, ""
+	default:
+		return nil, "", "the screenshot must be a JPG, PNG or WebP image"
+	}
+}
+
+// createDeposit validates and stores a deposit request; ex is set for an
+// exchange deposit (sent to the admins, with its proof).
+func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request, req createDepositReq, ex *exchangeProof) {
 	req.Amount = strings.TrimSpace(req.Amount)
 	req.Note = strings.TrimSpace(req.Note)
 	req.PlanID = strings.TrimSpace(req.PlanID)
@@ -249,22 +334,44 @@ func (s *Server) handleCreateDeposit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// The request goes to the user's placed-under parent (none: admins only).
+	// A supervisor request goes to the user's placed-under parent (none: admins
+	// only); an exchange deposit always goes to the admins.
+	var txHash *string
+	if ex != nil {
+		txHash = &ex.txHash
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO deposits (user_id, asset, amount, user_note, plan_id, supervisor_id, usdt_amount, bdx_price)
-		SELECT $1, $2, $3::numeric, $4, $5, placement_parent_id, $6::numeric, $7::numeric FROM users WHERE id = $1
+		INSERT INTO deposits (user_id, asset, amount, user_note, plan_id, supervisor_id, usdt_amount, bdx_price, tx_hash)
+		SELECT $1, $2, $3::numeric, $4, $5, CASE WHEN $8::text IS NULL THEN placement_parent_id END,
+		       $6::numeric, $7::numeric, $8 FROM users WHERE id = $1
 		RETURNING id::text`,
-		userID, coinSymbol, bdx, nullIfEmpty(req.Note), req.PlanID, usdt, quote.Price).Scan(&id)
+		userID, coinSymbol, bdx, nullIfEmpty(req.Note), req.PlanID, usdt, quote.Price, txHash).Scan(&id)
+	if isUniqueViolationOn(err, "deposits_tx_hash_once") {
+		writeError(w, http.StatusConflict, "this Transaction ID has already been submitted")
+		return
+	}
 	if err != nil {
 		serverError(w, err, "insert deposit")
 		return
+	}
+	if ex != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO deposit_proofs (deposit_id, content_type, size_bytes, data) VALUES ($1, $2, $3, $4)`,
+			id, ex.contentType, len(ex.data), ex.data); err != nil {
+			serverError(w, err, "save proof")
+			return
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, userID, "deposit.request", id, map[string]string{"usdt": usdt, "bdx": bdx, "bdx_price": quote.Price, "plan_id": req.PlanID}, s.clientIP(r))
+	details := map[string]string{"usdt": usdt, "bdx": bdx, "bdx_price": quote.Price, "plan_id": req.PlanID}
+	if ex != nil {
+		details["method"] = "exchange"
+		details["tx_hash"] = ex.txHash
+	}
+	s.audit(ctx, userID, "deposit.request", id, details, s.clientIP(r))
 	s.writeDeposit(w, r, http.StatusCreated, id)
 }
 
@@ -594,4 +701,44 @@ func (s *Server) handleAdminDepositsByUser(w http.ResponseWriter, r *http.Reques
 		"coin_symbol": coinSymbol, "address": st.Address, "open": st.open(),
 		"total_deposited": total, "approved_count": count, "users": users,
 	})
+}
+
+// ---------- exchange deposit screenshots ----------
+
+// handleMyDepositProof serves the screenshot of one of the user's own deposits.
+func (s *Server) handleMyDepositProof(w http.ResponseWriter, r *http.Request) {
+	s.serveDepositProof(w, r, currentUser(r).ID)
+}
+
+// handleAdminDepositProof serves the screenshot of any deposit.
+func (s *Server) handleAdminDepositProof(w http.ResponseWriter, r *http.Request) {
+	s.serveDepositProof(w, r, "")
+}
+
+// serveDepositProof writes the stored image; userID limits it to that user's deposits ("" = any).
+func (s *Server) serveDepositProof(w http.ResponseWriter, r *http.Request, userID string) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var ctype string
+	var data []byte
+	err := s.db.QueryRow(r.Context(), `
+		SELECT p.content_type, p.data FROM deposit_proofs p JOIN deposits d ON d.id = p.deposit_id
+		WHERE p.deposit_id = $1 AND ($2 = '' OR d.user_id::text = $2)`, id, userID).Scan(&ctype, &data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "no screenshot for this deposit")
+		return
+	}
+	if err != nil {
+		serverError(w, err, "load proof")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", ctype)
+	h.Set("Content-Disposition", "inline")
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }

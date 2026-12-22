@@ -184,6 +184,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/chain-deposits", authed(s.handleMyChainDeposits))
 	mux.Handle("GET /api/deposits", authed(s.handleMyDeposits))
 	mux.Handle("POST /api/deposits", verified(s.handleCreateDeposit))
+	mux.Handle("POST /api/deposits/exchange", verified(s.handleCreateExchangeDeposit)) // Tx ID + screenshot
+	mux.Handle("GET /api/deposits/{id}/proof", authed(s.handleMyDepositProof))
 	mux.Handle("GET /api/team/deposits", authed(s.handleTeamDeposits))
 	mux.Handle("POST /api/team/deposits/{id}/approve", authed(s.handleTeamApproveDeposit))
 	mux.Handle("POST /api/team/deposits/{id}/reject", authed(s.handleTeamRejectDeposit))
@@ -217,6 +219,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/admin/users/{id}/team-bonus", admin(s.handleAdminUserTeamBonus))
 	mux.Handle("GET /api/admin/deposits", admin(s.handleAdminListDeposits))
 	mux.Handle("GET /api/admin/chain-deposits", admin(s.handleAdminChainDeposits))
+	mux.Handle("GET /api/admin/deposits/{id}/proof", admin(s.handleAdminDepositProof))
 	mux.Handle("POST /api/admin/deposits/{id}/approve", admin(s.handleAdminApproveDeposit))
 	mux.Handle("POST /api/admin/deposits/{id}/reject", admin(s.handleAdminRejectDeposit))
 	mux.Handle("GET /api/admin/deposits/settings", admin(s.handleAdminGetDepositSettings))

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin } from '../coin.js';
+import { ProofButton } from './DepositProof.jsx';
 
 const FILTERS = [
   ['pending', 'Pending'],
@@ -10,10 +11,12 @@ const FILTERS = [
 ];
 const REFRESH_MS = 30000;
 
-// Admin: every deposit request. Users request BDX from their supervisor (the
-// user they are placed under), who usually provides it from their own balance;
-// an admin can also approve (credited by Make A Deal, nothing is taken from the
-// supervisor) or reject any request. Also the Make A Deal wallet address.
+// Admin: every deposit request. Exchange deposits come with the Transaction ID
+// and a screenshot to check against Make A Deal's wallet. Other requests go to
+// the user's supervisor (the user they are placed under), who usually provides
+// the BDX from their own balance. An admin can approve (credited by Make A Deal,
+// nothing is taken from a supervisor) or reject any request. Also the Make A
+// Deal wallet address.
 export default function DepositRequests() {
   const [filter, setFilter] = useState('pending');
   const [q, setQ] = useState('');
@@ -64,7 +67,7 @@ export default function DepositRequests() {
 
   const approve = (r) => {
     const amount = approving.amount.trim() || r.amount;
-    if (!window.confirm(`Credit ${fmtCoin(amount)} ${c} to ${who(r)}?\n\nOnly approve after confirming the transfer arrived in Make A Deal's wallet.`)) return;
+    if (!window.confirm(`Credit ${fmtCoin(amount)} ${c} to ${who(r)}?\n\nOnly approve after confirming the transfer arrived in Make A Deal's wallet${r.tx_hash ? ' (check the Transaction ID and screenshot)' : ''}.`)) return;
     act(r, 'approve', { amount }, `Approved. ${fmtCoin(amount)} ${c} credited to ${who(r)}.`);
   };
 
@@ -93,7 +96,7 @@ export default function DepositRequests() {
           ))}
         </div>
         <form className="row search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); }}>
-          <input placeholder="Name, username, email, crypto ID or supervisor" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Name, username, email, crypto ID, Tx ID or supervisor" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn">Search</button>
         </form>
       </div>
@@ -105,7 +108,7 @@ export default function DepositRequests() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Requested</th><th>User</th><th>Package</th><th className="num">Amount</th><th>Supervisor</th><th className="num">User balance</th><th>Status / action</th></tr>
+              <tr><th>Requested</th><th>User</th><th>Package</th><th className="num">Amount</th><th>Route / proof</th><th className="num">User balance</th><th>Status / action</th></tr>
             </thead>
             <tbody>
               {rows.map((r) => (
@@ -123,8 +126,10 @@ export default function DepositRequests() {
                     {r.credited_amount && r.credited_amount !== r.amount && <div className="muted small">claimed {fmtCoin(r.amount)}</div>}
                   </td>
                   <td>
-                    {r.supervisor ? <>@{r.supervisor}<div className="muted small">{r.supervisor_name}</div></> : <span className="muted">None (admins)</span>}
-                    {r.tx_hash && <div className="mono small tx-hash" title="Transaction ID (older request)">{r.tx_hash}</div>}
+                    {r.has_proof ? <span className="badge redeemed">From exchange</span>
+                      : r.supervisor ? <>@{r.supervisor}<div className="muted small">{r.supervisor_name}</div></> : <span className="muted">None (admins)</span>}
+                    {r.tx_hash && <div className="mono small tx-hash" title="Transaction ID">Tx ID: {r.tx_hash}</div>}
+                    {r.has_proof && <ProofButton path={`/admin/deposits/${r.id}/proof`} />}
                     {r.user_note && <div className="muted small">“{r.user_note}”</div>}
                   </td>
                   <td className="num">{fmtCoin(r.wallet_balance)}</td>

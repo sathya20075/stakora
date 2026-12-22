@@ -6,19 +6,25 @@ import { COIN, fmtCoin, fmtPrice, fromUnits, rateLabel, toUnits, usdtToBdx } fro
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
 import ChainDeposit from '../components/ChainDeposit.jsx';
 import TeamDeposits from '../components/TeamDeposits.jsx';
+import { ProofButton, prepareScreenshot } from '../components/DepositProof.jsx';
 
 const STATUS_LABEL = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
 const REFRESH_MS = 30000;
-const EMPTY = { plan_id: '', amount: '', note: '' };
+const EMPTY = { plan_id: '', amount: '', note: '', tx_id: '' };
+const TXID_RE = /^[0-9a-f]{64}$/;
 
 const isFixed = (p) => toUnits(p.min_amount) === toUnits(p.max_amount);
 const USDT = 'USDT';
 const PRICE_REFRESH_MS = 30000;
 
-// Deposit BDX for a package: the user picks a package, sees the BDX amount at
-// the live rate and submits the request to their supervisor (the user they are
-// placed under), who provides it from their own balance, or to an admin.
-// Only once it is approved is the user's balance credited. Supervisors also see their team's requests here.
+// Deposit BDX for a package. The user picks a package and sees the BDX amount at
+// the live rate, then either:
+//   - From an exchange: sends the BDX to Make A Deal's address and submits the
+//     Transaction ID with a screenshot; an admin checks them and approves.
+//   - From their supervisor (if they are placed under one): requests the BDX,
+//     which the supervisor provides from their own balance.
+// Only once a request is approved is the user's balance credited.
+// Supervisors also see their team's requests here.
 export default function Deposit() {
   const { user } = useAuth();
   const [info, setInfo] = useState(null);
@@ -29,6 +35,11 @@ export default function Deposit() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(EMPTY);
+  const [method, setMethod] = useState('exchange'); // exchange | supervisor
+  const [shot, setShot] = useState(null); // { name, dataUrl }
+  const [shotError, setShotError] = useState('');
+  const [fileKey, setFileKey] = useState(0); // resets the file input
+  const [copied, setCopied] = useState(false);
   const c = COIN.symbol;
 
   const load = useCallback(() =>
@@ -59,15 +70,45 @@ export default function Deposit() {
     setForm({ ...form, plan_id: id, amount: p && isFixed(p) ? fromUnits(toUnits(p.min_amount)) : '' });
   };
 
+  const txId = form.tx_id.trim().toLowerCase();
+  const txOk = TXID_RE.test(txId);
+
+  const chooseShot = async (file) => {
+    setShot(null);
+    setShotError('');
+    if (!file) return;
+    try {
+      setShot({ name: file.name, dataUrl: await prepareScreenshot(file) });
+    } catch (err) {
+      setShotError(err.message);
+      setFileKey((k) => k + 1);
+    }
+  };
+
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(info.address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false); // the address is shown on screen and can be selected by hand
+    }
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setMsg(null);
     setBusy(true);
     try {
-      const d = await api('/deposits', { method: 'POST', body: { ...form, bdx_amount: bdx || undefined } });
+      const base = { plan_id: form.plan_id, amount: form.amount, note: form.note, bdx_amount: bdx || undefined };
+      const d = exchange
+        ? await api('/deposits/exchange', { method: 'POST', body: { ...base, tx_id: txId, screenshot: shot.dataUrl } })
+        : await api('/deposits', { method: 'POST', body: base });
       const to = d.supervisor ? `your supervisor @${d.supervisor}` : 'an admin';
-      setMsg({ type: 'success', text: `Request for ${fmtCoin(d.amount)} ${c} (${d.plan_name}: ${fmtCoin(d.usdt_amount)} ${USDT} at ${fmtPrice(d.bdx_price)} ${USDT}/${c}) sent to ${to}. Your balance goes up once it is approved.` });
+      setMsg({ type: 'success', text: `Request for ${fmtCoin(d.amount)} ${c} (${d.plan_name}: ${fmtCoin(d.usdt_amount)} ${USDT} at ${fmtPrice(d.bdx_price)} ${USDT}/${c}) sent to ${to}${exchange ? ' with your Transaction ID and screenshot' : ''}. Your balance goes up once it is approved.` });
       setForm(EMPTY);
+      setShot(null);
+      setFileKey((k) => k + 1);
       load();
     } catch (err) {
       setMsg({ type: 'error', text: err.message });
@@ -81,6 +122,8 @@ export default function Deposit() {
   const needId = !user.has_gov_id && !user.gov_id_exempt;
   const sv = info?.supervisor;
   const svLabel = sv ? `@${sv.username || sv.full_name}` : '';
+  const exchange = method === 'exchange' || !sv; // without a supervisor, exchange is the only way
+  const canSubmit = !busy && !needId && bdx && pending.length < (info?.max_pending ?? 0) && (!exchange || (txOk && shot));
 
   return (
     <div className="page">
@@ -115,50 +158,97 @@ export default function Deposit() {
         <form className="card deposit-form" onSubmit={submit}>
           <h2>2. Make a Deposit</h2>
           {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-          <p className="muted">
-            {sv
-              ? <>Your request goes to your supervisor <strong>{svLabel}</strong>{sv.username && sv.full_name ? ` (${sv.full_name})` : ''}, who provides the {c} from their balance. An admin can also approve it.</>
-              : <>You are not placed under a supervisor, so your request goes to an admin.</>}
-          </p>
           {needId && (
             <div className="alert error">Add your government ID in <Link to="/complete-profile">your profile</Link> before depositing.</div>
           )}
 
-          <div className="deposit-fields">
-              <label>
-                Package
-                <select required value={form.plan_id} onChange={(e) => choosePlan(e.target.value)}>
-                  <option value="">Choose a package…</option>
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {isFixed(p) ? `${fmtCoin(p.min_amount)} ${USDT}` : `${fmtCoin(p.min_amount)}–${fmtCoin(p.max_amount)} ${USDT}`} · {rateLabel(p.rate_percent, p.rate_period)} · {p.tenure_months} months
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {plan?.description && <p className="muted small">{plan.description}</p>}
-
-              <label>
-                Package price ({USDT})
-                <input required inputMode="decimal" readOnly={plan ? isFixed(plan) : false} disabled={!plan}
-                  placeholder={plan ? `${fmtCoin(plan.min_amount)} – ${fmtCoin(plan.max_amount)}` : 'Choose a package first'}
-                  value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.trim() })} />
-              </label>
-              {plan && !isFixed(plan) && <p className="muted small">Between {fmtCoin(plan.min_amount)} and {fmtCoin(plan.max_amount)} {USDT}.</p>}
-              {plan && (plan.bdx_price
-                ? bdx && <div className="alert success">You need <strong>{fmtCoin(bdx)} {c}</strong> ({fmtCoin(form.amount)} {USDT} at the live KuCoin rate of {plan.bdx_price} {USDT}/{c}, updated {new Date(plan.price_at).toLocaleTimeString()}).</div>
-                : <div className="alert error">The live {c}/{USDT} price is unavailable right now. Please try again shortly.</div>)}
-
-              <label>
-                Note (optional)
-                <input maxLength={200} placeholder={sv ? `a message for ${svLabel}` : 'a message for the admin'} value={form.note}
-                  onChange={(e) => setForm({ ...form, note: e.target.value })} />
-              </label>
-              <button className="btn primary" disabled={busy || needId || !bdx || pending.length >= info.max_pending}>
-                {busy ? 'Sending…' : sv ? `Request ${c} from ${svLabel}` : 'Submit deposit request'}
+          {sv && (
+            <div className="tabs method-tabs" role="tablist" aria-label="How are you depositing?">
+              <button type="button" role="tab" aria-selected={exchange} className={`tab ${exchange ? 'active' : ''}`} onClick={() => setMethod('exchange')}>
+                I sent {c} from an exchange
               </button>
-              {pending.length >= info.max_pending && <p className="muted small">You have {pending.length} requests waiting. Please wait for {sv ? svLabel : 'an admin'} to review them.</p>}
+              <button type="button" role="tab" aria-selected={!exchange} className={`tab ${!exchange ? 'active' : ''}`} onClick={() => setMethod('supervisor')}>
+                Request from my supervisor
+              </button>
             </div>
+          )}
+          <p className="muted">
+            {exchange
+              ? <>Send {c} from your exchange to Make A Deal&apos;s address below, then submit the Transaction ID and a screenshot of the transfer. An admin checks them and adds the {c} to your Exchange Balance.</>
+              : <>Your request goes to your supervisor <strong>{svLabel}</strong>{sv.username && sv.full_name ? ` (${sv.full_name})` : ''}, who provides the {c} from their balance. An admin can also approve it.</>}
+          </p>
+
+          <div className="deposit-fields">
+            {exchange && (
+              <div className="address-box">
+                <div className="small muted">Make A Deal&apos;s {COIN.name} ({c}) deposit address</div>
+                <div className="deposit-address mono">{info.address}</div>
+                <button type="button" className="btn small" onClick={copyAddress}>{copied ? 'Copied ✓' : 'Copy address'}</button>
+                <div className="small muted">Send only {c} to this address. Other coins cannot be recovered.</div>
+              </div>
+            )}
+
+            <label>
+              Package
+              <select required value={form.plan_id} onChange={(e) => choosePlan(e.target.value)}>
+                <option value="">Choose a package…</option>
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {isFixed(p) ? `${fmtCoin(p.min_amount)} ${USDT}` : `${fmtCoin(p.min_amount)}–${fmtCoin(p.max_amount)} ${USDT}`} · {rateLabel(p.rate_percent, p.rate_period)} · {p.tenure_months} months
+                  </option>
+                ))}
+              </select>
+            </label>
+            {plan?.description && <p className="muted small">{plan.description}</p>}
+
+            <label>
+              Package price ({USDT})
+              <input required inputMode="decimal" readOnly={plan ? isFixed(plan) : false} disabled={!plan}
+                placeholder={plan ? `${fmtCoin(plan.min_amount)} – ${fmtCoin(plan.max_amount)}` : 'Choose a package first'}
+                value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.trim() })} />
+            </label>
+            {plan && !isFixed(plan) && <p className="muted small">Between {fmtCoin(plan.min_amount)} and {fmtCoin(plan.max_amount)} {USDT}.</p>}
+            {plan && (plan.bdx_price
+              ? bdx && <div className="alert success">{exchange ? 'Send' : 'You need'} <strong>{fmtCoin(bdx)} {c}</strong> ({fmtCoin(form.amount)} {USDT} at the live KuCoin rate of {plan.bdx_price} {USDT}/{c}, updated {new Date(plan.price_at).toLocaleTimeString()}).</div>
+              : <div className="alert error">The live {c}/{USDT} price is unavailable right now. Please try again shortly.</div>)}
+
+            {exchange && (
+              <>
+                <label>
+                  Transaction ID
+                  <input required className="mono" autoComplete="off" spellCheck={false} maxLength={80}
+                    placeholder="64-character transaction hash from your exchange"
+                    value={form.tx_id} onChange={(e) => setForm({ ...form, tx_id: e.target.value })} />
+                </label>
+                {form.tx_id.trim() && !txOk && (
+                  <p className="hint">The Transaction ID (TxID / hash) is 64 characters of digits and letters a–f. Copy it from your exchange&apos;s withdrawal history.</p>
+                )}
+
+                <label>
+                  Screenshot of the transaction
+                  <input key={fileKey} type="file" accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => chooseShot(e.target.files?.[0])} />
+                </label>
+                {shotError && <div className="alert error">{shotError}</div>}
+                {shot && (
+                  <div className="shot-preview">
+                    <img src={shot.dataUrl} alt="Selected screenshot" />
+                    <span className="small muted">{shot.name}</span>
+                  </div>
+                )}
+              </>
+            )}
+
+            <label>
+              Note (optional)
+              <input maxLength={200} placeholder={exchange ? 'a message for the admin' : `a message for ${svLabel}`} value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            </label>
+            <button className="btn primary" disabled={!canSubmit}>
+              {busy ? 'Sending…' : exchange ? 'Submit for verification' : `Request ${c} from ${svLabel}`}
+            </button>
+            {pending.length >= info.max_pending && <p className="muted small">You have {pending.length} requests waiting. Please wait for them to be reviewed.</p>}
+          </div>
 
           {info.instructions && <p className="small deposit-instructions">{info.instructions}</p>}
         </form>
@@ -173,7 +263,7 @@ export default function Deposit() {
         {list.length === 0 ? <p className="muted">No deposit requests yet.</p> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Requested</th><th>Package</th><th className="num">Amount ({c})</th><th>Requested from</th><th>Status</th></tr></thead>
+              <thead><tr><th>Requested</th><th>Package</th><th className="num">Amount ({c})</th><th>Requested from</th><th>Proof</th><th>Status</th></tr></thead>
               <tbody>
                 {list.map((d) => (
                   <tr key={d.id}>
@@ -185,6 +275,10 @@ export default function Deposit() {
                       {d.usdt_amount && <div className="muted small">{fmtCoin(d.usdt_amount)} {USDT} at {fmtPrice(d.bdx_price)}</div>}
                     </td>
                     <td>{d.supervisor ? `@${d.supervisor}` : 'Admin'}</td>
+                    <td>
+                      {d.tx_hash ? <div className="mono small tx-hash" title={d.tx_hash}>{d.tx_hash.slice(0, 10)}…{d.tx_hash.slice(-6)}</div> : <span className="muted">—</span>}
+                      {d.has_proof && <ProofButton path={`/deposits/${d.id}/proof`} label="Screenshot" />}
+                    </td>
                     <td>
                       <span className={`badge ${d.status === 'approved' ? 'active' : d.status}`}>{STATUS_LABEL[d.status]}</span>
                       {d.decided_at && <div className="muted small">{d.status === 'approved' && d.decided_by ? `by @${d.decided_by} · ` : ''}{fmtDate(d.decided_at)}</div>}

@@ -42,10 +42,20 @@ func serverError(w http.ResponseWriter, err error, msg string) {
 
 // decodeJSON reads a size-limited body, rejecting unknown fields and trailing data.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	return decodeJSONLimit(w, r, dst, 64<<10)
+}
+
+// decodeJSONLimit is decodeJSON with a custom body size limit (bytes).
+func decodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeError(w, http.StatusRequestEntityTooLarge, "the request is too large")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return false
 	}

@@ -86,6 +86,36 @@ export async function api(path, { method = 'GET', body, retry = true } = {}) {
   return data;
 }
 
+// Fetches a protected image (e.g. a deposit screenshot) and returns it as a
+// data: URL, which <img> can show without sending the access token itself.
+export async function apiImage(path, retry = true) {
+  const headers = {};
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (isNativeApp) headers['X-Client'] = 'stakora-app';
+  const res = await fetch(`${API_BASE}/api${path}`, { headers, credentials: 'same-origin' });
+  if (res.status === 401 && retry) {
+    try {
+      await refreshSession();
+    } catch {
+      accessToken = null;
+      onSessionExpired();
+      throw new ApiError(401, 'Your session has expired, please sign in again');
+    }
+    return apiImage(path, false);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data.error || res.statusText, data);
+  }
+  const blob = await res.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new ApiError(0, 'Could not read the image'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 // ---------- formatting helpers ----------
 
 export function fmtAmount(value) {
