@@ -222,6 +222,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/wallets", authed(s.handleMyWallets))
 	mux.Handle("GET /api/me/bonus", authed(s.handleMyBonus))
 	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))
+	mux.Handle("GET /api/me/summary", authed(s.handleMySummary)) // View Summary: full history with From / To
 
 	// Staking
 	mux.Handle("GET /api/plans", authed(s.handleListPlans))

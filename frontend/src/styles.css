@@ -810,3 +810,29 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 .username-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .username-suggest .chip { font: inherit; font-size: .85rem; font-family: ui-monospace, Consolas, monospace; padding: .25rem .65rem; min-height: 0; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--tint); color: var(--text); cursor: pointer; }
 .username-suggest .chip:hover, .username-suggest .chip:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+/* View Summary */
+.bal-actions { gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+.summary-totals { margin-bottom: 1rem; }
+.summary-table .dir-dot { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; margin-right: .45rem; border-radius: 50%; font-size: .8rem; font-weight: 700; vertical-align: middle; }
+.summary-table .dir-dot.in { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.summary-table .dir-dot.out { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.summary-table .summary-note { max-width: 34ch; overflow: hidden; text-overflow: ellipsis; margin-left: 1.85rem; }
+.summary-table .party strong { font-weight: 600; }
+@media (max-width: 640px) {
+  .grid.cards.summary-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .summary-totals .card { padding: .75rem; }
+  .summary-totals .big { font-size: 1.05rem; overflow-wrap: anywhere; }
+  .summary-totals .coin-amt svg { display: none; }
+  .summary-table thead { display: none; }
+  .summary-table, .summary-table tbody { display: block; }
+  .summary-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "type amt" "party bal" "date date"; gap: .3rem .75rem; padding: .75rem 0; border-bottom: 1px solid var(--border); }
+  .table-wrap .summary-table td { display: block; padding: 0; border: 0; white-space: normal; }
+  .summary-table .s-type { grid-area: type; }
+  .summary-table .s-amt { grid-area: amt; }
+  .summary-table .s-party { grid-area: party; }
+  .summary-table .s-bal { grid-area: bal; text-align: right; color: var(--text-2); font-size: .85rem; }
+  .summary-table .s-date { grid-area: date; color: var(--text-2); font-size: .8rem; margin-left: 1.85rem; }
+  .summary-table .summary-note { max-width: none; }
+  .summary-table .party { display: block; margin-left: 1.85rem; }
+}

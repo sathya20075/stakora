@@ -10,22 +10,7 @@ import CryptoId from '../components/CryptoId.jsx';
 import WalletBalances, { bucketLabel } from '../components/WalletBalances.jsx';
 import StakingDetails from '../components/StakingDetails.jsx';
 import BusinessThisMonth from '../components/BusinessThisMonth.jsx';
-
-const KIND_LABELS = {
-  deposit: 'Deposit',
-  chain_deposit: 'Deposit from exchange (on-chain)',
-  deposit_provided: 'Deposit provided to team',
-  referral_bonus: 'Referral bonus',
-  matching_bonus: 'Matching bonus',
-  admin_credit: 'Credit by admin',
-  admin_debit: 'Withdrawal',
-  stake_lock: 'Staked (held)',
-  stake_refund: 'Stake request rejected (refund)',
-  stake_release: 'Principal returned',
-  stake_reward: 'Staking reward',
-  welcome_bonus: 'Welcome bonus',
-  earnings_bonus: 'Earnings bonus',
-};
+import { KIND_LABELS } from '../ledger.js';
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -116,11 +101,14 @@ export default function Dashboard() {
       <section className="card" aria-label="Recent activity">
         <div className="section-head">
           <h2>Recent activity</h2>
-          {ledger.length > 8 && (
-            <button type="button" className="btn ghost small" onClick={() => setShowAll(!showAll)}>
-              {showAll ? 'Show less' : `Show all (${ledger.length})`}
-            </button>
-          )}
+          <div className="row">
+            {ledger.length > 8 && (
+              <button type="button" className="btn ghost small" onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Show less' : `Show all (${ledger.length})`}
+              </button>
+            )}
+            <Link to="/summary" className="btn small">View summary</Link>
+          </div>
         </div>
         {ledger.length === 0 ? (
           <p className="muted">No transactions yet.</p>

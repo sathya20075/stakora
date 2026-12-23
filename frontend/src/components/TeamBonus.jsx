@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, toUnits, fmtBdx } from '../coin.js';
 
@@ -78,7 +79,10 @@ export default function TeamBonus({ path, compact = false }) {
       </div>
 
       <div className="card">
-        <h3>Monthly matching bonus history</h3>
+        <div className="section-head">
+          <h3>Monthly matching bonus history</h3>
+          {path === '/me/team-bonus' && <Link to="/summary?view=matching" className="btn small ghost">View summary</Link>}
+        </div>
         {data.matching.length === 0 ? <p className="muted">No matching bonuses yet. They are paid after each month ends.</p> : (
           <div className="table-wrap">
             <table>

@@ -28,7 +28,10 @@ export default function WalletBalances({ wallet, showDeposit = true }) {
           <div className="muted small">{b.source}</div>
           <div className="row spread">
             <span className="muted small">{b.use}</span>
-            {key === 'exchange' && showDeposit && <Link to="/deposit" className="btn small primary">Deposit</Link>}
+            <span className="row bal-actions">
+              <Link to={`/summary?view=${key}`} className="btn small ghost">View summary</Link>
+              {key === 'exchange' && showDeposit && <Link to="/deposit" className="btn small primary">Deposit</Link>}
+            </span>
           </div>
         </div>
       ))}

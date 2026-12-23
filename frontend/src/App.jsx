@@ -14,6 +14,7 @@ import Deposit from './pages/Deposit.jsx';
 import Team from './pages/Team.jsx';
 import Chat from './pages/Chat.jsx';
 import Landing from './pages/Landing.jsx';
+import Summary from './pages/Summary.jsx';
 
 export default function App() {
   return (
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/team" element={<Team />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/summary" element={<Summary />} />
         </Route>
       </Route>
 
