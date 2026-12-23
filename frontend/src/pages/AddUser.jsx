@@ -174,7 +174,7 @@ export default function AddUser() {
         )}
 
         <h2>2. User details</h2>
-        <UsernameField value={form.username} onChange={(v) => setForm({ ...form, username: v })} />
+        <UsernameField suggest value={form.username} onChange={(v) => setForm({ ...form, username: v })} hint="The user signs in with this username or their email. It can't be changed later." />
         <label>
           Email ID
           <input type="email" autoComplete="off" required value={form.email} onChange={set('email')} />
