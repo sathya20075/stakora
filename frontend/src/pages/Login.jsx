@@ -68,6 +68,7 @@ export default function Login() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+        <p className="forgot-link small"><Link to="/forgot-password">Forgot password?</Link></p>
         <button className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
 
         {!isNativeApp && (

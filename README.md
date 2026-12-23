@@ -124,6 +124,11 @@ In the Railway dashboard, open the backend service:
   | `ENCRYPTION_KEY` | new 64-hex value; back it up, because losing it makes government ID data unreadable |
   | `ADMIN_EMAILS` | your email |
   | `SUPER_ADMIN_EMAIL` | the one account that is Super Admin (grants/revokes admin, manages admins, deposit settings); change it to hand the role over |
+  | `SMTP_HOST` | optional: your email provider's SMTP server, e.g. `smtp.gmail.com`. Leave unset and "Forgot password" says email isn't available yet |
+  | `SMTP_PORT` | `587` (STARTTLS, default) or `465` (TLS) |
+  | `SMTP_USERNAME` / `SMTP_PASSWORD` | the SMTP login (for Gmail, an app password, not the account password) |
+  | `MAIL_FROM` | the sender address, e.g. `no-reply@yourdomain.com`; required when `SMTP_HOST` is set |
+  | `MAIL_FROM_NAME` | optional, defaults to `Make A Deal` |
 
 - **Settings → Networking → Generate Domain**, then check that `https://<api>.up.railway.app/api/health` returns `ok`.
 

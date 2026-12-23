@@ -43,6 +43,14 @@ type Config struct {
 	BDXGateToken        string
 	BDXMinConfirmations int // blocks before a transfer is credited (default 60)
 	BDXAtomicDecimals   int // atomic units per BDX = 10^n (Beldex: 9)
+
+	// Outgoing email (forgot-password codes). Empty SMTPHost = email off.
+	SMTPHost     string
+	SMTPPort     string
+	SMTPUsername string
+	SMTPPassword string
+	MailFrom     string // sender address, e.g. no-reply@example.com
+	MailFromName string
 }
 
 func (c *Config) IsProduction() bool { return c.Env == "production" }
@@ -106,6 +114,21 @@ func Load() (*Config, error) {
 	}
 	if c.BDXAtomicDecimals, err = strconv.Atoi(get("BDX_ATOMIC_DECIMALS", "9")); err != nil || c.BDXAtomicDecimals < 0 || c.BDXAtomicDecimals > 18 {
 		return nil, errors.New("BDX_ATOMIC_DECIMALS must be between 0 and 18")
+	}
+
+	c.SMTPHost = strings.TrimSpace(get("SMTP_HOST", ""))
+	c.SMTPPort = strings.TrimSpace(get("SMTP_PORT", "587"))
+	c.SMTPUsername = get("SMTP_USERNAME", "")
+	c.SMTPPassword = get("SMTP_PASSWORD", "")
+	c.MailFrom = strings.TrimSpace(get("MAIL_FROM", ""))
+	c.MailFromName = strings.TrimSpace(get("MAIL_FROM_NAME", "Make A Deal"))
+	if c.SMTPHost != "" {
+		if !strings.Contains(c.MailFrom, "@") {
+			return nil, errors.New("MAIL_FROM must be set to the sender address when SMTP_HOST is set")
+		}
+		if p, err := strconv.Atoi(c.SMTPPort); err != nil || p < 1 || p > 65535 {
+			return nil, errors.New("SMTP_PORT must be a port number (usually 587 or 465)")
+		}
 	}
 
 	secret := os.Getenv("JWT_SECRET")

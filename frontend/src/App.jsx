@@ -8,6 +8,7 @@ import Profile from './pages/Profile.jsx';
 import Staking from './pages/Staking.jsx';
 import Admin from './pages/Admin.jsx';
 import CompleteProfile from './pages/CompleteProfile.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
 import AddUser from './pages/AddUser.jsx';
 import Deposit from './pages/Deposit.jsx';
 import Team from './pages/Team.jsx';
@@ -19,6 +20,7 @@ export default function App() {
     <Routes>
       <Route path="/welcome" element={<Landing />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
       {/* No self-registration: admins create every account. */}
       <Route path="/register" element={<Navigate to="/login" replace />} />
       <Route path="/oauth/callback" element={<OAuthCallback />} />

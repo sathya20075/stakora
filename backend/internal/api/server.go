@@ -15,6 +15,7 @@ import (
 	"golang.org/x/oauth2/google"
 
 	"makeadeal/internal/config"
+	"makeadeal/internal/mail"
 	"makeadeal/internal/security"
 )
 
@@ -27,6 +28,7 @@ type Server struct {
 	apiLimiter  *RateLimiter
 	wallet      *walletRPC // nil = on-chain deposits off
 	chain       chainState
+	mail        *mail.Sender // forgot-password emails; not Enabled() = off
 }
 
 // dbtx is satisfied by both *pgxpool.Pool and pgx.Tx.
@@ -50,6 +52,10 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
 			Scopes:       []string{"openid", "email", "profile"},
 			Endpoint:     google.Endpoint,
 		}
+	}
+	s.mail = &mail.Sender{
+		Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+		From: cfg.MailFrom, FromName: cfg.MailFromName,
 	}
 	if cfg.BDXGateURL != "" {
 		s.wallet = &walletRPC{url: cfg.BDXGateURL, token: cfg.BDXGateToken, hc: &http.Client{Timeout: 90 * time.Second}}
@@ -195,6 +201,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/public/overview", s.handlePublicOverview) // welcome page: plans + live price, no member data
 	mux.Handle("POST /api/auth/register", limited(s.handleRegisterClosed))
 	mux.Handle("POST /api/auth/login", limited(s.handleLogin))
+	mux.Handle("POST /api/auth/password/forgot", limited(s.handleForgotPassword)) // emails a 6-digit code
+	mux.Handle("POST /api/auth/password/reset", limited(s.handleResetPassword))
 	mux.HandleFunc("POST /api/auth/refresh", s.handleRefresh) // 256-bit random token; global limiter suffices
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/oauth/google/start", limited(s.handleGoogleStart))
