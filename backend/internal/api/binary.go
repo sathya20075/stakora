@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -115,6 +116,7 @@ type addDownlineReq struct {
 	Side             string `json:"side"`          // L | R
 	ConfirmPlacement bool   `json:"confirm_placement"`
 	ExpectedParentID string `json:"expected_parent_id"` // from the preview the user confirmed
+	SponsorUsername  string `json:"sponsor_username"`   // Sponsor ID: who referred the user; empty = the admin
 }
 
 const phoneFormatMsg = "phone must include the country code, e.g. +91 9876543210"
@@ -135,8 +137,9 @@ func parseDOB(s string) (time.Time, string) {
 }
 
 // handleAddDownline lets an admin create a new account on the admin's own Left
-// or Right leg (spillover to the bottom of that leg). The admin is the new
-// user's sponsor and shares the username and password with them. Admin-only route.
+// or Right leg (spillover to the bottom of that leg). The sponsor is the member
+// named in the Sponsor ID field (the admin if left empty); the admin shares the
+// username and password with the new user. Admin-only route.
 func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	var req addDownlineReq
 	if !decodeJSON(w, r, &req) {
@@ -185,6 +188,11 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, phoneFormatMsg)
 		return
 	}
+	sponsorName := normalizeUsername(req.SponsorUsername)
+	if sponsorName != "" && !usernameRe.MatchString(sponsorName) {
+		writeError(w, http.StatusBadRequest, sponsorNotFoundMsg)
+		return
+	}
 	// 5: the Main ID must have confirmed the placement.
 	if !req.ConfirmPlacement {
 		writeError(w, http.StatusBadRequest, "please confirm the selected placement")
@@ -220,6 +228,25 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The sponsor must be an active member (checked under the tree lock).
+	var sponsor *sponsorInfo
+	if sponsorName == "" {
+		err = tx.QueryRow(ctx, `SELECT username FROM users WHERE id = $1`, creator).Scan(&sponsorName)
+		if err != nil {
+			serverError(w, err, "load admin username")
+			return
+		}
+	}
+	sponsor, err = findSponsor(ctx, tx, sponsorName)
+	if errors.Is(err, errSponsorNotFound) {
+		writeError(w, http.StatusBadRequest, sponsorNotFoundMsg)
+		return
+	}
+	if err != nil {
+		serverError(w, err, "find sponsor")
+		return
+	}
+
 	// 4: work out (and verify) the position on the chosen side.
 	place, err := s.previewPlacement(ctx, tx, creator, side)
 	if err != nil {
@@ -240,9 +267,9 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO users (username, email, password_hash, full_name, first_name, last_name, phone, date_of_birth,
 		                   sponsor_id, sponsor_set_at, created_by,
 		                   placement_parent_id, placement_side, placed_at)
-		VALUES ($1, $2, $3, $9 || ' ' || $10, $9, $10, $4, $5, $6, now(), $6, $7, $8, now())
+		VALUES ($1, $2, $3, $9 || ' ' || $10, $9, $10, $4, $5, $11, now(), $6, $7, $8, now())
 		RETURNING id::text, crypto_id`,
-		username, email, hash, phone, dob, creator, place.ParentID, side, firstName, lastName).Scan(&newID, &cryptoID)
+		username, email, hash, phone, dob, creator, place.ParentID, side, firstName, lastName, sponsor.ID).Scan(&newID, &cryptoID)
 	switch {
 	case isUniqueViolationOn(err, usernameConstraint):
 		writeError(w, http.StatusConflict, usernameTakenMsg)
@@ -265,12 +292,13 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(ctx, creator, "team.user_created", newID,
-		map[string]string{"username": username, "side": side, "parent_id": place.ParentID}, s.clientIP(r))
+		map[string]string{"username": username, "side": side, "parent_id": place.ParentID, "sponsor": sponsor.Username}, s.clientIP(r))
 	s.PromoteBootstrapAdmins(ctx)
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"user":      map[string]any{"id": newID, "crypto_id": cryptoID, "username": username, "email": email},
 		"placement": place,
+		"sponsor":   sponsor,
 	})
 }
 

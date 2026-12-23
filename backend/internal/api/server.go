@@ -218,6 +218,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/placement", admin(s.handlePlacementPreview))
 	mux.Handle("POST /api/me/downline", admin(s.handleAddDownline))
 	mux.Handle("GET /api/admin/usernames/suggest", admin(s.handleSuggestUsernames)) // Add user: is the name free + alternatives
+	mux.Handle("GET /api/admin/sponsors/lookup", admin(s.handleLookupSponsor))      // Add user: Sponsor ID -> member's name
 	mux.Handle("GET /api/me/wallets", authed(s.handleMyWallets))
 	mux.Handle("GET /api/me/bonus", authed(s.handleMyBonus))
 	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { Watermark, XLogo } from '../components/Logo.jsx';
 import PhoneInput from '../components/PhoneInput.jsx';
+import SponsorField from '../components/SponsorField.jsx';
 import UsernameField from '../components/UsernameField.jsx';
 import { PUBLIC_SITE_URL } from '../platform.js';
 
@@ -55,9 +57,11 @@ Password: ${password}`;
 
 // "Add user" (admins only): create an account on the admin's own Left or Right leg.
 export default function AddUser() {
+  const { user } = useAuth();
+  const me = user?.username || '';
   const [side, setSide] = useState('');
   const [placement, setPlacement] = useState(null);
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState({ ...EMPTY, sponsor: me });
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -83,6 +87,7 @@ export default function AddUser() {
     if (issues.length) return setError(`Password needs ${issues.join(', ')}`);
     if (form.password !== form.confirm) return setError('Passwords do not match');
     if (!form.phone) return setError('Please enter the phone number');
+    if (!form.sponsor.trim()) return setError('Please enter the Sponsor ID');
     if (!confirmed) return setError('Please confirm the selected placement');
     setBusy(true);
     try {
@@ -97,13 +102,14 @@ export default function AddUser() {
           confirm_password: form.confirm,
           date_of_birth: form.dob,
           phone: form.phone,
+          sponsor_username: form.sponsor.trim(),
           side,
           confirm_placement: confirmed,
           expected_parent_id: placement.parent_id,
         },
       });
       setCreated({ ...res, password: form.password });
-      setForm(EMPTY);
+      setForm({ ...EMPTY, sponsor: me });
       setSide('');
       setPlacement(null);
       setConfirmed(false);
@@ -127,7 +133,8 @@ export default function AddUser() {
           <div className="alert success">
             Account <strong>@{created.user.username}</strong> (<code>{created.user.crypto_id}</code>) was created on the{' '}
             <strong>{created.placement.side_name}</strong> side under{' '}
-            <strong>@{created.placement.parent_username || created.placement.parent_full_name}</strong>.
+            <strong>@{created.placement.parent_username || created.placement.parent_full_name}</strong>
+            {created.sponsor && <>, sponsored by <strong>{created.sponsor.name} (@{created.sponsor.username})</strong></>}.
           </div>
           <p>Share these sign-in details with the user privately (they should change the password after signing in):</p>
           <Credentials username={created.user.username} password={created.password} cryptoId={created.user.crypto_id} />
@@ -203,6 +210,7 @@ export default function AddUser() {
             {form.confirm && form.confirm !== form.password && <span className="hint">Passwords do not match</span>}
           </label>
         </div>
+        <SponsorField value={form.sponsor} self={me} onChange={(v) => setForm({ ...form, sponsor: v })} />
         <div className="grid two compact">
           <label>
             Date of birth

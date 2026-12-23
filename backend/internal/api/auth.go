@@ -43,6 +43,7 @@ type userDTO struct {
 	GoogleLinked  bool      `json:"google_linked"`
 	Country       *string   `json:"country"`
 	Sponsor       *string   `json:"sponsor_username"` // who referred / created this user
+	SponsorName   *string   `json:"sponsor_name"`
 	HasSponsor    bool      `json:"has_sponsor"`
 	DateOfBirth   *string   `json:"date_of_birth"`
 	PlacedUnder   *string   `json:"placed_under"`   // binary-tree parent's username
@@ -65,7 +66,9 @@ func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, err
 		SELECT u.id::text, u.crypto_id, u.username, u.email, u.full_name, u.first_name, u.last_name, u.phone, u.role, u.status, u.email_verified,
 		       u.password_hash IS NOT NULL, u.google_sub IS NOT NULL,
 		       u.country,
-		       sp.username, u.sponsor_id IS NOT NULL,
+		       sp.username,
+		       COALESCE(NULLIF(btrim(COALESCE(sp.first_name, '') || ' ' || COALESCE(sp.last_name, '')), ''), sp.full_name),
+		       u.sponsor_id IS NOT NULL,
 		       to_char(u.date_of_birth, 'YYYY-MM-DD'), pp.username, u.placement_side, u.created_at
 		FROM users u
 		LEFT JOIN users sp ON sp.id = u.sponsor_id
@@ -73,7 +76,7 @@ func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, err
 		WHERE u.id = $1`, id).
 		Scan(&u.ID, &u.CryptoID, &u.Username, &u.Email, &u.FullName, &u.FirstName, &u.LastName, &u.Phone, &u.Role, &u.Status, &u.EmailVerified,
 			&u.HasPassword, &u.GoogleLinked, &u.Country,
-			&u.Sponsor, &u.HasSponsor, &u.DateOfBirth, &u.PlacedUnder, &u.PlacementSide, &u.CreatedAt)
+			&u.Sponsor, &u.SponsorName, &u.HasSponsor, &u.DateOfBirth, &u.PlacedUnder, &u.PlacementSide, &u.CreatedAt)
 	return u, err
 }
 

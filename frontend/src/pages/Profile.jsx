@@ -82,7 +82,7 @@ export default function Profile() {
     { label: 'Date of birth', value: showDate(user.date_of_birth) },
     ...(user.country ? [{ label: 'Country', value: showCountry(user.country) }] : []),
     { label: 'Crypto ID', value: user.crypto_id, mono: true },
-    { label: 'Sponsor', value: user.sponsor_username ? `@${user.sponsor_username}` : '—' },
+    { label: 'Sponsor ID', value: user.sponsor_username ? `@${user.sponsor_username}${user.sponsor_name ? ` · ${user.sponsor_name}` : ''}` : '—' },
     { label: 'Placed under', value: user.placed_under ? `@${user.placed_under} · ${side} side` : '—' },
     { label: 'Google sign-in', value: user.google_linked ? 'Linked' : 'Not linked' },
     { label: 'Member since', value: fmtDate(user.created_at) },
