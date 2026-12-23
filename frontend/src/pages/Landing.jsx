@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { addDec, fmtPrice, fmtUsd, monthlyReward, mulInt, toUnits } from '../coin.js';
-import { XLogo } from '../components/Logo.jsx';
+import { MakeADealLogo } from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import NexusLink from '../components/NexusLink.jsx';
 
@@ -57,7 +57,7 @@ export default function Landing() {
     <div className="lp">
       <header className="lp-nav">
         <div className="lp-wrap lp-nav-inner">
-          <Link to="/welcome" className="brand"><XLogo size={30} title="Make A Deal" /> Make A Deal</Link>
+          <Link to="/welcome" className="brand"><MakeADealLogo size={32} title="Make A Deal" /> Make A Deal</Link>
           <nav className="lp-links" aria-label="Sections">
             <a href="#how">How it works</a>
             <a href="#plans">Plans</a>
@@ -223,7 +223,7 @@ export default function Landing() {
 
       <footer className="lp-footer">
         <div className="lp-wrap">
-          <div className="brand small-brand"><XLogo size={22} /> Make A Deal</div>
+          <div className="brand small-brand"><MakeADealLogo size={24} /> Make A Deal</div>
           <p className="muted small">
             Crypto prices go up and down. Rewards are worked out in USD and paid in {c} at the price on the day, so their
             {` ${c}`} amount changes with the market. Only stake what you can keep locked for the full term.

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { Watermark, XLogo } from '../components/Logo.jsx';
+import { MakeADealLogo, Watermark } from '../components/Logo.jsx';
 import UsernameField from '../components/UsernameField.jsx';
 
 export function profileComplete(user) {
@@ -39,7 +39,7 @@ export default function CompleteProfile() {
     <div className="auth-page">
       <Watermark />
       <form className="card auth-card" onSubmit={onSubmit}>
-        <div className="auth-brand"><XLogo size={56} title="Make A Deal" /><span>Make A Deal</span></div>
+        <div className="auth-brand"><MakeADealLogo size={56} title="Make A Deal" /><span>Make A Deal</span></div>
         <h1>Complete your profile</h1>
         <p className="muted">One account per person. Please finish setting up your account to continue.</p>
         {error && <div className="alert error">{error}</div>}
