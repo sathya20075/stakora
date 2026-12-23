@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { useAuth } from '../auth/AuthContext.jsx';
 import GoogleButton from '../components/GoogleButton.jsx';
 import { isNativeApp } from '../platform.js';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import { Watermark, XLogo } from '../components/Logo.jsx';
 
 export default function Login() {
@@ -37,6 +38,7 @@ export default function Login() {
 
   return (
     <div className="auth-page">
+      <ThemeToggle className="auth-theme" />
       <Watermark />
       <form className="card auth-card" onSubmit={onSubmit}>
         <div className="auth-brand"><XLogo size={56} title="Make A Deal" /><span>Make A Deal</span></div>

@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fmtPrice } from '../coin.js';
 import { XLogo } from './Logo.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
 import { isAdmin as hasAdmin, isSuperAdmin, roleLabel } from '../roles.js';
 
 // Simple line icons (24x24, stroke = currentColor).
@@ -143,6 +144,7 @@ export default function Layout() {
               <span>{user?.crypto_id || user?.email}</span>
               {isAdmin && <span className={`role-chip ${isSuperAdmin(user) ? 'super' : ''}`}>{roleLabel(user.role)}</span>}
             </div>
+            <ThemeToggle />
             <button type="button" className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">
               <Icon name="logout" />
             </button>
@@ -157,6 +159,7 @@ export default function Layout() {
             <Icon name="menu" size={22} />
           </button>
           <Link to="/" className="brand"><XLogo size={26} /> Make A Deal</Link>
+          <ThemeToggle />
         </header>
         <main className="content">
           <Outlet />
