@@ -16,13 +16,10 @@ const PRICE_REFRESH_MS = 30000;
 
 // Packages are priced in USDT. The BDX needed is worked out from the live
 // BDX/USDT price on KuCoin; the server checks it again when the request is sent.
-function PlanCard({ plan, wallet, onStaked }) {
+function PlanCard({ plan, wallet, onReview }) {
   const fixed = toUnits(plan.min_amount) === toUnits(plan.max_amount);
   const [usdt, setUsdt] = useState(fixed ? plan.min_amount : '');
   const [payment, setPayment] = useState('exchange'); // 'exchange' = 100% Exchange, 'split' = 60/40
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null);
 
   const validUsdt = DEC_RE.test(String(usdt).trim()) && toUnits(usdt) > 0n;
   const inRange = validUsdt && toUnits(usdt) >= toUnits(plan.min_amount) && toUnits(usdt) <= toUnits(plan.max_amount);
@@ -35,8 +32,6 @@ function PlanCard({ plan, wallet, onStaked }) {
   const monthlyUsd = monthlyReward(usdBase, plan.rate_percent, plan.rate_period);
   const totalUsd = mulInt(monthlyUsd, plan.tenure_months);
   const monthlyBdxNow = hasPrice ? usdtToBdx(monthlyUsd, plan.bdx_price) : null;
-  const start = new Date();
-  const end = addMonthsUTC(start, plan.tenure_months);
   // Payment split: up to 40% from the Earning Balance, the rest from the Exchange Balance.
   const exchangeBal = toUnits(wallet.exchange_balance ?? wallet.balance ?? '0');
   const earningBal = toUnits(wallet.earning_balance ?? '0');
@@ -52,27 +47,18 @@ function PlanCard({ plan, wallet, onStaked }) {
         : '';
   const enough = validAmount && !splitError;
 
-  const stake = async () => {
-    setMsg(null);
-    setBusy(true);
-    try {
-      const s = await api('/stakes', {
-        method: 'POST',
-        body: { plan_id: plan.id, amount: String(usdt).trim(), bdx_amount: bdx, payment_option: payment },
-      });
-      setMsg({ type: 'success', text: `Stake request sent: ${fmtCoin(s.amount)} ${c} (${fmtUsd(s.usdt_amount)} at ${fmtPrice(s.bdx_price)} ${USDT}/${c}) is held from your balances until an admin approves it. Your ${s.tenure_months}-month tenure starts on approval.` });
-      setConfirming(false);
-      if (!fixed) setUsdt('');
-      onStaked();
-    } catch (err) {
-      // 409: the price moved since the user confirmed; reload to show the new amount.
-      setMsg({ type: 'error', text: err.message });
-      setConfirming(false);
-      onStaked();
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Hand the chosen details to the confirmation page.
+  const review = () => onReview({
+    plan,
+    usdt: String(usdt).trim(),
+    bdx,
+    price: plan.bdx_price,
+    payment,
+    exchangePart: fromUnits(exchangeUnits),
+    earningPart: fromUnits(earnUnits),
+    monthlyUsd,
+    totalUsd,
+  });
 
   return (
     <div className="card plan">
@@ -121,7 +107,7 @@ function PlanCard({ plan, wallet, onStaked }) {
             inputMode="decimal"
             placeholder={`${fmtCoin(plan.min_amount)} – ${fmtCoin(plan.max_amount)}`}
             value={usdt}
-            onChange={(e) => { setUsdt(e.target.value); setConfirming(false); }}
+            onChange={(e) => setUsdt(e.target.value)}
           />
         </label>
       )}
@@ -132,12 +118,12 @@ function PlanCard({ plan, wallet, onStaked }) {
           <legend className="small">Payment option</legend>
           <label className="radio">
             <input type="radio" name={`pay-${plan.id}`} checked={payment === 'exchange'}
-              onChange={() => { setPayment('exchange'); setConfirming(false); }} />
+              onChange={() => setPayment('exchange')} />
             <span>100% Exchange Balance: <strong>{fmtCoin(bdx)} {c}</strong></span>
           </label>
           <label className="radio">
             <input type="radio" name={`pay-${plan.id}`} checked={payment === 'split'}
-              onChange={() => { setPayment('split'); setConfirming(false); }} />
+              onChange={() => setPayment('split')} />
             <span>
               60% Exchange + 40% Earning Balance: <strong>{fmtCoin(fromUnits(bdxUnits - splitEarn))}</strong> + <strong>{fmtCoin(fromUnits(splitEarn))} {c}</strong>
             </span>
@@ -149,31 +135,121 @@ function PlanCard({ plan, wallet, onStaked }) {
       )}
       {splitError && <p className="neg small">{splitError}</p>}
 
-      {!confirming ? (
-        <button className="btn primary block" disabled={!validAmount || !enough} onClick={() => setConfirming(true)}>
-          {!hasPrice ? 'Waiting for the live price…' : `Request stake ${validAmount ? `${fmtCoin(bdx)} ${c}` : ''}`}
-        </button>
-      ) : (
-        <div className="confirm-box">
-          <p>
-            Lock <strong><CoinAmount value={bdx} /></strong> ({fmtCoin(usdt)} {USDT} at {plan.bdx_price} {USDT}/{c}) for {plan.tenure_months} months.
+      <button className="btn primary block" disabled={!validAmount || !enough} onClick={review}>
+        {!hasPrice ? 'Waiting for the live price…' : `Stake ${validAmount ? `${fmtCoin(bdx)} ${c}` : ''}`}
+      </button>
+    </div>
+  );
+}
+
+// ---------------- Confirmation page ----------------
+
+// Second step of staking: the user reviews every detail and confirms before
+// the request is sent. The BDX amount is the one shown here; the server
+// refuses it if the live price has since moved by more than 1%.
+function StakeConfirm({ review, onBack, onDone }) {
+  const { plan, usdt, bdx, price, payment, exchangePart, earningPart, monthlyUsd, totalUsd } = review;
+  const c = COIN.symbol;
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(null); // the stake request the server created
+  const today = new Date();
+
+  const confirm = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const s = await api('/stakes', {
+        method: 'POST',
+        body: { plan_id: plan.id, amount: usdt, bdx_amount: bdx, payment_option: payment },
+      });
+      setDone(s);
+      window.scrollTo(0, 0);
+    } catch (err) {
+      // 409: the price moved; go back to the plans to see the new amount.
+      if (err.status === 409) { onBack(err.message); return; }
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <div className="page confirm-page">
+        <div className="card confirm-card center">
+          <div className="confirm-done-icon" aria-hidden="true">✓</div>
+          <h1>Stake request sent</h1>
+          <p className="muted">
+            <strong>{fmtCoin(done.amount)} {c}</strong> ({fmtUsd(done.usdt_amount)} at {fmtPrice(done.bdx_price)} {USDT}/{c}) is
+            held from your balances until an admin approves it. Your {done.tenure_months}-month tenure starts on the day it is approved.
           </p>
-          <p className="small">
-            Start: <strong>{fmtDay(start)}</strong> · End: <strong>{fmtDay(end)}</strong>
-          </p>
-          <p className="muted small">
-            Every month {fmtUsd(monthlyUsd)} worth of {c} (at that day&apos;s KuCoin price) is credited to your Monthly Returns,
-            {fmtUsd(totalUsd)} in total. On the end date your {fmtCoin(bdx)} {c} goes back to your Exchange Balance.
-            Early withdrawal is not possible. If the price moves more than 1% before you confirm, you will be asked to
-            review the new amount.
-          </p>
-          <div className="row">
-            <button className="btn primary" disabled={busy} onClick={stake}>{busy ? 'Staking…' : 'Confirm stake'}</button>
-            <button className="btn ghost" onClick={() => setConfirming(false)}>Cancel</button>
+          <button className="btn primary" onClick={onDone}>Back to Staking</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page confirm-page">
+      <button type="button" className="btn ghost small" onClick={() => onBack()} disabled={busy}>← Back to plans</button>
+      <h1 className="page-title">Confirm your stake</h1>
+      <p className="muted">Please check the details below. Nothing is staked until you press <strong>Confirm stake</strong>.</p>
+
+      <div className="card confirm-card">
+        <div className="confirm-hero">
+          <XLogo size={44} />
+          <div>
+            <div className="muted small">{plan.name} · {tenureLabel(plan.tenure_months)}</div>
+            <div className="confirm-amount">{fmtCoin(bdx)} <span className="coin-sym">{c}</span></div>
+            <div className="muted small">{fmtUsd(usdt)} at 1 {c} = {fmtPrice(price)} {USDT} (KuCoin)</div>
           </div>
         </div>
-      )}
-      {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
+
+        <h2>Stake details</h2>
+        <dl className="plan-terms confirm-terms">
+          <dt>Plan</dt><dd>{plan.name}</dd>
+          <dt>Package</dt><dd>{fmtUsd(usdt)}</dd>
+          <dt>{c} to stake</dt><dd><strong>{fmtCoin(bdx)} {c}</strong></dd>
+          <dt>Rate used</dt><dd>1 {c} = {fmtPrice(price)} {USDT}</dd>
+          <dt>Investment period</dt><dd>{plan.tenure_months} months</dd>
+          <dt>Starts</dt><dd>On admin approval (est. {fmtDay(today)})</dd>
+          <dt>Ends</dt><dd>{plan.tenure_months} months later (est. {fmtDay(addMonthsUTC(today, plan.tenure_months))})</dd>
+        </dl>
+
+        <h2>Paid from</h2>
+        <dl className="plan-terms confirm-terms">
+          <dt>Exchange Balance{payment === 'split' ? ' (60%)' : ''}</dt><dd>{fmtCoin(exchangePart)} {c}</dd>
+          {payment === 'split' && <><dt>Earning Balance (40%)</dt><dd>{fmtCoin(earningPart)} {c}</dd></>}
+          <dt>Total</dt><dd><strong>{fmtCoin(bdx)} {c}</strong></dd>
+        </dl>
+
+        <h2>Returns</h2>
+        <dl className="plan-terms confirm-terms">
+          <dt>Monthly earnings ({rateLabel(plan.rate_percent, plan.rate_period)})</dt><dd className="pos">+{fmtUsd(monthlyUsd)}</dd>
+          <dt>Total rewards</dt><dd className="pos">+{fmtUsd(totalUsd)}</dd>
+          <dt>Total maturity value</dt><dd><strong>{fmtUsd(addDec(usdt, totalUsd))}</strong></dd>
+        </dl>
+
+        <ul className="confirm-notes muted small">
+          <li>Rewards are paid every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.</li>
+          <li>Your {fmtCoin(bdx)} {c} stays locked for {plan.tenure_months} months and goes back to your Exchange Balance at maturity.</li>
+          <li>Leaving early is only possible as an emergency withdrawal after the 90-day lock-in, with admin approval.</li>
+          <li>If the {c} price moves more than 1% before you confirm, you will be asked to review the new amount.</li>
+        </ul>
+
+        <label className="confirm-agree">
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>I have reviewed these details and want to stake {fmtCoin(bdx)} {c} in {plan.name}.</span>
+        </label>
+
+        {error && <div className="alert error">{error}</div>}
+        <div className="row">
+          <button className="btn primary" disabled={!agreed || busy} onClick={confirm}>{busy ? 'Sending…' : 'Confirm stake'}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => onBack()}>Cancel</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -309,6 +385,7 @@ export default function Staking() {
   const [wallet, setWallet] = useState({ balance: '0', staked: '0', accrued: '0' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [review, setReview] = useState(null); // details on the confirmation page
 
   const load = useCallback(() => {
     Promise.all([api('/plans'), api('/stakes'), api('/me/wallets')])
@@ -340,6 +417,17 @@ export default function Staking() {
   };
 
   const active = stakes.filter((s) => s.status === 'active');
+
+  const openReview = (r) => { setError(''); setNotice(''); setReview(r); window.scrollTo(0, 0); };
+  if (review) {
+    return (
+      <StakeConfirm
+        review={review}
+        onBack={(msg) => { setReview(null); if (msg) setError(msg); load(); window.scrollTo(0, 0); }}
+        onDone={() => { setReview(null); load(); window.scrollTo(0, 0); }}
+      />
+    );
+  }
 
   return (
     <div className="page">
@@ -379,7 +467,7 @@ export default function Staking() {
       <section className="grid plans">
         {plans.length === 0 && <div className="card muted">No staking plans available right now.</div>}
         {plans.map((p) => (
-          <PlanCard key={p.id} plan={p} wallet={wallet} onStaked={load} />
+          <PlanCard key={p.id} plan={p} wallet={wallet} onReview={openReview} />
         ))}
       </section>
 

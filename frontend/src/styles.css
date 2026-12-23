@@ -489,3 +489,16 @@ tr.selected td { background: var(--accent-soft); }
 .chat-img-btn { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .chat-img-loading { width: 160px; height: 110px; border-radius: 10px; background: var(--tint-2); margin: .1rem 0 .3rem; }
 .chat-img-error { padding: .3rem 0; opacity: .75; font-style: italic; }
+/* Staking confirmation page */
+.confirm-page { max-width: 720px; }
+.confirm-page .page-title { margin-top: .6rem; }
+.confirm-card h2 { font-size: 1rem; margin: 1.2rem 0 .3rem; padding-top: .8rem; border-top: 1px solid var(--border); }
+.confirm-hero { display: flex; align-items: center; gap: 1rem; padding: .9rem 1rem; background: var(--tint); border: 1px solid var(--border); border-radius: 12px; }
+.confirm-amount { font-size: 1.9rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.confirm-terms { margin-bottom: .2rem; }
+.confirm-notes { margin: 1rem 0; padding-left: 1.2rem; }
+.confirm-notes li { margin: .25rem 0; }
+.confirm-agree { display: flex; flex-direction: row; flex: none; gap: .6rem; align-items: center; color: var(--text); padding: .75rem .9rem; margin: .8rem 0; background: var(--accent-soft); border: 1px solid #C7D5F7; border-radius: 10px; font-weight: 500; cursor: pointer; }
+.confirm-agree input { width: 18px; height: 18px; margin: 0; padding: 0; flex: none; }
+.confirm-done-icon { display: grid; place-items: center; width: 56px; height: 56px; margin: .4rem auto .6rem; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 1.6rem; font-weight: 700; }
+.confirm-card.center p { max-width: 520px; margin-left: auto; margin-right: auto; }
