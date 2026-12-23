@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
-import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, toUnits } from '../coin.js';
+import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, toUnits, fmtBdx } from '../coin.js';
 
 const monthLabel = (d) => new Date(d).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -8,6 +8,8 @@ const monthLabel = (d) => new Date(d).toLocaleDateString('en-GB', { month: 'long
 // (1% of the smaller leg's monthly staking), both paid to the Earning Balance.
 // path: /me/team-bonus or /admin/users/{id}/team-bonus
 export default function TeamBonus({ path, compact = false }) {
+  // Admins see exact amounts; members see round figures.
+  const fmt = path.startsWith('/admin') ? fmtCoin : fmtBdx;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const c = COIN.symbol;
@@ -32,12 +34,12 @@ export default function TeamBonus({ path, compact = false }) {
       <section className="grid cards">
         <div className="card stat">
           <div className="muted">Referral bonus ({data.referral_rate_percent}%)</div>
-          <div className="big pos">{fmtCoin(data.referral_total_bdx)} {c}</div>
+          <div className="big pos">{fmt(data.referral_total_bdx)} {c}</div>
           <div className="muted small">On every stake by users you added or referred</div>
         </div>
         <div className="card stat">
           <div className="muted">Matching bonus ({data.matching_rate_percent}%)</div>
-          <div className="big pos">{fmtCoin(data.matching_total_bdx)} {c}</div>
+          <div className="big pos">{fmt(data.matching_total_bdx)} {c}</div>
           <div className="muted small">1% of the smaller side&apos;s staking each month</div>
         </div>
         <div className="card stat">
@@ -65,7 +67,7 @@ export default function TeamBonus({ path, compact = false }) {
                     <td>{r.plan_name}</td>
                     <td className="num">{r.stake_usd ? fmtUsd(r.stake_usd) : '—'}</td>
                     <td className="num pos">
-                      {fmtCoin(r.bdx_amount)} {c}
+                      {fmt(r.bdx_amount)} {c}
                       {r.usd_amount && <div className="muted small">{fmtUsd(r.usd_amount)} at {fmtPrice(r.bdx_price)}</div>}
                     </td>
                   </tr>
@@ -90,7 +92,7 @@ export default function TeamBonus({ path, compact = false }) {
                     <td className="num">{fmtUsd(m.right_usd)}</td>
                     <td className="num">{fmtUsd(m.matched_usd)}</td>
                     <td className="num pos">
-                      {fmtCoin(m.bdx_amount)} {c}
+                      {fmt(m.bdx_amount)} {c}
                       <div className="muted small">{fmtUsd(m.bonus_usd)} at {fmtPrice(m.bdx_price)}</div>
                     </td>
                   </tr>

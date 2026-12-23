@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import {
-  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd,
+  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx
 } from '../coin.js';
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
@@ -76,8 +76,8 @@ function PlanCard({ plan, wallet, onReview }) {
           </div>
           <div className="muted small">
             {!hasPrice ? 'Live price unavailable'
-              : bdx ? <>= <strong>{fmtCoin(bdx)} {c}</strong> at the live rate</>
-                : `≈ ${fmtCoin(plan.bdx_min)}–${fmtCoin(plan.bdx_max)} ${c} at the live rate`}
+              : bdx ? <>= <strong>{fmtBdx(bdx)} {c}</strong> at the live rate</>
+                : `≈ ${fmtBdx(plan.bdx_min)}–${fmtBdx(plan.bdx_max)} ${c} at the live rate`}
           </div>
         </div>
       </div>
@@ -86,7 +86,7 @@ function PlanCard({ plan, wallet, onReview }) {
         <dt>Initial investment</dt>
         <dd><strong>{fmtUsd(usdBase)}</strong></dd>
         <dt>Monthly earnings ({rateLabel(plan.rate_percent, plan.rate_period)})</dt>
-        <dd className="pos">+{fmtUsd(monthlyUsd)}{monthlyBdxNow && <span className="muted small"> ≈ {fmtCoin(monthlyBdxNow)} {c} today</span>}</dd>
+        <dd className="pos">+{fmtUsd(monthlyUsd)}{monthlyBdxNow && <span className="muted small"> ≈ {fmtBdx(monthlyBdxNow)} {c} today</span>}</dd>
         <dt>Investment period</dt>
         <dd>{plan.tenure_months} months</dd>
         <dt>Total rewards</dt>
@@ -119,24 +119,24 @@ function PlanCard({ plan, wallet, onReview }) {
           <label className="radio">
             <input type="radio" name={`pay-${plan.id}`} checked={payment === 'exchange'}
               onChange={() => setPayment('exchange')} />
-            <span>100% Exchange Balance: <strong>{fmtCoin(bdx)} {c}</strong></span>
+            <span>100% Exchange Balance: <strong>{fmtBdx(bdx)} {c}</strong></span>
           </label>
           <label className="radio">
             <input type="radio" name={`pay-${plan.id}`} checked={payment === 'split'}
               onChange={() => setPayment('split')} />
             <span>
-              60% Exchange + 40% Earning Balance: <strong>{fmtCoin(fromUnits(bdxUnits - splitEarn))}</strong> + <strong>{fmtCoin(fromUnits(splitEarn))} {c}</strong>
+              60% Exchange + 40% Earning Balance: <strong>{fmtBdx(fromUnits(bdxUnits - splitEarn))}</strong> + <strong>{fmtBdx(fromUnits(splitEarn))} {c}</strong>
             </span>
           </label>
           <p className="muted small">
-            Your balances: Exchange {fmtCoin(fromUnits(exchangeBal))} {c} · Earning {fmtCoin(fromUnits(earningBal))} {c}
+            Your balances: Exchange {fmtBdx(fromUnits(exchangeBal))} {c} · Earning {fmtBdx(fromUnits(earningBal))} {c}
           </p>
         </fieldset>
       )}
       {splitError && <p className="neg small">{splitError}</p>}
 
       <button className="btn primary block" disabled={!validAmount || !enough} onClick={review}>
-        {!hasPrice ? 'Waiting for the live price…' : `Stake ${validAmount ? `${fmtCoin(bdx)} ${c}` : ''}`}
+        {!hasPrice ? 'Waiting for the live price…' : `Stake ${validAmount ? `${fmtBdx(bdx)} ${c}` : ''}`}
       </button>
     </div>
   );
@@ -263,7 +263,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
   const ran = active || stake.status === 'redeemed' || stake.status === 'withdrawn'; // was approved
 
   const usd = !!stake.monthly_usd; // USD-priced: rewards are USD amounts paid in BDX at the day's price
-  const perMonth = usd ? fmtUsd(stake.monthly_usd) : `${fmtCoin(stake.monthly_reward)} ${COIN.symbol}`;
+  const perMonth = usd ? fmtUsd(stake.monthly_usd) : `${fmtBdx(stake.monthly_reward)} ${COIN.symbol}`;
   const schedule = useMemo(
     () =>
       Array.from({ length: stake.tenure_months }, (_, i) => {
@@ -271,8 +271,8 @@ function StakeCard({ stake, onRedeem, onChanged }) {
         return {
           n,
           date: addMonthsUTC(stake.started_at, n),
-          credit: usd ? fmtUsd(stake.monthly_usd) : `+${fmtCoin(stake.monthly_reward)}`,
-          cumulative: usd ? fmtUsd(mulInt(stake.monthly_usd, n)) : fmtCoin(mulInt(stake.monthly_reward, n)),
+          credit: usd ? fmtUsd(stake.monthly_usd) : `+${fmtBdx(stake.monthly_reward)}`,
+          cumulative: usd ? fmtUsd(mulInt(stake.monthly_usd, n)) : fmtBdx(mulInt(stake.monthly_reward, n)),
           done: n <= stake.rewards_paid_months,
         };
       }),
@@ -285,7 +285,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
         <div className="plan-hero compact">
           <XLogo size={34} />
           <div>
-            <h3>{fmtCoin(stake.amount)} <span className="coin-sym">{COIN.symbol}</span></h3>
+            <h3>{fmtBdx(stake.amount)} <span className="coin-sym">{COIN.symbol}</span></h3>
             <div className="muted small">{stake.plan_name} · {stake.tenure_months} months{stake.usdt_amount && ` · ${fmtUsd(stake.usdt_amount)} at ${fmtPrice(stake.bdx_price)} ${USDT}/${COIN.symbol}`}</div>
           </div>
         </div>
@@ -311,13 +311,13 @@ function StakeCard({ stake, onRedeem, onChanged }) {
 
       {stake.status === 'pending' && (
         <div className="alert pending-note">
-          Requested on {fmtDay(stake.requested_at)}. {fmtCoin(stake.amount)} {COIN.symbol} is held from your balance while an
+          Requested on {fmtDay(stake.requested_at)}. {fmtBdx(stake.amount)} {COIN.symbol} is held from your balance while an
           admin reviews it. The {stake.tenure_months}-month tenure and monthly rewards start when it is approved.
         </div>
       )}
       {stake.status === 'rejected' && (
         <div className="alert error">
-          Rejected on {fmtDay(stake.decided_at)}: {stake.reject_reason}. {fmtCoin(stake.amount)} {COIN.symbol} was returned to your balance.
+          Rejected on {fmtDay(stake.decided_at)}: {stake.reject_reason}. {fmtBdx(stake.amount)} {COIN.symbol} was returned to your balance.
         </div>
       )}
       {ran && (<>
@@ -337,7 +337,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
       )}
       {stake.status === 'redeemed' && (
         <p className="muted small">
-          Withdrawn on {fmtDay(stake.redeemed_at)}: {fmtCoin(stake.amount)} {COIN.symbol} principal returned to your Exchange Balance; {fmtCoin(stake.accumulated)} {COIN.symbol} in rewards paid to your Monthly Returns.
+          Withdrawn on {fmtDay(stake.redeemed_at)}: {fmtBdx(stake.amount)} {COIN.symbol} principal returned to your Exchange Balance; {fmtBdx(stake.accumulated)} {COIN.symbol} in rewards paid to your Monthly Returns.
         </p>
       )}
 
@@ -347,7 +347,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
         </button>}
         {stake.redeemable && (
           <button className="btn small primary" onClick={() => onRedeem(stake)}>
-            Withdraw {fmtCoin(stake.amount)} {COIN.symbol}
+            Withdraw {fmtBdx(stake.amount)} {COIN.symbol}
           </button>
         )}
       </div>
@@ -409,7 +409,7 @@ export default function Staking() {
     setNotice('');
     try {
       const r = await api(`/stakes/${stake.id}/redeem`, { method: 'POST' });
-      setNotice(`Withdrawn: ${fmtCoin(r.principal)} ${COIN.symbol} staked is back in your Exchange Balance. Your rewards (${fmtCoin(r.reward)} ${COIN.symbol} in total) were paid to your Monthly Returns.`);
+      setNotice(`Withdrawn: ${fmtBdx(r.principal)} ${COIN.symbol} staked is back in your Exchange Balance. Your rewards (${fmtBdx(r.reward)} ${COIN.symbol} in total) were paid to your Monthly Returns.`);
       load();
     } catch (e) {
       setError(e.message);

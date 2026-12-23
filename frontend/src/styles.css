@@ -384,7 +384,7 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 /* Staking payment options (100% Exchange or 60/40) */
 .pay-options { border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
 .pay-options legend { padding: 0 0.25rem; }
-.pay-options .radio { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0.35rem 0; font-weight: normal; cursor: pointer; }
+.pay-options .radio { display: flex; flex-direction: row; gap: 0.5rem; align-items: flex-start; margin: 0.35rem 0; font-weight: normal; cursor: pointer; }
 .pay-options .radio input { width: auto; margin-top: 0.2rem; }
 
 /* Emergency withdrawal panel on a stake card */

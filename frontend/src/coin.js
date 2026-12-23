@@ -39,6 +39,18 @@ export function fmtCoin(dec) {
   return (i.startsWith('-') ? '-' : '') + grouped + (f ? '.' + f : '');
 }
 
+// A coin amount for members, as a round figure: nearest whole number, halves up
+// (82.4 -> 82, 82.5 -> 83). Non-zero amounts under half a coin show as "<1" so
+// they never look like nothing. Calculations always use the exact value.
+export function fmtBdx(dec) {
+  const u = toUnits(dec ?? '0');
+  const neg = u < 0n;
+  const abs = neg ? -u : u;
+  const whole = (abs + SCALE / 2n) / SCALE;
+  if (whole === 0n) return abs === 0n ? '0' : '<1';
+  return (neg ? '-' : '') + whole.toLocaleString('en-IN');
+}
+
 // ---- dates: add months in UTC with month-end clamping, matching Postgres ----
 export function addMonthsUTC(date, n) {
   const d = new Date(date);

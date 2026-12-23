@@ -1,4 +1,4 @@
-import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, mulInt, rateLabel, toUnits, usdtToBdx } from '../coin.js';
+import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, mulInt, rateLabel, toUnits, usdtToBdx, fmtBdx } from '../coin.js';
 
 // Staking status as the user sees it.
 export function stakeStatus(s) {
@@ -39,12 +39,12 @@ function StakeDetailCard({ s, livePrice }) {
         <dd>{s.bdx_price ? `${fmtPrice(s.bdx_price)} USDT at staking time` : '—'}</dd>
 
         <dt>Total {c} staked</dt>
-        <dd><strong>{fmtCoin(s.amount)} {c}</strong></dd>
+        <dd><strong>{fmtBdx(s.amount)} {c}</strong></dd>
 
         <dt>Payment distribution</dt>
         <dd>
           {earning > 0n
-            ? <>Exchange {fmtCoin(fromUnits(exchange))} ({pct(exchange)}%) + Earning {fmtCoin(s.from_earning)} ({pct(earning)}%)</>
+            ? <>Exchange {fmtBdx(fromUnits(exchange))} ({pct(exchange)}%) + Earning {fmtBdx(s.from_earning)} ({pct(earning)}%)</>
             : <>100% Exchange Balance</>}
         </dd>
 
@@ -54,8 +54,8 @@ function StakeDetailCard({ s, livePrice }) {
         <dt>Monthly returns</dt>
         <dd className="pos">
           {usd
-            ? <>{fmtUsd(s.monthly_usd)} in {c}{monthlyBdxNow && <span className="muted small"> ≈ {fmtCoin(monthlyBdxNow)} {c} today</span>}</>
-            : <>{fmtCoin(s.monthly_reward)} {c}</>}
+            ? <>{fmtUsd(s.monthly_usd)} in {c}{monthlyBdxNow && <span className="muted small"> ≈ {fmtBdx(monthlyBdxNow)} {c} today</span>}</>
+            : <>{fmtBdx(s.monthly_reward)} {c}</>}
         </dd>
 
         <dt>Investment start date</dt>
@@ -67,12 +67,12 @@ function StakeDetailCard({ s, livePrice }) {
         <dt>Total rewards</dt>
         <dd className="pos">
           {usd
-            ? <>{fmtUsd(s.total_reward_usd)} in {c}{totalBdxNow && <span className="muted small"> ≈ {fmtCoin(totalBdxNow)} {c} today</span>}</>
-            : <>{fmtCoin(mulInt(s.monthly_reward, s.tenure_months))} {c}</>}
+            ? <>{fmtUsd(s.total_reward_usd)} in {c}{totalBdxNow && <span className="muted small"> ≈ {fmtBdx(totalBdxNow)} {c} today</span>}</>
+            : <>{fmtBdx(mulInt(s.monthly_reward, s.tenure_months))} {c}</>}
         </dd>
 
         <dt>Rewards paid so far</dt>
-        <dd>{s.rewards_paid_months}/{s.tenure_months} months · {fmtCoin(s.accumulated)} {c}</dd>
+        <dd>{s.rewards_paid_months}/{s.tenure_months} months · {fmtBdx(s.accumulated)} {c}</dd>
 
         <dt>Staking status</dt>
         <dd><span className={`badge ${st.cls}`}>{st.label}</span></dd>

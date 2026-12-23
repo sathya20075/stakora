@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
-import { COIN, fmtCoin, toUnits } from '../coin.js';
+import { COIN, fmtCoin, toUnits, fmtBdx } from '../coin.js';
 
 const REFRESH_MS = 30000;
 const STATUS_LABEL = { pending: 'Waiting', approved: 'Provided', rejected: 'Declined' };
@@ -55,7 +55,7 @@ export default function TeamDeposits({ onChange }) {
       <h2>Requests from your team {pending.length > 0 && <span className="badge pending">{pending.length} waiting</span>}</h2>
       <p className="muted small">
         Users placed under you ask you for {c}. Providing it moves the amount from your Exchange Balance
-        (<strong>{fmtCoin(data.balance)} {c}</strong>) to theirs.
+        (<strong>{fmtBdx(data.balance)} {c}</strong>) to theirs.
       </p>
       {error && <div className="alert error">{error}</div>}
       {notice && <div className={`alert ${notice.type}`}>{notice.text}</div>}
@@ -74,7 +74,7 @@ export default function TeamDeposits({ onChange }) {
                     {r.user_note && <div className="muted small">“{r.user_note}”</div>}
                   </td>
                   <td>{r.plan_name || '—'}</td>
-                  <td className="num"><strong>{fmtCoin(r.credited_amount || r.amount)}</strong></td>
+                  <td className="num"><strong>{fmtBdx(r.credited_amount || r.amount)}</strong></td>
                   <td>
                     {r.status !== 'pending' ? (
                       <>

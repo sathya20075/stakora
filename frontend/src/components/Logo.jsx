@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { COIN, fmtCoin } from '../coin.js';
+import { COIN, fmtCoin, fmtBdx } from '../coin.js';
 
 // BELDEX coin mark: gold coin with an inset ring and a stylised X.
 // Same artwork as public/makeadeal-logo.svg (used for the favicon and page watermark).
@@ -34,11 +34,12 @@ export function XLogo({ size = 20, className = '', title }) {
 }
 
 // A BDX amount with the coin logo in front, e.g. (X) 1,000 BDX
-export function CoinAmount({ value, size = '1.1em', className = '', sign = '' }) {
+// Shown as a round figure (exact value on hover); pass `exact` for full decimals.
+export function CoinAmount({ value, size = '1.1em', className = '', sign = '', exact = false }) {
   return (
-    <span className={`coin-amt ${className}`}>
+    <span className={`coin-amt ${className}`} title={exact ? undefined : `${sign}${fmtCoin(value)} ${COIN.symbol}`}>
       <XLogo size={size} />
-      <span>{sign}{fmtCoin(value)}</span>
+      <span>{sign}{exact ? fmtCoin(value) : fmtBdx(value)}</span>
       <span className="coin-sym">{COIN.symbol}</span>
     </span>
   );

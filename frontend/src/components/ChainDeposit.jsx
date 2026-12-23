@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, fmtDate } from '../api.js';
-import { COIN, fmtCoin } from '../coin.js';
+import { COIN, fmtCoin, fmtBdx } from '../coin.js';
 import QrCode from './QrCode.jsx';
 
 const REFRESH_MS = 30000;
@@ -90,7 +90,7 @@ export default function ChainDeposit({ onCredited }) {
                   <tr key={d.id}>
                     <td>{fmtDate(d.first_seen_at)}</td>
                     <td className="mono small" title={d.txid}>{short(d.txid)}</td>
-                    <td className="num">{fmtCoin(d.amount)}</td>
+                    <td className="num">{fmtBdx(d.amount)}</td>
                     <td>{d.status === 'credited' ? `${need}+` : d.height ? `${Math.min(d.confirmations, need)} / ${need}` : 'In mempool'}</td>
                     <td>
                       <span className={`badge ${d.status === 'credited' ? 'active' : 'pending'}`}>{d.status === 'credited' ? 'Credited' : 'Confirming'}</span>

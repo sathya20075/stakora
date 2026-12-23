@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { COIN, fmtCoin, fmtPrice, fromUnits, rateLabel, toUnits, usdtToBdx } from '../coin.js';
+import { COIN, fmtCoin, fmtPrice, fromUnits, rateLabel, toUnits, usdtToBdx, fmtBdx } from '../coin.js';
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
 import ChainDeposit from '../components/ChainDeposit.jsx';
 import TeamDeposits from '../components/TeamDeposits.jsx';
@@ -105,7 +105,7 @@ export default function Deposit() {
         ? await api('/deposits/exchange', { method: 'POST', body: { ...base, tx_id: txId, screenshot: shot.dataUrl } })
         : await api('/deposits', { method: 'POST', body: base });
       const to = d.supervisor ? `your supervisor @${d.supervisor}` : 'an admin';
-      setMsg({ type: 'success', text: `Request for ${fmtCoin(d.amount)} ${c} (${d.plan_name}: ${fmtCoin(d.usdt_amount)} ${USDT} at ${fmtPrice(d.bdx_price)} ${USDT}/${c}) sent to ${to}${exchange ? ' with your Transaction ID and screenshot' : ''}. Your balance goes up once it is approved.` });
+      setMsg({ type: 'success', text: `Request for ${fmtBdx(d.amount)} ${c} (${d.plan_name}: ${fmtCoin(d.usdt_amount)} ${USDT} at ${fmtPrice(d.bdx_price)} ${USDT}/${c}) sent to ${to}${exchange ? ' with your Transaction ID and screenshot' : ''}. Your balance goes up once it is approved.` });
       setForm(EMPTY);
       setShot(null);
       setFileKey((k) => k + 1);
@@ -270,8 +270,8 @@ export default function Deposit() {
                     <td>{fmtDate(d.requested_at)}</td>
                     <td>{d.plan_name || '—'}</td>
                     <td className="num">
-                      {fmtCoin(d.credited_amount || d.amount)}
-                      {d.credited_amount && d.credited_amount !== d.amount && <div className="muted small">requested {fmtCoin(d.amount)}</div>}
+                      {fmtBdx(d.credited_amount || d.amount)}
+                      {d.credited_amount && d.credited_amount !== d.amount && <div className="muted small">requested {fmtBdx(d.amount)}</div>}
                       {d.usdt_amount && <div className="muted small">{fmtCoin(d.usdt_amount)} {USDT} at {fmtPrice(d.bdx_price)}</div>}
                     </td>
                     <td>{d.supervisor ? `@${d.supervisor}` : 'Admin'}</td>
