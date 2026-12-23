@@ -2,41 +2,33 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import IdentityFields from '../components/IdentityFields.jsx';
 import { Watermark, XLogo } from '../components/Logo.jsx';
 import UsernameField from '../components/UsernameField.jsx';
 
 export function profileComplete(user) {
-  return Boolean(user?.username && (user?.has_gov_id || user?.gov_id_exempt));
+  return Boolean(user?.username);
 }
 
-// Shown to accounts missing a username and/or government ID: Google sign-ups
-// and accounts created before these were required. Asks only for what is missing.
+// Shown to accounts without a username yet: Google sign-ups and accounts
+// created before usernames were required.
 export default function CompleteProfile() {
   const { user, reloadUser, logout } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
-  const [identity, setIdentity] = useState({ country: '', govId: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (profileComplete(user)) return <Navigate to="/" replace />;
-  const needUsername = !user.username;
-  const needId = !user.has_gov_id && !user.gov_id_exempt;
 
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      if (needUsername) await api('/me/username', { method: 'POST', body: { username } });
-      if (needId) {
-        await api('/me/identity', { method: 'POST', body: { country: identity.country, gov_id: identity.govId } });
-      }
+      await api('/me/username', { method: 'POST', body: { username } });
       const u = await reloadUser();
       if (profileComplete(u)) navigate('/', { replace: true });
     } catch (err) {
-      await reloadUser().catch(() => {}); // keep whichever step already succeeded
       setError(err.message);
     } finally {
       setBusy(false);
@@ -51,8 +43,7 @@ export default function CompleteProfile() {
         <h1>Complete your profile</h1>
         <p className="muted">One account per person. Please finish setting up your account to continue.</p>
         {error && <div className="alert error">{error}</div>}
-        {needUsername && <UsernameField value={username} onChange={setUsername} />}
-        {needId && <IdentityFields value={identity} onChange={setIdentity} />}
+        <UsernameField value={username} onChange={setUsername} />
         <button className="btn primary block" disabled={busy}>{busy ? 'Saving…' : 'Continue'}</button>
         <p className="muted center">
           Signed in as {user.email} ·{' '}

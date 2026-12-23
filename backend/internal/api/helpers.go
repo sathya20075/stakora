@@ -298,3 +298,8 @@ func addLedgerBucket(ctx context.Context, q dbtx, userID, asset, bucket, amount 
 		userID, asset, amount, sign, kind, refID, nullIfEmpty(note), bucket)
 	return err
 }
+
+// positiveAmount reports whether a is a valid decimal amount above zero.
+func positiveAmount(a string) bool {
+	return amountRe.MatchString(a) && strings.Trim(strings.ReplaceAll(a, ".", ""), "0") != ""
+}

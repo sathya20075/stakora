@@ -145,7 +145,6 @@ export default function Operations() {
                       <strong>{r.user_name}</strong>
                       <div className="muted small">@{r.username || '—'} · <span className="mono">{r.crypto_id}</span></div>
                       <div className="muted small">{r.email}</div>
-                      {!r.has_gov_id && <span className="badge pending small-badge">no gov. ID</span>}
                       {r.user_status !== 'active' && <span className="badge blocked small-badge">{r.user_status}</span>}
                     </td>
                     <td>

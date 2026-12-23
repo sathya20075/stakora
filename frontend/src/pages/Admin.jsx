@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { maskGovId } from '../components/IdentityFields.jsx';
 import Operations from '../components/Operations.jsx';
 import DepositRequests from '../components/DepositRequests.jsx';
 import WithdrawalRequests from '../components/WithdrawalRequests.jsx';
@@ -83,74 +82,7 @@ function Overview() {
         <Stat label={`Rewards paid (${c})`} value={fmtCoin(data.rewards_accrued)} sub="Credited so far on active stakes" />
         <Stat label="Rewards still to pay (USD)" value={fmtUsd(data.rewards_remaining_usd)} sub="Active USD packages, paid monthly in BDX at that day's price" />
       </section>
-      <WelcomeBonus />
     </>
-  );
-}
-
-// Admin setting: coins every new user receives once their account is set up.
-function WelcomeBonus() {
-  const [cfg, setCfg] = useState(null);
-  const [form, setForm] = useState({ enabled: true, amount: '' });
-  const [msg, setMsg] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    api('/admin/settings/welcome-bonus')
-      .then((d) => {
-        setCfg(d);
-        setForm({ enabled: d.enabled, amount: d.amount });
-      })
-      .catch((e) => setMsg({ type: 'error', text: e.message }));
-  }, []);
-
-  const save = async (e) => {
-    e.preventDefault();
-    setMsg(null);
-    setBusy(true);
-    try {
-      const d = await api('/admin/settings/welcome-bonus', { method: 'PUT', body: form });
-      setCfg(d);
-      setForm({ enabled: d.enabled, amount: d.amount });
-      setMsg({ type: 'success', text: d.enabled ? `New users will receive ${d.amount} ${d.coin_symbol}.` : 'Welcome bonus turned off.' });
-    } catch (err) {
-      setMsg({ type: 'error', text: err.message });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form className="card welcome-bonus" onSubmit={save}>
-      <h2>Welcome bonus for new users</h2>
-      <p className="muted small">
-        Credited once to every new account when its government ID is on file (one bonus per person).
-        Accounts created before the bonus was introduced do not receive it.
-      </p>
-      {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-      <div className="row wrap">
-        <label className="checkbox">
-          <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
-          <span>Give new users a welcome bonus</span>
-        </label>
-        <label>
-          Amount ({COIN.symbol})
-          <input
-            inputMode="decimal"
-            required={form.enabled}
-            pattern="\d{1,20}(\.\d{1,8})?"
-            value={form.amount}
-            onChange={(e) => setForm({ ...form, amount: e.target.value.trim() })}
-          />
-        </label>
-        <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-      </div>
-      {cfg && (
-        <p className="muted small">
-          Paid so far: {cfg.paid_count} user{cfg.paid_count === 1 ? '' : 's'} · {fmtCoin(cfg.paid_total)} {cfg.coin_symbol}
-        </p>
-      )}
-    </form>
   );
 }
 
@@ -265,19 +197,6 @@ function UserDetail({ id, onClose }) {
     }
   };
 
-  const toggleExempt = async () => {
-    const on = !data.user.gov_id_exempt;
-    if (on && !window.confirm(`Let @${data.user.username || data.user.email} deposit and stake without a government ID?`)) return;
-    setMsg(null);
-    try {
-      await api(`/admin/users/${id}`, { method: 'PATCH', body: { gov_id_exempt: on } });
-      setMsg({ type: 'success', text: on ? 'User exempted from the government ID requirement.' : 'Government ID required again.' });
-      reload();
-    } catch (err) {
-      setMsg({ type: 'error', text: err.message });
-    }
-  };
-
   const w = data?.wallets?.[0];
 
   return (
@@ -291,16 +210,6 @@ function UserDetail({ id, onClose }) {
         {!data ? <p className="muted">Loading…</p> : (
           <>
             <p><strong>{data.user.full_name}</strong> · @{data.user.username || '—'} · <code>{data.user.crypto_id}</code> · {data.user.email} · {data.user.phone || 'no phone'}</p>
-            <p className="muted small">
-              {data.user.has_gov_id
-                ? `${data.user.country} · ${data.user.gov_id_type} · ${maskGovId(data.user.gov_id_last4)}`
-                : 'No government ID on file'}
-              {data.user.gov_id_exempt && <span className="badge pending small-badge">exempt from government ID</span>}
-              {' '}
-              <button className="btn small ghost" onClick={toggleExempt}>
-                {data.user.gov_id_exempt ? 'Require government ID' : 'Exempt from government ID'}
-              </button>
-            </p>
             <h3>Earnings bonus</h3>
             <BonusSummary path={`/admin/users/${id}/bonus`} />
 

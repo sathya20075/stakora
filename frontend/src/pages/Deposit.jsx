@@ -119,11 +119,10 @@ export default function Deposit() {
   };
 
   const pendingAmount = fromUnits(pending.reduce((sum, d) => sum + toUnits(d.amount), 0n));
-  const needId = !user.has_gov_id && !user.gov_id_exempt;
   const sv = info?.supervisor;
   const svLabel = sv ? `@${sv.username || sv.full_name}` : '';
   const exchange = method === 'exchange' || !sv; // without a supervisor, exchange is the only way
-  const canSubmit = !busy && !needId && bdx && pending.length < (info?.max_pending ?? 0) && (!exchange || (txOk && shot));
+  const canSubmit = !busy && bdx && pending.length < (info?.max_pending ?? 0) && (!exchange || (txOk && shot));
 
   return (
     <div className="page">
@@ -158,9 +157,6 @@ export default function Deposit() {
         <form className="card deposit-form" onSubmit={submit}>
           <h2>2. Make a Deposit</h2>
           {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-          {needId && (
-            <div className="alert error">Add your government ID in <Link to="/complete-profile">your profile</Link> before depositing.</div>
-          )}
 
           {sv && (
             <div className="tabs method-tabs" role="tablist" aria-label="How are you depositing?">

@@ -2,7 +2,6 @@ import { Watermark, XLogo } from '../components/Logo.jsx';
 import { useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { maskGovId } from '../components/IdentityFields.jsx';
 import PhoneInput, { splitPhone } from '../components/PhoneInput.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import { roleLabel } from '../roles.js';
@@ -72,9 +71,8 @@ export default function Profile() {
     { label: 'Email', value: user.email, badge: user.email_verified ? ['verified', 'Verified'] : ['pending', 'Not verified'] },
     { label: 'Mobile number', value: showPhone(user.phone) },
     { label: 'Date of birth', value: showDate(user.date_of_birth) },
-    { label: 'Country', value: showCountry(user.country) },
+    ...(user.country ? [{ label: 'Country', value: showCountry(user.country) }] : []),
     { label: 'Crypto ID', value: user.crypto_id, mono: true },
-    { label: 'Government ID', value: maskGovId(user.gov_id_last4), mono: true },
     { label: 'Sponsor', value: user.sponsor_username ? `@${user.sponsor_username}` : '—' },
     { label: 'Placed under', value: user.placed_under ? `@${user.placed_under} · ${side} side` : '—' },
     { label: 'Google sign-in', value: user.google_linked ? 'Linked' : 'Not linked' },

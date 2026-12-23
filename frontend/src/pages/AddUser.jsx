@@ -129,9 +129,6 @@ export default function AddUser() {
           </div>
           <p>Share these sign-in details with the user privately (they should change the password after signing in):</p>
           <Credentials username={created.user.username} password={created.password} cryptoId={created.user.crypto_id} />
-          <p className="muted small">
-            If a welcome bonus is active, it is credited to their account once they add their own government ID.
-          </p>
           <div className="row wrap">
             <button className="btn primary" onClick={() => setCreated(null)}>Add another user</button>
             <Link className="btn" to="/">View my team</Link>

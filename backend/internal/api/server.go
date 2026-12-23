@@ -3,7 +3,6 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -26,7 +25,6 @@ type Server struct {
 	google      *oauth2.Config
 	authLimiter *RateLimiter
 	apiLimiter  *RateLimiter
-	govIDKey    []byte
 	wallet      *walletRPC // nil = on-chain deposits off
 	chain       chainState
 }
@@ -39,13 +37,10 @@ type dbtx interface {
 }
 
 func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
-	gk := sha256.Sum256(append([]byte("gov-id-hash:"), cfg.EncryptionKey...))
-
 	s := &Server{
-		cfg:      cfg,
-		db:       pool,
-		jwt:      security.NewJWTManager(cfg.JWTSecret, "makeadeal", cfg.AccessTokenTTL),
-		govIDKey: gk[:],
+		cfg: cfg,
+		db:  pool,
+		jwt: security.NewJWTManager(cfg.JWTSecret, "makeadeal", cfg.AccessTokenTTL),
 	}
 	if cfg.GoogleClientID != "" && cfg.GoogleClientSecret != "" {
 		s.google = &oauth2.Config{
@@ -188,8 +183,6 @@ func (s *Server) Routes() http.Handler {
 	admin := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireAdmin(h)) }
 	superAdmin := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireSuperAdmin(h)) }
 	limited := func(h http.HandlerFunc) http.Handler { return s.authLimiter.Middleware(h) }
-	// Money-moving actions additionally require a government ID on file.
-	verified := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireIdentity(h)) }
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -197,8 +190,6 @@ func (s *Server) Routes() http.Handler {
 			"coin_name": coinName, "coin_symbol": coinSymbol,
 		})
 	})
-
-	mux.HandleFunc("GET /api/countries", s.handleCountries)
 
 	// Auth
 	mux.HandleFunc("GET /api/public/overview", s.handlePublicOverview) // welcome page: plans + live price, no member data
@@ -213,7 +204,6 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me", authed(s.handleGetMe))
 	mux.Handle("PATCH /api/me", authed(s.handleUpdateMe))
 	mux.Handle("POST /api/me/password", authed(s.handleChangePassword))
-	mux.Handle("POST /api/me/identity", limited(authed(s.handleSetIdentity).ServeHTTP))
 	mux.Handle("POST /api/me/username", limited(authed(s.handleSetUsername).ServeHTTP))
 	mux.Handle("GET /api/me/binary", authed(s.handleMyBinary))
 	// Only the (at most 2) admins create accounts, on their own Left or Right.
@@ -229,10 +219,10 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/team-bonus", authed(s.handleMyTeamBonus)) // referral and matching bonus history
 	mux.Handle("GET /api/me/business", authed(s.handleMyBusiness))    // this month's Left / Right business by day
 	mux.Handle("GET /api/stakes", authed(s.handleMyStakes))
-	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
+	mux.Handle("POST /api/stakes", authed(s.handleCreateStake))
 	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
 	mux.Handle("GET /api/stakes/{id}/emergency-withdrawal", authed(s.handleEmergencyQuote))
-	mux.Handle("POST /api/stakes/{id}/emergency-withdrawal", verified(s.handleEmergencyWithdraw))
+	mux.Handle("POST /api/stakes/{id}/emergency-withdrawal", authed(s.handleEmergencyWithdraw))
 	mux.Handle("POST /api/stakes/{id}/emergency-withdrawal/cancel", authed(s.handleCancelEmergency))
 	mux.Handle("GET /api/me/withdrawals", authed(s.handleMyWithdrawals))
 	// Deposits: a user requests BDX from their supervisor (placed-under parent),
@@ -241,8 +231,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/deposit-address", authed(s.handleMyDepositAddress)) // own on-chain address
 	mux.Handle("GET /api/me/chain-deposits", authed(s.handleMyChainDeposits))
 	mux.Handle("GET /api/deposits", authed(s.handleMyDeposits))
-	mux.Handle("POST /api/deposits", verified(s.handleCreateDeposit))
-	mux.Handle("POST /api/deposits/exchange", verified(s.handleCreateExchangeDeposit)) // Tx ID + screenshot
+	mux.Handle("POST /api/deposits", authed(s.handleCreateDeposit))
+	mux.Handle("POST /api/deposits/exchange", authed(s.handleCreateExchangeDeposit)) // Tx ID + screenshot
 	mux.Handle("GET /api/deposits/{id}/proof", authed(s.handleMyDepositProof))
 	mux.Handle("GET /api/team/deposits", authed(s.handleTeamDeposits))
 	mux.Handle("POST /api/team/deposits/{id}/approve", authed(s.handleTeamApproveDeposit))
@@ -299,8 +289,6 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/admin/chat/reports/{id}/messages", admin(s.handleAdminChatReportMessages))
 	mux.Handle("GET /api/admin/chat/reports/{id}/images/{message}", admin(s.handleAdminChatReportImage))
 	mux.Handle("POST /api/admin/chat/reports/{id}/close", admin(s.handleAdminChatReportClose))
-	mux.Handle("GET /api/admin/settings/welcome-bonus", admin(s.handleAdminGetWelcomeBonus))
-	mux.Handle("PUT /api/admin/settings/welcome-bonus", admin(s.handleAdminUpdateWelcomeBonus))
 
 	var h http.Handler = mux
 	h = s.apiLimiter.Middleware(h)

@@ -71,7 +71,6 @@ type stakeRequestRow struct {
 	CryptoID        string     `db:"crypto_id" json:"crypto_id"`
 	Email           string     `db:"email" json:"email"`
 	UserStatus      string     `db:"user_status" json:"user_status"`
-	HasGovID        bool       `db:"has_gov_id" json:"has_gov_id"`
 	WalletBalance   string     `db:"wallet_balance" json:"wallet_balance"`
 	UserActiveStake string     `db:"user_active_stake" json:"user_active_stake"`
 }
@@ -114,7 +113,7 @@ func (s *Server) handleAdminListStakeRequests(w http.ResponseWriter, r *http.Req
 		       s.requested_at, s.decided_at, d.username AS decided_by, s.reject_reason,
 		       s.started_at, s.ends_at,
 		       u.id::text AS user_id, u.full_name AS user_name, u.username, u.crypto_id, u.email,
-		       u.status AS user_status, u.gov_id_hash IS NOT NULL AS has_gov_id,
+		       u.status AS user_status,
 		       COALESCE((SELECT balance FROM wallets wl WHERE wl.user_id = u.id AND wl.asset = s.asset), 0)::text AS wallet_balance,
 		       COALESCE((SELECT SUM(amount) FROM stakes a WHERE a.user_id = u.id AND a.status = 'active'), 0)::text AS user_active_stake
 		FROM stakes s

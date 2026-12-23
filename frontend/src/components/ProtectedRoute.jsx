@@ -5,8 +5,8 @@ import { isAdmin } from '../roles.js';
 import { isNativeApp } from '../platform.js';
 
 // UI-level gate only; every API route is independently authorised on the server.
-// Only registered, signed-in users get through. Users missing a username or
-// government ID are sent to finish their profile first (`allowIncomplete` is
+// Only registered, signed-in users get through. Users without a username yet
+// (e.g. Google sign-ups) are sent to pick one first (`allowIncomplete` is
 // only for that page; admin pages are exempt).
 export default function ProtectedRoute({ adminOnly = false, allowIncomplete = false }) {
   const { user, loading } = useAuth();
