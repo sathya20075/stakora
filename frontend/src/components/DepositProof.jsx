@@ -21,9 +21,9 @@ const loadImage = (src) => new Promise((resolve, reject) => {
 
 // Turns the chosen screenshot into a data URL small enough to upload. Large
 // photos are scaled down and re-saved as JPEG; the text stays readable.
-export async function prepareScreenshot(file) {
-  if (!file) throw new Error('Please choose a screenshot');
-  if (!TYPES.includes(file.type)) throw new Error('The screenshot must be a JPG, PNG or WebP image');
+export async function prepareScreenshot(file, noun = 'screenshot') {
+  if (!file) throw new Error(`Please choose a ${noun}`);
+  if (!TYPES.includes(file.type)) throw new Error(`The ${noun} must be a JPG, PNG or WebP image`);
   const original = await readAsDataUrl(file);
   const img = await loadImage(original);
   const edge = Math.max(img.naturalWidth, img.naturalHeight);

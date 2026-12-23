@@ -12,6 +12,7 @@ import TransactionLog from '../components/TransactionLog.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import TeamBonus from '../components/TeamBonus.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
+import ChatReports from '../components/ChatReports.jsx';
 import { BUCKETS } from '../components/WalletBalances.jsx';
 import { isSuperAdmin, roleLabel } from '../roles.js';
 import { COIN, fmtCoin, fmtDay, fmtUsd, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
@@ -46,6 +47,7 @@ export default function Admin() {
       {tab === 'Users' && <Users />}
       {tab === 'Plans' && <Plans />}
       {tab === 'Stakes' && <Stakes />}
+      {tab === 'Chat reports' && <ChatReports />}
       {tab === 'Audit log' && <Audit />}
     </>
   );

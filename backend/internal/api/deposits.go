@@ -202,32 +202,38 @@ func (s *Server) handleCreateExchangeDeposit(w http.ResponseWriter, r *http.Requ
 // checks it is a JPEG, PNG or WebP image within the size limit. The type is
 // taken from the bytes, not from what the client claimed.
 func decodeProofImage(in string) (data []byte, contentType, problem string) {
-	in = strings.TrimSpace(in)
-	if in == "" {
+	if strings.TrimSpace(in) == "" {
 		return nil, "", "please attach a screenshot of the transaction"
 	}
+	return decodeImage(in, "screenshot")
+}
+
+// decodeImage decodes a data URL or plain base64 image (JPEG, PNG or WebP,
+// up to 3 MB); noun names it in error messages ("screenshot", "image").
+func decodeImage(in, noun string) (data []byte, contentType, problem string) {
+	in = strings.TrimSpace(in)
 	if strings.HasPrefix(in, "data:") {
 		i := strings.Index(in, ",")
 		if i < 0 || !strings.HasSuffix(in[:i], ";base64") {
-			return nil, "", "the screenshot could not be read"
+			return nil, "", "the " + noun + " could not be read"
 		}
 		in = in[i+1:]
 	}
 	if base64.StdEncoding.DecodedLen(len(in)) > maxProofBytes+3 {
-		return nil, "", "the screenshot is too large (3 MB at most)"
+		return nil, "", "the " + noun + " is too large (3 MB at most)"
 	}
 	data, err := base64.StdEncoding.DecodeString(in)
 	if err != nil || len(data) == 0 {
-		return nil, "", "the screenshot could not be read"
+		return nil, "", "the " + noun + " could not be read"
 	}
 	if len(data) > maxProofBytes {
-		return nil, "", "the screenshot is too large (3 MB at most)"
+		return nil, "", "the " + noun + " is too large (3 MB at most)"
 	}
 	switch ct := http.DetectContentType(data); ct {
 	case "image/jpeg", "image/png", "image/webp":
 		return data, ct, ""
 	default:
-		return nil, "", "the screenshot must be a JPG, PNG or WebP image"
+		return nil, "", "the " + noun + " must be a JPG, PNG or WebP image"
 	}
 }
 
@@ -734,6 +740,11 @@ func (s *Server) serveDepositProof(w http.ResponseWriter, r *http.Request, userI
 		serverError(w, err, "load proof")
 		return
 	}
+	writeImage(w, ctype, data)
+}
+
+// writeImage sends a stored, already-validated image.
+func writeImage(w http.ResponseWriter, ctype string, data []byte) {
 	h := w.Header()
 	h.Set("Content-Type", ctype)
 	h.Set("Content-Disposition", "inline")

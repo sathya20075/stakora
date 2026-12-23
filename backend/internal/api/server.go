@@ -282,6 +282,21 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/admin/deposits/by-user", admin(s.handleAdminDepositsByUser))
 	mux.Handle("PUT /api/admin/deposits/settings", superAdmin(s.handleAdminUpdateDepositSettings)) // the central address
 	mux.Handle("GET /api/admin/audit-logs", admin(s.handleAdminAuditLogs))
+	// Internal chat: direct messages, reports, and the announcements channel.
+	mux.Handle("GET /api/chat/summary", authed(s.handleChatSummary))
+	mux.Handle("GET /api/chat/conversations", authed(s.handleChatConversations))
+	mux.Handle("GET /api/chat/users/{username}/messages", authed(s.handleChatMessages))
+	mux.Handle("POST /api/chat/users/{username}/messages", authed(s.handleChatSend))
+	mux.Handle("POST /api/chat/users/{username}/report", authed(s.handleChatReport))
+	mux.Handle("GET /api/chat/messages/{id}/image", authed(s.handleChatImage))
+	mux.Handle("GET /api/chat/announcements", authed(s.handleAnnouncements))
+	mux.Handle("GET /api/chat/announcements/{id}/image", authed(s.handleAnnouncementImage))
+	mux.Handle("POST /api/admin/announcements", superAdmin(s.handlePostAnnouncement))
+	mux.Handle("DELETE /api/admin/announcements/{id}", superAdmin(s.handleDeleteAnnouncement))
+	mux.Handle("GET /api/admin/chat/reports", admin(s.handleAdminChatReports))
+	mux.Handle("GET /api/admin/chat/reports/{id}/messages", admin(s.handleAdminChatReportMessages))
+	mux.Handle("GET /api/admin/chat/reports/{id}/images/{message}", admin(s.handleAdminChatReportImage))
+	mux.Handle("POST /api/admin/chat/reports/{id}/close", admin(s.handleAdminChatReportClose))
 	mux.Handle("GET /api/admin/settings/welcome-bonus", admin(s.handleAdminGetWelcomeBonus))
 	mux.Handle("PUT /api/admin/settings/welcome-bonus", admin(s.handleAdminUpdateWelcomeBonus))
 

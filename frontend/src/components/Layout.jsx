@@ -25,6 +25,8 @@ const ICONS = {
   add: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   menu: 'M3 6h18M3 12h18M3 18h18',
+  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  flag: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7',
 };
 
 export function Icon({ name, size = 18 }) {
@@ -41,6 +43,7 @@ const USER_LINKS = [
   { to: '/deposit', label: 'Deposit', icon: 'deposit' },
   { to: '/staking', label: 'Staking', icon: 'staking' },
   { to: '/team', label: 'Team', icon: 'team' },
+  { to: '/chat', label: 'Chat', icon: 'chat', badge: 'chat' },
   { to: '/profile', label: 'Profile', icon: 'profile' },
 ];
 
@@ -54,6 +57,7 @@ export const ADMIN_TABS = [
   { tab: 'Users', icon: 'users' },
   { tab: 'Plans', icon: 'list' },
   { tab: 'Stakes', icon: 'lock' },
+  { tab: 'Chat reports', icon: 'flag' },
   { tab: 'Audit log', icon: 'audit' },
 ];
 
@@ -63,6 +67,7 @@ export default function Layout() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [price, setPrice] = useState(null);
+  const [unread, setUnread] = useState(0);
   const isAdmin = hasAdmin(user);
 
   // Close the mobile menu after navigating.
@@ -76,6 +81,16 @@ export default function Layout() {
     const t = setInterval(load, 60000);
     return () => { live = false; clearInterval(t); };
   }, []);
+
+  // Unread chat messages and announcements, for the Chat badge.
+  useEffect(() => {
+    let live = true;
+    const load = () => api('/chat/summary')
+      .then((s) => live && setUnread(s.unread_messages + s.unread_announcements)).catch(() => {});
+    load();
+    const t = setInterval(load, 30000);
+    return () => { live = false; clearInterval(t); };
+  }, [location.pathname, location.search]);
 
   const onLogout = async () => {
     await logout();
@@ -97,7 +112,10 @@ export default function Layout() {
         <nav className="side-nav" aria-label="Main">
           <div className="side-label">Menu</div>
           {USER_LINKS.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end}><Icon name={l.icon} />{l.label}</NavLink>
+            <NavLink key={l.to} to={l.to} end={l.end}>
+              <Icon name={l.icon} />{l.label}
+              {l.badge === 'chat' && unread > 0 && <span className="nav-badge" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
+            </NavLink>
           ))}
           {isAdmin && (
             <>
