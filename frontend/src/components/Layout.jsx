@@ -43,7 +43,7 @@ const USER_LINKS = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
   { to: '/deposit', label: 'Deposit', icon: 'deposit' },
   { to: '/staking', label: 'Staking', icon: 'staking' },
-  { to: '/team', label: 'Team', icon: 'team' },
+  { to: '/team', label: 'Team', icon: 'team', end: true },
   { to: '/chat', label: 'Chat', icon: 'chat', badge: 'chat' },
   { to: '/profile', label: 'Profile', icon: 'profile' },
 ];

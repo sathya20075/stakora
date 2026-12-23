@@ -178,15 +178,24 @@ export default function Deposit() {
               : <>Your request goes to your supervisor <strong>{svLabel}</strong>{sv.username && sv.full_name ? ` (${sv.full_name})` : ''}, who provides the {c} from their balance. An admin can also approve it.</>}
           </p>
 
-          <div className="deposit-fields">
+          <div className={`deposit-fields ${exchange ? 'with-side' : ''}`}>
             {exchange && (
-              <div className="address-box">
-                <div className="small muted">Make A Deal&apos;s {COIN.name} ({c}) deposit address</div>
-                <div className="deposit-address mono">{info.address}</div>
-                <button type="button" className="btn small" onClick={copyAddress}>{copied ? 'Copied ✓' : 'Copy address'}</button>
-                <div className="small muted">Send only {c} to this address. Other coins cannot be recovered.</div>
+              <div className="deposit-side">
+                <div className="address-box">
+                  <div className="small muted">Make A Deal&apos;s {COIN.name} ({c}) deposit address</div>
+                  <div className="deposit-address mono">{info.address}</div>
+                  <button type="button" className="btn small" onClick={copyAddress}>{copied ? 'Copied ✓' : 'Copy address'}</button>
+                  <div className="small muted">Send only {c} to this address. Other coins cannot be recovered.</div>
+                </div>
+                <ol className="deposit-steps small">
+                  <li>Choose your package. The {c} amount to send is shown.</li>
+                  <li>Send exactly that amount from your exchange to the address above.</li>
+                  <li>Paste the Transaction ID and attach a screenshot of the transfer.</li>
+                  <li>An admin checks it and adds the {c} to your Exchange Balance.</li>
+                </ol>
               </div>
             )}
+            <div className="deposit-main">
 
             <label>
               Package
@@ -248,6 +257,7 @@ export default function Deposit() {
               {busy ? 'Sending…' : exchange ? 'Submit for verification' : `Request ${c} from ${svLabel}`}
             </button>
             {pending.length >= info.max_pending && <p className="muted small">You have {pending.length} requests waiting. Please wait for them to be reviewed.</p>}
+            </div>
           </div>
 
           {info.instructions && <p className="small deposit-instructions">{info.instructions}</p>}

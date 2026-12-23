@@ -43,12 +43,11 @@ export default function TeamBonus({ path, compact = false }) {
           <div className="muted small">1% of the smaller side&apos;s staking each month</div>
         </div>
         <div className="card stat">
-          <div className="muted">{monthLabel(tm.month)} so far</div>
-          <div className="mid">Left {fmtUsd(tm.left_usd)} · Right {fmtUsd(tm.right_usd)}</div>
+          <div className="muted">Expected matching · {monthLabel(tm.month)}</div>
+          <div className="big">{qualifies ? fmtUsd(expected) : '—'}</div>
           <div className="muted small">
-            {qualifies
-              ? <>Matching {fmtUsd(expected)} in {c}, paid after {fmtDay(tm.paid_after)}</>
-              : 'Needs staking on both your Left and Right sides this month'}
+            Left {fmtUsd(tm.left_usd)} · Right {fmtUsd(tm.right_usd)} ·{' '}
+            {qualifies ? <>paid in {c} after {fmtDay(tm.paid_after)}</> : 'needs staking on both sides'}
           </div>
         </div>
       </section>

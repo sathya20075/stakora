@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { fmtDay } from '../coin.js';
@@ -11,6 +11,7 @@ export default function BinaryTree({ user }) {
   const [rootId, setRootId] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const wrapRef = useRef(null);
 
   const load = useCallback((id) => {
     setError('');
@@ -23,6 +24,13 @@ export default function BinaryTree({ user }) {
   }, []);
 
   useEffect(() => load(''), [load]);
+
+  // On narrow screens the tree is wider than the card: open it centred on the
+  // top member instead of at the far left.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, [data]);
 
   const atMe = !data || data.root.id === data.viewer_id;
 
@@ -58,7 +66,7 @@ export default function BinaryTree({ user }) {
               </div>
             )}
           </div>
-          <div className="btree-wrap">
+          <div className="btree-wrap" ref={wrapRef}>
             <BNode node={data.root} isRoot depth={0} maxDepth={data.depth} onOpen={load} me={data.viewer_id} />
           </div>
           <p className="muted small">
@@ -95,10 +103,10 @@ function BNode({ node, isRoot = false, depth, maxDepth, onOpen, me }) {
         title={isRoot ? '' : 'Open this member’s tree'}
       >
         <span className="bt-name">@{node.username || '—'}</span>
-        <span className="bt-sub mono">{node.crypto_id}</span>
+        <span className="bt-sub mono bt-extra">{node.crypto_id}</span>
         <span className="bt-sub">{node.full_name}</span>
         <span className="bt-sub"><CoinAmount value={node.active_stake} /></span>
-        <span className="bt-sub">Joined {fmtDay(node.joined_at)}</span>
+        <span className="bt-sub bt-extra">Joined {fmtDay(node.joined_at)}</span>
       </button>
       {showChildren ? (
         (node.left || node.right || depth + 1 < maxDepth) && (

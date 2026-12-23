@@ -88,7 +88,7 @@ export default function Operations() {
   return (
     <>
       {summary && (
-        <section className="grid cards">
+        <section className="grid cards cols-5">
           <Stat label="Pending requests" value={summary.pending_count} highlight={summary.pending_count > 0}
             sub={summary.oldest_pending_at ? `Oldest waiting ${ago(summary.oldest_pending_at)}` : 'Queue is empty'} />
           <Stat label={`Pending amount (${c})`} value={fmtCoin(summary.pending_amount)} sub="Held from users' balances" />

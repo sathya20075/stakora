@@ -71,16 +71,15 @@ function Overview() {
   const c = COIN.symbol;
   return (
     <>
-      <section className="grid cards">
+      {/* Three even rows: members & stakes, balances, rewards. */}
+      <section className="grid cards cols-3">
         <Stat label="Users" value={data.users} sub={`${data.blocked_users} blocked`} />
-        <Stat label="Active stakes" value={data.active_stakes} />
-      </section>
-      <section className="grid cards">
+        <Stat label="Active stakes" value={data.active_stakes} sub="Running now" />
+        <Stat label={`Total staked (${c})`} value={fmtCoin(data.staked_total)} sub="Principal locked in active stakes" />
         <Stat label={`Wallet balances (${c})`} value={fmtCoin(data.wallet_total)} sub="All three balances, not staked" />
         <Stat label={`Exchange Balance (${c})`} value={fmtCoin(data.exchange_total)} sub="Purchased coins, for staking" />
         <Stat label={`Earning Balance (${c})`} value={fmtCoin(data.earning_total)} sub="Referral & matching bonuses" />
         <Stat label={`Monthly Returns (${c})`} value={fmtCoin(data.returns_total)} sub="Staking rewards paid out" />
-        <Stat label={`Total staked (${c})`} value={fmtCoin(data.staked_total)} sub="Principal locked in active stakes" />
         <Stat label={`Rewards paid (${c})`} value={fmtCoin(data.rewards_accrued)} sub="Credited so far on active stakes" />
         <Stat label="Rewards still to pay (USD)" value={fmtUsd(data.rewards_remaining_usd)} sub="Active USD packages, paid monthly in BDX at that day's price" />
       </section>
@@ -441,7 +440,7 @@ function Plans() {
   };
 
   return (
-    <div className="grid two">
+    <div className="grid plans-admin">
       <form className="card" onSubmit={submit}>
         <h2>{editing ? 'Edit plan' : `New ${COIN.name} plan`}</h2>
         {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
@@ -481,8 +480,8 @@ function Plans() {
               <tbody>
                 {data.map((p) => (
                   <tr key={p.id}>
-                    <td>{p.name}</td>
-                    <td>
+                    <td className="nowrap"><strong>{p.name}</strong></td>
+                    <td className="nowrap">
                       {toUnits(p.min_amount) === toUnits(p.max_amount)
                         ? fmtCoin(p.min_amount)
                         : `${fmtCoin(p.min_amount)}–${fmtCoin(p.max_amount)}`} USDT
@@ -491,7 +490,7 @@ function Plans() {
                     <td>{p.tenure_months} m</td>
                     <td className="num">{fmtUsd(p.monthly_reward_at_min)}</td>
                     <td><span className={`badge ${p.is_active ? 'active' : 'blocked'}`}>{p.is_active ? 'active' : 'inactive'}</span></td>
-                    <td className="actions">
+                    <td className="actions nowrap">
                       <button className="btn small" onClick={() => { setEditing(p.id); setForm(planToForm(p)); }}>Edit</button>
                       <button className="btn small ghost" onClick={() => toggle(p)}>{p.is_active ? 'Disable' : 'Enable'}</button>
                     </td>
