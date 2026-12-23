@@ -18,19 +18,24 @@ type businessDayRow struct {
 
 // handleMyBusiness: GET /api/me/business
 // The current month's Left / Right business: stakes approved this month
-// anywhere below the member in each leg, day by day, in USD and BDX. Uses the
-// same leg walk and month window as the matching bonus.
+// anywhere below the member in each leg, day by day (India time), in USD and
+// BDX. Uses the same leg walk and month window as the matching bonus.
 func (s *Server) handleMyBusiness(w http.ResponseWriter, r *http.Request) {
-	now := time.Now().UTC()
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-	monthEnd := monthStart.AddDate(0, 1, 0)
-	days, err := queryList[businessDayRow](r.Context(), s.db, `
+	ctx := r.Context()
+	now := time.Now().In(indiaTime)
+	month := matchingMonthKey(now)
+	from, until, err := matchingWindow(ctx, s.db, month)
+	if err != nil {
+		serverError(w, err, "matching window")
+		return
+	}
+	days, err := queryList[businessDayRow](ctx, s.db, `
 		WITH RECURSIVE leg AS (
 			SELECT id, placement_side AS side FROM users WHERE placement_parent_id = $1
 			UNION ALL
 			SELECT u.id, leg.side FROM users u JOIN leg ON u.placement_parent_id = leg.id
 		)
-		SELECT to_char(date_trunc('day', s.started_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+		SELECT to_char(date_trunc('day', s.started_at AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD') AS day,
 		       COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'L'), 0)::text AS left_usd,
 		       COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'R'), 0)::text AS right_usd,
 		       COALESCE(SUM(s.amount) FILTER (WHERE leg.side = 'L'), 0)::text AS left_bdx,
@@ -40,15 +45,16 @@ func (s *Server) handleMyBusiness(w http.ResponseWriter, r *http.Request) {
 		FROM leg JOIN stakes s ON s.user_id = leg.id
 		WHERE s.status IN ('active', 'redeemed', 'withdrawn') AND s.usdt_amount IS NOT NULL
 		  AND s.started_at >= $2 AND s.started_at < $3
-		GROUP BY 1 ORDER BY 1`, currentUser(r).ID, monthStart, monthEnd)
+		GROUP BY 1 ORDER BY 1`, currentUser(r).ID, from, until)
 	if err != nil {
 		serverError(w, err, "business summary")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"month":                 monthStart.Format("2006-01-02"),
+		"month":                 month.Format("2006-01-02"), // India time
 		"today":                 now.Format("2006-01-02"),
-		"days_in_month":         monthEnd.AddDate(0, 0, -1).Day(),
+		"days_in_month":         month.AddDate(0, 1, -1).Day(),
+		"ends_at":               until, // unmatched business resets at this moment
 		"coin_symbol":           coinSymbol,
 		"matching_rate_percent": matchingRatePercent,
 		"days":                  days,

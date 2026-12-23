@@ -62,6 +62,38 @@ func grantReferralBonus(ctx context.Context, tx pgx.Tx, stakeID string) error {
 	return addLedgerBucket(ctx, tx, referrer, asset, bucketEarning, bdx, false, referralBonusKind, &stakeID, note)
 }
 
+// ---------- matching months (India time) ----------
+//
+// A matching month is a calendar month in India time (IST, UTC+5:30, no
+// daylight saving). Business counts only in the month it happens in: whatever
+// is not matched by the other side when the month ends is reset to zero, and
+// counting starts fresh. Months are keyed by their first day (a UTC-midnight
+// date, as stored in matching_runs.month).
+
+var indiaTime = time.FixedZone("IST", 5*60*60+30*60)
+
+// matchingMonthKey is the first day of the India-time month that contains t.
+func matchingMonthKey(t time.Time) time.Time {
+	t = t.In(indiaTime)
+	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+// matchingWindow is the [start, end) of a matching month: midnight India time
+// to midnight India time, except that it never starts before the end of the
+// last paid month (the switch from UTC months), so no business counts twice.
+func matchingWindow(ctx context.Context, q dbtx, month time.Time) (start, end time.Time, err error) {
+	start = time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, indiaTime)
+	end = start.AddDate(0, 1, 0)
+	var lastEnd *time.Time
+	if err = q.QueryRow(ctx, `SELECT max(period_end) FROM matching_runs WHERE month < $1`, month).Scan(&lastEnd); err != nil {
+		return
+	}
+	if lastEnd != nil && lastEnd.After(start) && lastEnd.Before(end) {
+		start = *lastEnd
+	}
+	return
+}
+
 // legVolumesSQL sums, for every user, the USD value of stakes approved in
 // [$1, $2) anywhere in their Left and Right legs (all levels below them).
 const legVolumesSQL = `
@@ -113,8 +145,7 @@ func (s *Server) RunMatchingBonus(ctx context.Context) (int, error) {
 	if last != nil && !last.Before(start) {
 		month = last.AddDate(0, 1, 0)
 	}
-	now := time.Now().UTC()
-	thisMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	thisMonth := matchingMonthKey(time.Now())
 	done := 0
 	for month.Before(thisMonth) && done < maxMatchingCatchUp {
 		quote, err := bdxPrice.quote(ctx)
@@ -132,16 +163,20 @@ func (s *Server) RunMatchingBonus(ctx context.Context) (int, error) {
 }
 
 func (s *Server) runMatchingMonth(ctx context.Context, month time.Time, quote priceQuote) error {
-	next := month.AddDate(0, 1, 0)
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	from, until, err := matchingWindow(ctx, tx, month)
+	if err != nil {
+		return err
+	}
 	// The run row first: a second run of the same month fails here.
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO matching_runs (month, bdx_price, users_paid, total_usd, total_bdx) VALUES ($1, $2::numeric, 0, 0, 0)`,
-		month, quote.Price); err != nil {
+		INSERT INTO matching_runs (month, bdx_price, users_paid, total_usd, total_bdx, period_start, period_end)
+		VALUES ($1, $2::numeric, 0, 0, 0, $3, $4)`,
+		month, quote.Price, from, until); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -151,7 +186,7 @@ func (s *Server) runMatchingMonth(ctx context.Context, month time.Time, quote pr
 		       ROUND(ROUND(LEAST(v.left_usd, v.right_usd) * $4::numeric / 100, 8) / $5::numeric, 8)
 		FROM (`+legVolumesSQL+`) v
 		WHERE v.left_usd > 0 AND v.right_usd > 0`,
-		month, next, month, matchingRatePercent, quote.Price); err != nil {
+		from, until, month, matchingRatePercent, quote.Price); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -244,8 +279,11 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		return nil, err
 	}
 	// This month so far, for this user only: walk down each leg.
-	now := time.Now().UTC()
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	month := matchingMonthKey(time.Now())
+	from, until, err := matchingWindow(ctx, s.db, month)
+	if err != nil {
+		return nil, err
+	}
 	var left, right string
 	if err := s.db.QueryRow(ctx, `
 		WITH RECURSIVE leg AS (
@@ -258,7 +296,7 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		FROM leg JOIN stakes s ON s.user_id = leg.id
 		WHERE s.status IN ('active', 'redeemed', 'withdrawn') AND s.usdt_amount IS NOT NULL
 		  AND s.started_at >= $2 AND s.started_at < $3`,
-		userID, monthStart, monthStart.AddDate(0, 1, 0)).Scan(&left, &right); err != nil {
+		userID, from, until).Scan(&left, &right); err != nil {
 		return nil, err
 	}
 	return map[string]any{
@@ -270,8 +308,9 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		"referrals":             referrals,
 		"matching":              matching,
 		"this_month": map[string]any{
-			"month": monthStart.Format("2006-01-02"), "left_usd": left, "right_usd": right,
-			"paid_after": monthStart.AddDate(0, 1, 0).Format("2006-01-02"),
+			"month": month.Format("2006-01-02"), "left_usd": left, "right_usd": right,
+			"paid_after": month.AddDate(0, 1, 0).Format("2006-01-02"), // next month, after midnight India time
+			"ends_at":    until,                                       // unmatched business resets at this moment
 		},
 	}, nil
 }

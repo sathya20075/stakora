@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
-import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, toUnits, fmtBdx } from '../coin.js';
+import { fmtCalendarDay, resetUsd, unmatchedNote } from '../matching.js';
+import { COIN, fmtCoin, fmtPrice, fmtUsd, fromUnits, toUnits, fmtBdx } from '../coin.js';
 
 const monthLabel = (d) => new Date(d).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -48,8 +49,11 @@ export default function TeamBonus({ path, compact = false }) {
           <div className="big">{qualifies ? fmtUsd(expected) : '—'}</div>
           <div className="muted small">
             Left {fmtUsd(tm.left_usd)} · Right {fmtUsd(tm.right_usd)} ·{' '}
-            {qualifies ? <>paid in {c} after {fmtDay(tm.paid_after)}</> : 'needs staking on both sides'}
+            {qualifies ? <>paid in {c} from {fmtCalendarDay(tm.paid_after)}</> : 'needs staking on both sides'}
           </div>
+          {unmatchedNote(tm.left_usd, tm.right_usd, monthLabel(tm.month).split(' ')[0]) && (
+            <div className="small reset-note">{unmatchedNote(tm.left_usd, tm.right_usd, monthLabel(tm.month).split(' ')[0])}</div>
+          )}
         </div>
       </section>
 
@@ -83,10 +87,11 @@ export default function TeamBonus({ path, compact = false }) {
           <h3>Monthly matching bonus history</h3>
           {path === '/me/team-bonus' && <Link to="/summary?view=matching" className="btn small ghost">View summary</Link>}
         </div>
+        <p className="muted small">Each month counts on its own (India time). Business on the stronger side that isn't matched by the month's end resets to $0.</p>
         {data.matching.length === 0 ? <p className="muted">No matching bonuses yet. They are paid after each month ends.</p> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Month</th><th className="num">Left</th><th className="num">Right</th><th className="num">Matched</th><th className="num">Bonus</th></tr></thead>
+              <thead><tr><th>Month</th><th className="num">Left</th><th className="num">Right</th><th className="num">Matched</th><th className="num">Reset</th><th className="num">Bonus</th></tr></thead>
               <tbody>
                 {data.matching.map((m) => (
                   <tr key={m.month}>
@@ -94,6 +99,7 @@ export default function TeamBonus({ path, compact = false }) {
                     <td className="num">{fmtUsd(m.left_usd)}</td>
                     <td className="num">{fmtUsd(m.right_usd)}</td>
                     <td className="num">{fmtUsd(m.matched_usd)}</td>
+                    <td className="num muted">{fmtUsd(resetUsd(m.left_usd, m.right_usd, m.matched_usd))}</td>
                     <td className="num pos">
                       {fmt(m.bdx_amount)} {c}
                       <div className="muted small">{fmtUsd(m.bonus_usd)} at {fmtPrice(m.bdx_price)}</div>

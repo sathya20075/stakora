@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { COIN, fmtBdx, fmtDay, fmtUsd, fromUnits, toUnits } from '../coin.js';
+import { fmtCalendarDay, unmatchedNote } from '../matching.js';
+import { COIN, fmtBdx, fmtUsd, fromUnits, toUnits } from '../coin.js';
 
 const SIDES = [
   { key: 'left', label: 'Left', css: 'var(--series-left)' },
@@ -98,11 +99,14 @@ export default function BusinessThisMonth() {
           <div className="business-side-label">Matching bonus ({data.matching_rate_percent}%)</div>
           <div className="business-usd">{model.qualifies ? fmtUsd(model.expected) : '—'}</div>
           <div className="muted small">
-            {model.qualifies ? `Of the smaller side · paid in ${c} after ${fmtDay(model.paidAfter)}` : 'Needs business on both sides'}
+            {model.qualifies ? `Of the smaller side · paid in ${c} from ${fmtCalendarDay(model.paidAfter)}` : 'Needs business on both sides'}
           </div>
         </div>
       </div>
 
+      {unmatchedNote(model.left.usd, model.right.usd, model.monthName.split(' ')[0]) && (
+        <p className="small reset-note">{unmatchedNote(model.left.usd, model.right.usd, model.monthName.split(' ')[0])}</p>
+      )}
       <div className="row spread business-chart-head">
         <div className="legend" aria-hidden="true">
           {SIDES.map((s) => <span key={s.key}><span className="swatch" style={{ background: s.css }} />{s.label}</span>)}

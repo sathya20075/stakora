@@ -836,3 +836,6 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
   .summary-table .summary-note { max-width: none; }
   .summary-table .party { display: block; margin-left: 1.85rem; }
 }
+
+/* Matching bonus: unmatched business resets at the month's end */
+.reset-note { margin: .5rem 0 0; padding: .45rem .65rem; border-radius: 8px; background: color-mix(in srgb, var(--amber, #b7791f) 12%, transparent); color: var(--text); line-height: 1.4; }
