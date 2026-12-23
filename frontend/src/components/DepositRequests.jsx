@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin } from '../coin.js';
 import { ProofButton } from './DepositProof.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { isSuperAdmin } from '../roles.js';
 
 const FILTERS = [
   ['pending', 'Pending'],
@@ -29,6 +31,8 @@ export default function DepositRequests() {
   const [approving, setApproving] = useState({ id: '', amount: '' });
   const [rejecting, setRejecting] = useState({ id: '', reason: '' });
   const [showSettings, setShowSettings] = useState(false);
+  const { user } = useAuth();
+  const canEditSettings = isSuperAdmin(user); // the central address: Super Admin only
   const c = COIN.symbol;
 
   const load = useCallback(() => {
@@ -77,15 +81,15 @@ export default function DepositRequests() {
         <h2>Deposit requests</h2>
         <div className="row wrap">
           {info && <span className="muted small">{info.pending_count} pending · {fmtCoin(info.pending_amount)} {c} · {fmtCoin(info.approved_total)} {c} credited all time</span>}
-          <button className="btn small" onClick={() => setShowSettings((v) => !v)}>{showSettings ? 'Hide settings' : 'Deposit settings'}</button>
+          {canEditSettings && <button className="btn small" onClick={() => setShowSettings((v) => !v)}>{showSettings ? 'Hide settings' : 'Deposit settings'}</button>}
           <button className="btn small" onClick={load}>Refresh</button>
         </div>
       </div>
 
       {info && !info.settings.enabled && (
-        <div className="alert error">Deposits are closed: users cannot submit requests. Open them in Deposit settings.</div>
+        <div className="alert error">Deposits are closed: users cannot submit requests. {canEditSettings ? 'Open them in Deposit settings.' : 'Only the Super Admin can open them.'}</div>
       )}
-      {showSettings && info && <DepositSettings info={info} onSaved={load} />}
+      {canEditSettings && showSettings && info && <DepositSettings info={info} onSaved={load} />}
 
       <div className="row wrap spread">
         <div className="tabs pills">

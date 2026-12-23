@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fmtPrice } from '../coin.js';
 import { XLogo } from './Logo.jsx';
+import { isAdmin as hasAdmin, isSuperAdmin, roleLabel } from '../roles.js';
 
 // Simple line icons (24x24, stroke = currentColor).
 const ICONS = {
@@ -62,7 +63,7 @@ export default function Layout() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [price, setPrice] = useState(null);
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = hasAdmin(user);
 
   // Close the mobile menu after navigating.
   useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
@@ -100,7 +101,7 @@ export default function Layout() {
           ))}
           {isAdmin && (
             <>
-              <div className="side-label">Admin</div>
+              <div className="side-label">{roleLabel(user.role)}</div>
               {ADMIN_TABS.map((t) => (
                 <Link key={t.tab} to={`/admin?tab=${encodeURIComponent(t.tab)}`}
                   className={currentTab === t.tab ? 'active' : ''} aria-current={currentTab === t.tab ? 'page' : undefined}>
@@ -122,6 +123,7 @@ export default function Layout() {
             <div className="user-meta">
               <div title={name}>{name}</div>
               <span>{user?.crypto_id || user?.email}</span>
+              {isAdmin && <span className={`role-chip ${isSuperAdmin(user) ? 'super' : ''}`}>{roleLabel(user.role)}</span>}
             </div>
             <button type="button" className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">
               <Icon name="logout" />

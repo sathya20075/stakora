@@ -13,6 +13,7 @@ import BonusSummary from '../components/BonusSummary.jsx';
 import TeamBonus from '../components/TeamBonus.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import { BUCKETS } from '../components/WalletBalances.jsx';
+import { isSuperAdmin, roleLabel } from '../roles.js';
 import { COIN, fmtCoin, fmtDay, fmtUsd, fromUnits, mulInt, monthlyReward, addDec, rateLabel, toUnits } from '../coin.js';
 
 import { ADMIN_TABS } from '../components/Layout.jsx';
@@ -204,26 +205,33 @@ function Users() {
                     <td className="mono">{u.username || '—'}</td>
                     <td className="mono">{u.crypto_id}</td>
                     <td>{u.email}</td>
-                    <td>{u.role}</td>
+                    <td>{u.role === 'user' ? roleLabel(u.role) : <span className={`role-chip ${u.role === 'super_admin' ? 'super' : ''}`}>{roleLabel(u.role)}</span>}</td>
                     <td><span className={`badge ${u.status}`}>{u.status}</span></td>
                     <td>{fmtDate(u.created_at)}</td>
                     <td className="actions">
                       <button className="btn small" onClick={() => setSelected(u.id)}>Details</button>
-                      {u.id !== me.id && (
-                        <>
-                          <button
-                            className={`btn small ${u.status === 'active' ? 'danger' : ''}`}
-                            onClick={() => update(u.id, { status: u.status === 'active' ? 'blocked' : 'active' })}
-                          >
-                            {u.status === 'active' ? 'Block' : 'Unblock'}
-                          </button>
-                          <button
-                            className="btn small ghost"
-                            onClick={() => update(u.id, { role: u.role === 'admin' ? 'user' : 'admin' })}
-                          >
-                            {u.role === 'admin' ? 'Revoke admin' : 'Make admin'}
-                          </button>
-                        </>
+                      {/* Admins manage users; only the Super Admin manages admins and grants
+                          or revokes admin. The Super Admin account is not editable here. */}
+                      {u.id !== me.id && u.role !== 'super_admin' && (u.role === 'user' || isSuperAdmin(me)) && (
+                        <button
+                          className={`btn small ${u.status === 'active' ? 'danger' : ''}`}
+                          onClick={() => update(u.id, { status: u.status === 'active' ? 'blocked' : 'active' })}
+                        >
+                          {u.status === 'active' ? 'Block' : 'Unblock'}
+                        </button>
+                      )}
+                      {u.id !== me.id && u.role !== 'super_admin' && isSuperAdmin(me) && (
+                        <button
+                          className="btn small ghost"
+                          onClick={() => {
+                            const grant = u.role !== 'admin';
+                            if (window.confirm(grant ? `Give ${u.full_name} admin access?` : `Remove admin access from ${u.full_name}?`)) {
+                              update(u.id, { role: grant ? 'admin' : 'user' });
+                            }
+                          }}
+                        >
+                          {u.role === 'admin' ? 'Revoke admin' : 'Make admin'}
+                        </button>
                       )}
                     </td>
                   </tr>

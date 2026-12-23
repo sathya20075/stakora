@@ -144,8 +144,12 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "status must be active or blocked")
 		return
 	}
-	if req.Role != nil && *req.Role != "user" && *req.Role != "admin" {
+	if req.Role != nil && *req.Role != roleUser && *req.Role != roleAdmin {
 		writeError(w, http.StatusBadRequest, "role must be user or admin")
+		return
+	}
+	if req.Role != nil && actor.Role != roleSuperAdmin {
+		writeError(w, http.StatusForbidden, "only the Super Admin can grant or revoke admin access")
 		return
 	}
 	ctx := r.Context()
@@ -155,6 +159,26 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Admin accounts are managed by the Super Admin only; the Super Admin
+	// itself is set with SUPER_ADMIN_EMAIL and cannot be changed here.
+	var targetRole string
+	err = tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&targetRole)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err != nil {
+		serverError(w, err, "load user")
+		return
+	}
+	switch {
+	case targetRole == roleSuperAdmin:
+		writeError(w, http.StatusForbidden, "the Super Admin account cannot be changed in the app")
+		return
+	case targetRole == roleAdmin && actor.Role != roleSuperAdmin:
+		writeError(w, http.StatusForbidden, "only the Super Admin can manage admin accounts")
+		return
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE users SET status = COALESCE($2::text, status), role = COALESCE($3::text, role),
 		       gov_id_exempt = COALESCE($4::boolean, gov_id_exempt), updated_at = now()

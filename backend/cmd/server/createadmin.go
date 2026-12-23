@@ -120,7 +120,7 @@ func createAdmin(ctx context.Context, pool *pgxpool.Pool, email string) (string,
 		return "", "", "", err
 	default:
 		_, err = tx.Exec(ctx, `
-			UPDATE users SET role = 'admin', password_hash = $2, failed_logins = 0, locked_until = NULL, updated_at = now()
+			UPDATE users SET role = CASE WHEN role = 'super_admin' THEN role ELSE 'admin' END, password_hash = $2, failed_logins = 0, locked_until = NULL, updated_at = now()
 			WHERE id = $1`, id, hash)
 		if err == nil {
 			// The old password no longer works: sign out existing sessions.

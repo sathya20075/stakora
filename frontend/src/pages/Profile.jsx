@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
 import PhoneInput from '../components/PhoneInput.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
+import { roleLabel } from '../roles.js';
 
 export default function Profile() {
   const { user, reloadUser, applySession } = useAuth();
@@ -77,7 +78,7 @@ export default function Profile() {
 
           <dl className="meta">
             <dt>Crypto ID</dt><dd className="mono">{user.crypto_id}</dd>
-            <dt>Role</dt><dd>{user.role}</dd>
+            <dt>Role</dt><dd>{roleLabel(user.role)}</dd>
             <dt>Google linked</dt><dd>{user.google_linked ? 'Yes' : 'No'}</dd>
             <dt>Email verified</dt><dd>{user.email_verified ? 'Yes' : 'No'}</dd>
             <dt>Date of birth</dt><dd>{user.date_of_birth || '—'}</dd>

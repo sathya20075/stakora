@@ -47,7 +47,7 @@ func main() {
 	}
 
 	if *promote != "" {
-		tag, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE email = $1`, strings.ToLower(strings.TrimSpace(*promote)))
+		tag, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE email = $1 AND role = 'user'`, strings.ToLower(strings.TrimSpace(*promote)))
 		if err != nil || tag.RowsAffected() == 0 {
 			slog.Error("promote-admin failed (user not found, or 2 admins already exist)", "email", *promote, "err", err)
 			os.Exit(1)
@@ -75,6 +75,7 @@ func main() {
 	}
 
 	srv.PromoteBootstrapAdmins(ctx)
+	srv.PromoteSuperAdmin(ctx)
 	go srv.RunMaintenance(ctx)
 	go srv.RunChainDeposits(ctx)
 

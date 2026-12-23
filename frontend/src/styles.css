@@ -417,3 +417,9 @@ input[type='file'] { padding: .5rem; background: var(--tint); cursor: pointer; }
 .shot-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
 .proof-modal { max-width: 900px; }
 .proof-img { display: block; max-width: 100%; max-height: 70vh; margin: .6rem auto; border: 1px solid var(--border); border-radius: 10px; }
+/* Admin / Super Admin role labels */
+.role-chip { display: inline-block; font-size: .7rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent-2); white-space: nowrap; }
+.role-chip.super { background: #FBF0C9; color: #7A5600; }
+.user-meta .role-chip { margin-top: .2rem; }
+.user-meta span { display: block; }
+.user-meta span.role-chip { display: inline-block; }

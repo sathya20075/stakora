@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { profileComplete } from '../pages/CompleteProfile.jsx';
+import { isAdmin } from '../roles.js';
 
 // UI-level gate only; every API route is independently authorised on the server.
 // Only registered, signed-in users get through. Users missing a username or
@@ -12,7 +13,7 @@ export default function ProtectedRoute({ adminOnly = false, allowIncomplete = fa
 
   if (loading) return <div className="center-screen">Loading…</div>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (adminOnly && user.role !== 'admin') return <Navigate to="/" replace />;
+  if (adminOnly && !isAdmin(user)) return <Navigate to="/" replace />;
   if (!adminOnly && !allowIncomplete && !profileComplete(user)) return <Navigate to="/complete-profile" replace />;
   return <Outlet />;
 }

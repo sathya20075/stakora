@@ -123,6 +123,7 @@ In the Railway dashboard, open the backend service:
   | `JWT_SECRET` | new random value, **not** your local one |
   | `ENCRYPTION_KEY` | new 64-hex value; back it up, because losing it makes government ID data unreadable |
   | `ADMIN_EMAILS` | your email |
+  | `SUPER_ADMIN_EMAIL` | the one account that is Super Admin (grants/revokes admin, manages admins, deposit settings); change it to hand the role over |
 
 - **Settings → Networking → Generate Domain**, then check that `https://<api>.up.railway.app/api/health` returns `ok`.
 

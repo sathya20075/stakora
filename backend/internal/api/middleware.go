@@ -51,10 +51,31 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// Roles: user < admin < super_admin. The Super Admin can do everything an
+// admin can; a few actions are for the Super Admin only.
+const (
+	roleUser       = "user"
+	roleAdmin      = "admin"
+	roleSuperAdmin = "super_admin"
+)
+
+// isAdminRole reports whether a role has admin access (admin or Super Admin).
+func isAdminRole(role string) bool { return role == roleAdmin || role == roleSuperAdmin }
+
 func (s *Server) requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if currentUser(r).Role != "admin" {
+		if !isAdminRole(currentUser(r).Role) {
 			writeError(w, http.StatusForbidden, "admin access required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requireSuperAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if currentUser(r).Role != roleSuperAdmin {
+			writeError(w, http.StatusForbidden, "only the Super Admin can do this")
 			return
 		}
 		next.ServeHTTP(w, r)

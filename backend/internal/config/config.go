@@ -25,11 +25,14 @@ type Config struct {
 	// ProxyHops = number of trusted reverse proxies in front of the app.
 	// 0: use the TCP peer address. 1: our own proxy (e.g. Railway edge).
 	// 2: Vercel rewrite -> Railway edge -> app.
-	ProxyHops      int
-	AdminEmails    []string // promoted to admin automatically (bootstrap)
-	DBMaxConns     int32
-	AuthRatePerMin float64 // per-IP limit on login/register/OAuth
-	APIRatePerMin  float64 // per-IP limit on all requests
+	ProxyHops   int
+	AdminEmails []string // promoted to admin automatically (bootstrap)
+	// SuperAdminEmail is the one account made Super Admin at startup. The role
+	// can only be handed over by changing this setting, never from the app.
+	SuperAdminEmail string
+	DBMaxConns      int32
+	AuthRatePerMin  float64 // per-IP limit on login/register/OAuth
+	APIRatePerMin   float64 // per-IP limit on all requests
 
 	GoogleClientID     string
 	GoogleClientSecret string
@@ -78,6 +81,8 @@ func Load() (*Config, error) {
 			c.AdminEmails = append(c.AdminEmails, e)
 		}
 	}
+
+	c.SuperAdminEmail = strings.ToLower(strings.TrimSpace(get("SUPER_ADMIN_EMAIL", "")))
 
 	maxConns, err := strconv.Atoi(get("DB_MAX_CONNS", "25"))
 	if err != nil || maxConns < 2 || maxConns > 500 {

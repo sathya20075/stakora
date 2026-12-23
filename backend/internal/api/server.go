@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -75,7 +76,7 @@ func (s *Server) PromoteBootstrapAdmins(ctx context.Context) {
 	// promotion must not block the others.
 	for _, email := range s.cfg.AdminEmails {
 		tag, err := s.db.Exec(ctx,
-			`UPDATE users SET role = 'admin', updated_at = now() WHERE email = $1 AND role <> 'admin'`, email)
+			`UPDATE users SET role = 'admin', updated_at = now() WHERE email = $1 AND role = 'user'`, email)
 		if isMaxAdminsError(err) {
 			slog.Warn("bootstrap admin skipped: only 2 admins are allowed", "email", email)
 			continue
@@ -88,6 +89,60 @@ func (s *Server) PromoteBootstrapAdmins(ctx context.Context) {
 			slog.Info("bootstrap admin promoted", "email", email)
 		}
 	}
+}
+
+// PromoteSuperAdmin makes the SUPER_ADMIN_EMAIL account the Super Admin, called
+// at startup. If another account held the role, it goes back to an ordinary
+// user (the new Super Admin can make it an admin again). Unset: no change.
+func (s *Server) PromoteSuperAdmin(ctx context.Context) {
+	email := s.cfg.SuperAdminEmail
+	if email == "" {
+		return
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		slog.Error("super admin", "err", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var id, role string
+	err = tx.QueryRow(ctx, `SELECT id::text, role FROM users WHERE email = $1 FOR UPDATE`, email).Scan(&id, &role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		slog.Warn("SUPER_ADMIN_EMAIL: no account with that email yet", "email", email)
+		return
+	}
+	if err != nil {
+		slog.Error("super admin", "err", err)
+		return
+	}
+	if role == roleSuperAdmin {
+		return
+	}
+	var previous []string
+	rows, err := tx.Query(ctx, `UPDATE users SET role = 'user', updated_at = now()
+		WHERE role = 'super_admin' AND id <> $1 RETURNING id::text`, id)
+	if err == nil {
+		for rows.Next() {
+			var p string
+			if rows.Scan(&p) == nil {
+				previous = append(previous, p)
+			}
+		}
+		rows.Close()
+		err = rows.Err()
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE users SET role = 'super_admin', updated_at = now() WHERE id = $1`, id)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		slog.Error("super admin", "err", err)
+		return
+	}
+	slog.Info("Super Admin set from SUPER_ADMIN_EMAIL", "email", email)
+	s.audit(ctx, "", "system.super_admin_set", id, map[string]any{"from_role": role, "previous_super_admins": previous}, "")
 }
 
 // RunMaintenance periodically purges expired refresh tokens so the table stays
@@ -131,6 +186,7 @@ func (s *Server) Routes() http.Handler {
 
 	authed := func(h http.HandlerFunc) http.Handler { return s.requireAuth(h) }
 	admin := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireAdmin(h)) }
+	superAdmin := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireSuperAdmin(h)) }
 	limited := func(h http.HandlerFunc) http.Handler { return s.authLimiter.Middleware(h) }
 	// Money-moving actions additionally require a government ID on file.
 	verified := func(h http.HandlerFunc) http.Handler { return s.requireAuth(s.requireIdentity(h)) }
@@ -224,7 +280,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/deposits/{id}/reject", admin(s.handleAdminRejectDeposit))
 	mux.Handle("GET /api/admin/deposits/settings", admin(s.handleAdminGetDepositSettings))
 	mux.Handle("GET /api/admin/deposits/by-user", admin(s.handleAdminDepositsByUser))
-	mux.Handle("PUT /api/admin/deposits/settings", admin(s.handleAdminUpdateDepositSettings))
+	mux.Handle("PUT /api/admin/deposits/settings", superAdmin(s.handleAdminUpdateDepositSettings)) // the central address
 	mux.Handle("GET /api/admin/audit-logs", admin(s.handleAdminAuditLogs))
 	mux.Handle("GET /api/admin/settings/welcome-bonus", admin(s.handleAdminGetWelcomeBonus))
 	mux.Handle("PUT /api/admin/settings/welcome-bonus", admin(s.handleAdminUpdateWelcomeBonus))
