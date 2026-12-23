@@ -33,6 +33,8 @@ type userDTO struct {
 	Username      *string   `json:"username"`
 	Email         string    `json:"email"`
 	FullName      string    `json:"full_name"`
+	FirstName     *string   `json:"first_name"`
+	LastName      *string   `json:"last_name"`
 	Phone         *string   `json:"phone"`
 	Role          string    `json:"role"`
 	Status        string    `json:"status"`
@@ -60,7 +62,7 @@ type authResponse struct {
 func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, error) {
 	u := &userDTO{}
 	err := q.QueryRow(ctx, `
-		SELECT u.id::text, u.crypto_id, u.username, u.email, u.full_name, u.phone, u.role, u.status, u.email_verified,
+		SELECT u.id::text, u.crypto_id, u.username, u.email, u.full_name, u.first_name, u.last_name, u.phone, u.role, u.status, u.email_verified,
 		       u.password_hash IS NOT NULL, u.google_sub IS NOT NULL,
 		       u.country,
 		       sp.username, u.sponsor_id IS NOT NULL,
@@ -69,7 +71,7 @@ func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, err
 		LEFT JOIN users sp ON sp.id = u.sponsor_id
 		LEFT JOIN users pp ON pp.id = u.placement_parent_id
 		WHERE u.id = $1`, id).
-		Scan(&u.ID, &u.CryptoID, &u.Username, &u.Email, &u.FullName, &u.Phone, &u.Role, &u.Status, &u.EmailVerified,
+		Scan(&u.ID, &u.CryptoID, &u.Username, &u.Email, &u.FullName, &u.FirstName, &u.LastName, &u.Phone, &u.Role, &u.Status, &u.EmailVerified,
 			&u.HasPassword, &u.GoogleLinked, &u.Country,
 			&u.Sponsor, &u.HasSponsor, &u.DateOfBirth, &u.PlacedUnder, &u.PlacementSide, &u.CreatedAt)
 	return u, err

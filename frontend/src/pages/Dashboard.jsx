@@ -63,7 +63,7 @@ export default function Dashboard() {
       <Watermark />
       <div className="page-head">
         <div>
-          <h1>{greeting}, {user.full_name.split(' ')[0]}</h1>
+          <h1>{greeting}, {user.first_name || user.username || (user.full_name || '').split(' ')[0]}</h1>
           <p className="row wrap id-line muted">
             <span>Here is your wallet and staking at a glance.</span>
             {user.username && <span>@{user.username}</span>}

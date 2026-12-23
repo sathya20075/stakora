@@ -6,7 +6,7 @@ import PhoneInput from '../components/PhoneInput.jsx';
 import UsernameField from '../components/UsernameField.jsx';
 import { PUBLIC_SITE_URL } from '../platform.js';
 
-const EMPTY = { username: '', email: '', password: '', confirm: '', dob: '', phone: '' };
+const EMPTY = { firstName: '', lastName: '', username: '', email: '', password: '', confirm: '', dob: '', phone: '' };
 
 function passwordIssues(pw) {
   const issues = [];
@@ -89,6 +89,8 @@ export default function AddUser() {
       const res = await api('/me/downline', {
         method: 'POST',
         body: {
+          first_name: form.firstName.trim(),
+          last_name: form.lastName.trim(),
           username: form.username,
           email: form.email,
           password: form.password,
@@ -174,6 +176,16 @@ export default function AddUser() {
         )}
 
         <h2>2. User details</h2>
+        <div className="grid two compact">
+          <label>
+            First name
+            <input autoComplete="off" required maxLength={50} value={form.firstName} onChange={set('firstName')} />
+          </label>
+          <label>
+            Last name
+            <input autoComplete="off" required maxLength={50} value={form.lastName} onChange={set('lastName')} />
+          </label>
+        </div>
         <UsernameField suggest value={form.username} onChange={(v) => setForm({ ...form, username: v })} hint="The user signs in with this username or their email. It can't be changed later." />
         <label>
           Email ID

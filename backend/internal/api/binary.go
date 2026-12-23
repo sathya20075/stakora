@@ -105,6 +105,8 @@ func (s *Server) handlePlacementPreview(w http.ResponseWriter, r *http.Request) 
 
 type addDownlineReq struct {
 	Username         string `json:"username"`
+	FirstName        string `json:"first_name"`
+	LastName         string `json:"last_name"`
 	Email            string `json:"email"`
 	Password         string `json:"password"`
 	ConfirmPassword  string `json:"confirm_password"`
@@ -148,6 +150,15 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	}
 	username := normalizeUsername(req.Username)
 	if msg := validateUsername(username); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	firstName, lastName := cleanPersonName(req.FirstName), cleanPersonName(req.LastName)
+	if msg := personNameProblem("first name", firstName); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	if msg := personNameProblem("last name", lastName); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
@@ -226,12 +237,12 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	// 6: create the account.
 	var newID, cryptoID string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO users (username, email, password_hash, full_name, phone, date_of_birth,
+		INSERT INTO users (username, email, password_hash, full_name, first_name, last_name, phone, date_of_birth,
 		                   sponsor_id, sponsor_set_at, created_by,
 		                   placement_parent_id, placement_side, placed_at)
-		VALUES ($1, $2, $3, $1, $4, $5, $6, now(), $6, $7, $8, now())
+		VALUES ($1, $2, $3, $9 || ' ' || $10, $9, $10, $4, $5, $6, now(), $6, $7, $8, now())
 		RETURNING id::text, crypto_id`,
-		username, email, hash, phone, dob, creator, place.ParentID, side).Scan(&newID, &cryptoID)
+		username, email, hash, phone, dob, creator, place.ParentID, side, firstName, lastName).Scan(&newID, &cryptoID)
 	switch {
 	case isUniqueViolationOn(err, usernameConstraint):
 		writeError(w, http.StatusConflict, usernameTakenMsg)

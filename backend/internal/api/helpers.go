@@ -136,6 +136,56 @@ func validName(n string) bool {
 	return l >= 2 && l <= 100
 }
 
+// cleanPersonName trims a first or last name and collapses inner spaces.
+func cleanPersonName(n string) string { return strings.Join(strings.Fields(n), " ") }
+
+// personNameProblem checks a cleaned first or last name: 1-50 characters of
+// letters (any language), spaces, apostrophes, hyphens or dots, with at least
+// one letter. Returns a user-facing message, or "".
+func personNameProblem(field, n string) string {
+	if n == "" {
+		return field + " is required"
+	}
+	if utf8.RuneCountInString(n) > 50 {
+		return field + " must be at most 50 characters"
+	}
+	letter := false
+	for _, c := range n {
+		switch {
+		case unicode.IsLetter(c) || unicode.Is(unicode.Mn, c) || unicode.Is(unicode.Mc, c):
+			letter = true
+		case c == ' ' || c == '\'' || c == '-' || c == '.' || c == '\u2019':
+		default:
+			return field + " can only contain letters, spaces, apostrophes, hyphens and dots"
+		}
+	}
+	if !letter {
+		return field + " must contain a letter"
+	}
+	return ""
+}
+
+// deref returns *p, or "" when p is nil.
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// splitFullName splits an old-style single full name into first and last.
+func splitFullName(full string) (string, *string) {
+	parts := strings.Fields(full)
+	if len(parts) == 0 {
+		return "", nil
+	}
+	if len(parts) == 1 {
+		return parts[0], nil
+	}
+	last := strings.Join(parts[1:], " ")
+	return parts[0], &last
+}
+
 func normalizeEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
 
 // normalizePhone removes spaces, dashes, dots and brackets: "+91 98765-43210" -> "+919876543210".

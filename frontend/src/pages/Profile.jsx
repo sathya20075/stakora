@@ -29,7 +29,15 @@ function showCountry(v) {
 
 export default function Profile() {
   const { user, reloadUser, applySession } = useAuth();
-  const [profile, setProfile] = useState({ full_name: user.full_name, phone: user.phone || '' });
+  // Older accounts may have no first/last name yet: start from their full name.
+  const [profile, setProfile] = useState(() => {
+    const [f = '', ...rest] = (user.first_name ? [] : (user.full_name || '').trim().split(/\s+/));
+    return {
+      first_name: user.first_name ?? (user.full_name === user.username ? '' : f),
+      last_name: user.last_name ?? (user.full_name === user.username ? '' : rest.join(' ')),
+      phone: user.phone || '',
+    };
+  });
   const [pw, setPw] = useState({ current_password: '', new_password: '', confirm: '' });
   const [msg, setMsg] = useState(null);
   const [pwMsg, setPwMsg] = useState(null);
@@ -38,7 +46,7 @@ export default function Profile() {
     e.preventDefault();
     setMsg(null);
     try {
-      await api('/me', { method: 'PATCH', body: profile });
+      await api('/me', { method: 'PATCH', body: { first_name: profile.first_name.trim(), last_name: profile.last_name.trim(), phone: profile.phone } });
       await reloadUser();
       setMsg({ type: 'success', text: 'Profile updated' });
     } catch (err) {
@@ -66,7 +74,8 @@ export default function Profile() {
   const side = user.placement_side === 'L' ? 'Left' : user.placement_side === 'R' ? 'Right' : '';
   const name = user.full_name || user.username || user.email;
   const info = [
-    { label: 'Full name', value: user.full_name || '—' },
+    { label: 'First name', value: user.first_name || '—' },
+    { label: 'Last name', value: user.last_name || '—' },
     { label: 'Username', value: user.username ? `@${user.username}` : '—' },
     { label: 'Email', value: user.email, badge: user.email_verified ? ['verified', 'Verified'] : ['pending', 'Not verified'] },
     { label: 'Mobile number', value: showPhone(user.phone) },
@@ -112,16 +121,28 @@ export default function Profile() {
           <h2>Edit details</h2>
           <p className="muted small">You can change your name and mobile number here. The other details above are fixed after sign-up.</p>
           {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-          <label>
-            Full name
-            <input
-              required
-              minLength={2}
-              maxLength={100}
-              value={profile.full_name}
-              onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
-            />
-          </label>
+          <div className="grid two compact">
+            <label>
+              First name
+              <input
+                required
+                maxLength={50}
+                autoComplete="given-name"
+                value={profile.first_name}
+                onChange={(e) => setProfile({ ...profile, first_name: e.target.value })}
+              />
+            </label>
+            <label>
+              Last name
+              <input
+                required
+                maxLength={50}
+                autoComplete="family-name"
+                value={profile.last_name}
+                onChange={(e) => setProfile({ ...profile, last_name: e.target.value })}
+              />
+            </label>
+          </div>
           <PhoneInput
             label="Mobile number"
             value={profile.phone}

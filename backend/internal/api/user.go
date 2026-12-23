@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
 
 	"makeadeal/internal/security"
@@ -19,8 +18,10 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateMeReq struct {
-	FullName *string `json:"full_name"`
-	Phone    *string `json:"phone"`
+	FirstName *string `json:"first_name"`
+	LastName  *string `json:"last_name"`
+	FullName  *string `json:"full_name"` // older app versions: split into first + last
+	Phone     *string `json:"phone"`
 }
 
 func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
@@ -28,13 +29,37 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.FullName != nil {
-		n := strings.TrimSpace(*req.FullName)
+	// nil = leave unchanged. clearLast: an old-style one-word full name removes the last name.
+	var first, last *string
+	clearLast := false
+	switch {
+	case req.FirstName != nil || req.LastName != nil:
+		f, l := cleanPersonName(deref(req.FirstName)), cleanPersonName(deref(req.LastName))
+		if msg := personNameProblem("first name", f); msg != "" {
+			writeError(w, http.StatusBadRequest, msg)
+			return
+		}
+		if msg := personNameProblem("last name", l); msg != "" {
+			writeError(w, http.StatusBadRequest, msg)
+			return
+		}
+		first, last = &f, &l
+	case req.FullName != nil:
+		n := cleanPersonName(*req.FullName)
 		if !validName(n) {
 			writeError(w, http.StatusBadRequest, "full name must be 2-100 characters")
 			return
 		}
-		req.FullName = &n
+		f, l := splitFullName(n)
+		first, last, clearLast = &f, l, l == nil
+	}
+	var full *string
+	if first != nil {
+		n := *first
+		if last != nil {
+			n += " " + *last
+		}
+		full = &n
 	}
 	if req.Phone != nil {
 		p := normalizePhone(*req.Phone)
@@ -49,9 +74,11 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	_, err := s.db.Exec(ctx, `
 		UPDATE users SET
 		  full_name  = COALESCE($2::text, full_name),
+		  first_name = COALESCE($4::text, first_name),
+		  last_name  = CASE WHEN $6::boolean THEN NULL ELSE COALESCE($5::text, last_name) END,
 		  phone      = CASE WHEN $3::text IS NULL THEN phone ELSE NULLIF($3::text, '') END,
 		  updated_at = now()
-		WHERE id = $1`, id, req.FullName, req.Phone)
+		WHERE id = $1`, id, full, req.Phone, first, last, clearLast)
 	if isUniqueViolationOn(err, "users_phone_key") {
 		writeError(w, http.StatusConflict, "this phone number is already registered to another account")
 		return
