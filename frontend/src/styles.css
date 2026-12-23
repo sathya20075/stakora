@@ -782,3 +782,21 @@ td.actions > * + * { margin-left: .35rem; }
 .otp-input { font-family: ui-monospace, Consolas, monospace; font-size: 1.5rem; letter-spacing: .5em; text-align: center; padding-left: .5em; }
 .link-btn { background: none; border: 0; padding: 0; min-height: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .link-btn:disabled { opacity: .5; cursor: default; }
+
+/* nexus.vin: where staking goes */
+.nexus-link { display: inline-flex; align-items: center; gap: .4rem; }
+.nexus-link svg { flex: none; }
+a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.lp-nexus-line { margin: 1rem 0 0; font-size: .95rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.lp-nexus { display: flex; align-items: center; gap: 1.25rem; padding: 1.5rem 1.75rem; border-left: 4px solid var(--accent); }
+.lp-nexus-icon { flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 1.5rem; color: var(--accent); background: var(--accent-soft); }
+.lp-nexus-text { flex: 1; min-width: 0; }
+.lp-nexus-text h2 { margin: 0 0 .3rem; }
+.lp-nexus-text p { margin: 0; }
+.lp-nexus-btn { flex: none; min-height: 48px; padding: 0 1.3rem; }
+@media (max-width: 720px) {
+  .lp-nexus { flex-direction: column; align-items: flex-start; text-align: left; }
+  .lp-nexus-btn { width: 100%; justify-content: center; }
+}
+.lp-nav .brand { white-space: nowrap; }
+@media (max-width: 480px) { .lp-nexus-nav .nexus-label { display: none; } .lp-nexus-nav { padding: 0 .55rem; } }

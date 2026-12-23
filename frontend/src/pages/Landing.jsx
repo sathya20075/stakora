@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { addDec, fmtPrice, fmtUsd, monthlyReward, mulInt, toUnits } from '../coin.js';
 import { XLogo } from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import NexusLink from '../components/NexusLink.jsx';
 
 const STEPS = [
   { n: 1, title: 'Get your account', text: 'Accounts are opened by a Make A Deal administrator. Ask your sponsor for your username and password.' },
@@ -63,6 +64,7 @@ export default function Landing() {
             <a href="#earn">Earnings</a>
           </nav>
           <div className="lp-nav-actions">
+            <NexusLink className="btn small lp-nexus-nav" label="nexus.vin" ariaLabel="nexus.vin: where your stake goes (opens in a new tab)" />
             <ThemeToggle />
             {!loading && (user ? <Link to="/" className="btn small primary">Dashboard</Link> : <Link to="/login" className="btn small primary">Sign in &amp; enjoy</Link>)}
           </div>
@@ -83,6 +85,9 @@ export default function Landing() {
                 {cta}
                 <a href="#plans" className="btn lp-cta">See the plans</a>
               </div>
+              <p className="lp-nexus-line">
+                Your stake goes to Nexus <NexusLink className="link-inline" label="Visit nexus.vin" />
+              </p>
               {!user && (
                 <ul className="lp-perks" aria-label="Member benefits">
                   <li>Monthly rewards in {c}</li>
@@ -142,6 +147,21 @@ export default function Landing() {
                   </article>
                 );
               })}
+            </div>
+          </div>
+        </section>
+
+        <section id="nexus" className="lp-section">
+          <div className="lp-wrap">
+            <div className="card lp-nexus">
+              <div className="lp-nexus-icon" aria-hidden="true">N</div>
+              <div className="lp-nexus-text">
+                <h2>Where your stake goes</h2>
+                <p className="muted">
+                  {c} staked through Make A Deal is directed to Nexus. Visit their site to see for yourself where your staking investment goes.
+                </p>
+              </div>
+              <NexusLink className="btn primary lp-nexus-btn" label="Visit nexus.vin" />
             </div>
           </div>
         </section>

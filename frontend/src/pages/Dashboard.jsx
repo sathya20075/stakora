@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import NexusLink from '../components/NexusLink.jsx';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, addDec, fmtUsd } from '../coin.js';
@@ -86,6 +87,7 @@ export default function Dashboard() {
           <div className="hero-actions">
             <Link to="/deposit" className="btn primary">↓ Deposit</Link>
             <Link to="/staking" className="btn">＋ Stake</Link>
+            <NexusLink className="btn ghost" label="Where your stake goes" />
           </div>
         </div>
         <dl className="hero-stats">
