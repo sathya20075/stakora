@@ -3,9 +3,30 @@ import { useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { maskGovId } from '../components/IdentityFields.jsx';
-import PhoneInput from '../components/PhoneInput.jsx';
+import PhoneInput, { splitPhone } from '../components/PhoneInput.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import { roleLabel } from '../roles.js';
+
+// "+919876543210" -> "+91 9876543210"
+function showPhone(v) {
+  if (!v) return '—';
+  const [code, num] = splitPhone(v);
+  return `${code} ${num}`;
+}
+
+// "1990-05-14" -> "14 May 1990" (read as a calendar date, no time zone shift)
+function showDate(v) {
+  if (!v) return '—';
+  const [y, m, d] = String(v).slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return v;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+// "IN" -> "India"
+function showCountry(v) {
+  if (!v) return '—';
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(v.toUpperCase()) || v; } catch { return v; }
+}
 
 export default function Profile() {
   const { user, reloadUser, applySession } = useAuth();
@@ -43,22 +64,56 @@ export default function Profile() {
     }
   };
 
+  const side = user.placement_side === 'L' ? 'Left' : user.placement_side === 'R' ? 'Right' : '';
+  const name = user.full_name || user.username || user.email;
+  const info = [
+    { label: 'Full name', value: user.full_name || '—' },
+    { label: 'Username', value: user.username ? `@${user.username}` : '—' },
+    { label: 'Email', value: user.email, badge: user.email_verified ? ['verified', 'Verified'] : ['pending', 'Not verified'] },
+    { label: 'Mobile number', value: showPhone(user.phone) },
+    { label: 'Date of birth', value: showDate(user.date_of_birth) },
+    { label: 'Country', value: showCountry(user.country) },
+    { label: 'Crypto ID', value: user.crypto_id, mono: true },
+    { label: 'Government ID', value: maskGovId(user.gov_id_last4), mono: true },
+    { label: 'Sponsor', value: user.sponsor_username ? `@${user.sponsor_username}` : '—' },
+    { label: 'Placed under', value: user.placed_under ? `@${user.placed_under} · ${side} side` : '—' },
+    { label: 'Google sign-in', value: user.google_linked ? 'Linked' : 'Not linked' },
+    { label: 'Member since', value: fmtDate(user.created_at) },
+  ];
+
   return (
     <div className="page">
       <Watermark />
       <h1 className="page-title"><XLogo size={34} /> Profile</h1>
-      <div className="grid two">
+
+      <section className="card profile-info">
+        <div className="profile-head">
+          <div className="avatar profile-avatar" aria-hidden="true">{name.charAt(0).toUpperCase()}</div>
+          <div className="profile-who">
+            <h2>{name}</h2>
+            <p className="muted small">{user.username ? `@${user.username} · ` : ''}<span className="mono">{user.crypto_id}</span></p>
+          </div>
+          <span className="badge redeemed">{roleLabel(user.role)}</span>
+        </div>
+        <h3 className="profile-section-title">Personal information</h3>
+        <dl className="info-grid">
+          {info.map((f) => (
+            <div key={f.label} className="info-item">
+              <dt>{f.label}</dt>
+              <dd className={f.mono ? 'mono' : undefined}>
+                <span className="info-value">{f.value}</span>
+                {f.badge && <span className={`badge ${f.badge[0]}`}>{f.badge[1]}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <div className="grid two profile-forms">
         <form className="card" onSubmit={saveProfile}>
-          <h2>Personal details</h2>
+          <h2>Edit details</h2>
+          <p className="muted small">You can change your name and mobile number here. The other details above are fixed after sign-up.</p>
           {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-          <label>
-            Username
-            <input value={user.username || ''} disabled />
-          </label>
-          <label>
-            Email
-            <input value={user.email} disabled />
-          </label>
           <label>
             Full name
             <input
@@ -74,20 +129,7 @@ export default function Profile() {
             value={profile.phone}
             onChange={(v) => setProfile({ ...profile, phone: v })}
           />
-          <button className="btn primary">Save</button>
-
-          <dl className="meta">
-            <dt>Crypto ID</dt><dd className="mono">{user.crypto_id}</dd>
-            <dt>Role</dt><dd>{roleLabel(user.role)}</dd>
-            <dt>Google linked</dt><dd>{user.google_linked ? 'Yes' : 'No'}</dd>
-            <dt>Email verified</dt><dd>{user.email_verified ? 'Yes' : 'No'}</dd>
-            <dt>Date of birth</dt><dd>{user.date_of_birth || '—'}</dd>
-            <dt>Placed under</dt><dd>{user.placed_under ? `@${user.placed_under} (${user.placement_side === 'L' ? 'Left' : 'Right'})` : '—'}</dd>
-            <dt>Sponsor</dt><dd>{user.sponsor_username ? `@${user.sponsor_username}` : '—'}</dd>
-            <dt>Country</dt><dd>{user.country || '—'}</dd>
-            <dt>Government ID</dt><dd className="mono">{maskGovId(user.gov_id_last4)}</dd>
-            <dt>Member since</dt><dd>{fmtDate(user.created_at)}</dd>
-          </dl>
+          <button className="btn primary">Save changes</button>
         </form>
 
         <form className="card" onSubmit={changePassword}>

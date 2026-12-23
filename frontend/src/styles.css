@@ -752,3 +752,27 @@ td.actions > * + * { margin-left: .35rem; }
   .tx-filters > input:not([type]) { flex-basis: 100%; }
 }
 .card > .row.spread:first-child { margin-bottom: .75rem; }
+
+/* Profile: personal information */
+.profile-head { display: flex; align-items: center; gap: 1rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
+.profile-avatar { width: 56px; height: 56px; font-size: 1.4rem; }
+.profile-who { flex: 1; min-width: 0; }
+.profile-who h2 { margin: 0 0 .15rem; overflow-wrap: anywhere; }
+.profile-who p { margin: 0; }
+.profile-section-title { margin: 1.2rem 0 .2rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.info-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 2rem; margin: 0; }
+.info-item { padding: .85rem 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.info-item dt { font-size: .78rem; color: var(--muted); margin-bottom: .3rem; }
+.info-item dd { margin: 0; font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.info-item dd .info-value { overflow-wrap: anywhere; min-width: 0; }
+.info-item dd.mono .info-value { font-family: var(--mono, ui-monospace, monospace); font-weight: 500; letter-spacing: .3px; }
+.profile-forms .card { height: 100%; }
+.profile-forms > form.card { display: flex; flex-direction: column; }
+.profile-forms > form.card > .btn { align-self: flex-start; margin-top: auto; }
+@media (max-width: 1000px) { .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .info-grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-head { flex-wrap: wrap; }
+}
+.info-item dd.mono { font-size: inherit; }
+.profile-forms form.card > h2 + p { margin-top: 0; }
