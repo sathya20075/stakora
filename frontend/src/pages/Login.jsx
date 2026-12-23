@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import GoogleButton from '../components/GoogleButton.jsx';
 import { isNativeApp } from '../platform.js';
@@ -42,6 +42,7 @@ export default function Login() {
       <Watermark />
       <form className="card auth-card" onSubmit={onSubmit}>
         <div className="auth-brand"><XLogo size={56} title="Make A Deal" /><span>Make A Deal</span></div>
+        {!isNativeApp && <p className="small"><Link to="/welcome">← About Make A Deal</Link></p>}
         <h1>Welcome back</h1>
         <p className="muted">Sign in to your Make A Deal account</p>
         {error && <div className="alert error">{error}</div>}

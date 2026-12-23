@@ -12,10 +12,12 @@ import AddUser from './pages/AddUser.jsx';
 import Deposit from './pages/Deposit.jsx';
 import Team from './pages/Team.jsx';
 import Chat from './pages/Chat.jsx';
+import Landing from './pages/Landing.jsx';
 
 export default function App() {
   return (
     <Routes>
+      <Route path="/welcome" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       {/* No self-registration: admins create every account. */}
       <Route path="/register" element={<Navigate to="/login" replace />} />

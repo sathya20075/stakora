@@ -8,7 +8,7 @@ import StartStaking from '../components/StartStaking.jsx';
 import CryptoId from '../components/CryptoId.jsx';
 import WalletBalances, { bucketLabel } from '../components/WalletBalances.jsx';
 import StakingDetails from '../components/StakingDetails.jsx';
-import TeamSummary from '../components/TeamSummary.jsx';
+import BusinessThisMonth from '../components/BusinessThisMonth.jsx';
 
 const KIND_LABELS = {
   deposit: 'Deposit',
@@ -77,74 +77,72 @@ export default function Dashboard() {
       )}
 
       <section className="hero" aria-label="Total balance">
-        <div>
-          <div className="eyebrow">Total {COIN.name} balance</div>
-          <div className="hero-amount"><CoinAmount value={total} size="0.8em" /></div>
-          <div className="muted">
-            {totalUsd && <>≈ {fmtUsd(totalUsd)} · </>}plus <CoinAmount value={wallet.staked} size="1em" /> staked
+        <div className="hero-main">
+          <div>
+            <div className="eyebrow">Total {COIN.name} balance</div>
+            <div className="hero-amount"><CoinAmount value={total} size="0.8em" /></div>
+            <div className="muted">{totalUsd ? <>≈ {fmtUsd(totalUsd)} at the live price</> : 'Exchange + Earning + Monthly Returns'}</div>
+          </div>
+          <div className="hero-actions">
+            <Link to="/deposit" className="btn primary">↓ Deposit</Link>
+            <Link to="/staking" className="btn">＋ Stake</Link>
           </div>
         </div>
-        <div className="hero-actions">
-          <Link to="/deposit" className="btn primary">↓ Deposit</Link>
-          <Link to="/staking" className="btn">＋ Stake</Link>
-        </div>
+        <dl className="hero-stats">
+          <div>
+            <dt>Staked</dt>
+            <dd><CoinAmount value={wallet.staked} size="1em" /></dd>
+            <dd className="muted small">{active.length} active stake{active.length === 1 ? '' : 's'}</dd>
+          </div>
+          <div>
+            <dt>Awaiting approval</dt>
+            <dd><CoinAmount value={wallet.pending || '0'} size="1em" /></dd>
+            <dd className="muted small">Held in stake requests</dd>
+          </div>
+          <div>
+            <dt>Rewards paid</dt>
+            <dd className="pos"><CoinAmount value={wallet.accrued} size="1em" /></dd>
+            <dd className="small"><Link to="/staking">On active stakes →</Link></dd>
+          </div>
+        </dl>
       </section>
 
       <WalletBalances wallet={wallet} showDeposit={false} />
 
-      <div className="split">
-        <section className="card" aria-label="Recent activity">
-          <div className="section-head">
-            <h2>Recent activity</h2>
-            {ledger.length > 8 && (
-              <button type="button" className="btn ghost small" onClick={() => setShowAll(!showAll)}>
-                {showAll ? 'Show less' : `Show all (${ledger.length})`}
-              </button>
-            )}
-          </div>
-          {ledger.length === 0 ? (
-            <p className="muted">No transactions yet.</p>
-          ) : (
-            <ul className="activity">
-              {recent.map((l) => {
-                const out = l.amount.startsWith('-');
-                return (
-                  <li key={l.id}>
-                    <div className={`act-icon ${out ? 'out' : 'in'}`} aria-hidden="true">{out ? '↑' : '↓'}</div>
-                    <div className="act-main">
-                      <div>{KIND_LABELS[l.kind] || l.kind}</div>
-                      <div title={l.note || ''}>{fmtDate(l.created_at)}{l.note ? ` · ${l.note}` : ''}</div>
-                    </div>
-                    <div className="act-amt">
-                      <div className={out ? 'neg' : 'pos'}><CoinAmount value={l.amount} size="1em" /></div>
-                      <div>{bucketLabel(l.bucket)}</div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+      <BusinessThisMonth />
 
-        <div className="stack">
-          <TeamSummary />
-          <div className="card stat">
-            <div className="muted">Staked</div>
-            <div className="big"><CoinAmount value={wallet.staked} /></div>
-            <div className="muted small">{active.length} active stake{active.length === 1 ? '' : 's'}</div>
-          </div>
-          <div className="card stat">
-            <div className="muted">Awaiting approval</div>
-            <div className="big"><CoinAmount value={wallet.pending || '0'} /></div>
-            <div className="muted small">Held in stake requests</div>
-          </div>
-          <div className="card stat">
-            <div className="muted">Rewards paid on active stakes</div>
-            <div className="big pos"><CoinAmount value={wallet.accrued} /></div>
-            <Link to="/staking" className="small">View stakes →</Link>
-          </div>
+      <section className="card" aria-label="Recent activity">
+        <div className="section-head">
+          <h2>Recent activity</h2>
+          {ledger.length > 8 && (
+            <button type="button" className="btn ghost small" onClick={() => setShowAll(!showAll)}>
+              {showAll ? 'Show less' : `Show all (${ledger.length})`}
+            </button>
+          )}
         </div>
-      </div>
+        {ledger.length === 0 ? (
+          <p className="muted">No transactions yet.</p>
+        ) : (
+          <ul className="activity">
+            {recent.map((l) => {
+              const out = l.amount.startsWith('-');
+              return (
+                <li key={l.id}>
+                  <div className={`act-icon ${out ? 'out' : 'in'}`} aria-hidden="true">{out ? '↑' : '↓'}</div>
+                  <div className="act-main">
+                    <div>{KIND_LABELS[l.kind] || l.kind}</div>
+                    <div title={l.note || ''}>{fmtDate(l.created_at)}{l.note ? ` · ${l.note}` : ''}</div>
+                  </div>
+                  <div className="act-amt">
+                    <div className={out ? 'neg' : 'pos'}><CoinAmount value={l.amount} size="1em" /></div>
+                    <div>{bucketLabel(l.bucket)}</div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <StakingDetails stakes={stakes} livePrice={livePrice} />
     </div>

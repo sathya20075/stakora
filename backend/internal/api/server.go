@@ -201,6 +201,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/countries", s.handleCountries)
 
 	// Auth
+	mux.HandleFunc("GET /api/public/overview", s.handlePublicOverview) // welcome page: plans + live price, no member data
 	mux.Handle("POST /api/auth/register", limited(s.handleRegisterClosed))
 	mux.Handle("POST /api/auth/login", limited(s.handleLogin))
 	mux.HandleFunc("POST /api/auth/refresh", s.handleRefresh) // 256-bit random token; global limiter suffices
@@ -226,6 +227,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/plans", authed(s.handleListPlans))
 	mux.Handle("GET /api/rates/bdx-usdt", authed(s.handleBDXPrice))   // live KuCoin price used for packages
 	mux.Handle("GET /api/me/team-bonus", authed(s.handleMyTeamBonus)) // referral and matching bonus history
+	mux.Handle("GET /api/me/business", authed(s.handleMyBusiness))    // this month's Left / Right business by day
 	mux.Handle("GET /api/stakes", authed(s.handleMyStakes))
 	mux.Handle("POST /api/stakes", verified(s.handleCreateStake))
 	mux.Handle("POST /api/stakes/{id}/redeem", authed(s.handleRedeemStake))
