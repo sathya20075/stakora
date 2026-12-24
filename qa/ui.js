@@ -293,10 +293,11 @@ async function transfer(b) {
   let t = await bodyText(p);
   check('transfer: pop-up asks to set a transaction password first', /set a transaction password/i.test(t) && await p.$('.transfer-modal'), t.slice(0, 200));
   await p.screenshot({ path: path.join(out, 'transfer-1-set-password-1440.png') });
+  check('transfer: setting it does not ask for the login password', !(await p.$$eval('.transfer-modal label', (ls) => ls.map((l) => l.innerText).join('|'))).match(/login password/i));
   const pw = await p.$$('.transfer-modal input[type=password]');
-  await pw[0].type(PW);
+  check('transfer: set form has just the new + confirm fields', pw.length === 2, pw.length);
+  await pw[0].type('Asha-txn-77');
   await pw[1].type('Asha-txn-77');
-  await pw[2].type('Asha-txn-77');
   await clickText(p, '.transfer-modal button', /Set transaction password/);
   await wait(1200);
   t = await bodyText(p);

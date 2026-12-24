@@ -3,20 +3,18 @@ import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 
 // Set, change or reset the transaction password used for Coin Transfer.
-// First time: login password + new one. Later: login password + the current
-// transaction password, or (forgot it) a 6-digit code emailed to the member.
+// First time: just the new one. Later: the current transaction password, or
+// (forgot it) a 6-digit code emailed to the member. No login password needed.
 export default function TxnPasswordForm({ onDone, compact = false }) {
   const { user, reloadUser } = useAuth();
   const isSet = Boolean(user.has_txn_password);
-  // Accounts with no login password (Google only) always confirm with a code.
-  const codeOnly = !user.has_password;
-  const [useCode, setUseCode] = useState(codeOnly);
-  const [f, setF] = useState({ login_password: '', current_txn_password: '', code: '', new_txn_password: '', confirm: '' });
+  const [useCode, setUseCode] = useState(false);
+  const [f, setF] = useState({ current_txn_password: '', code: '', new_txn_password: '', confirm: '' });
   const [sent, setSent] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const needCode = useCode && (isSet || codeOnly);
+  const needCode = isSet && useCode;
 
   const sendCode = async () => {
     setMsg(null);
@@ -38,14 +36,14 @@ export default function TxnPasswordForm({ onDone, compact = false }) {
     if (f.new_txn_password !== f.confirm) return setMsg({ type: 'error', text: 'The two transaction passwords do not match' });
     setBusy(true);
     try {
-      const body = { login_password: f.login_password, new_txn_password: f.new_txn_password };
+      const body = { new_txn_password: f.new_txn_password };
       if (needCode) body.code = f.code;
       else if (isSet) body.current_txn_password = f.current_txn_password;
       await api('/me/txn-password', { method: 'POST', body });
       await reloadUser();
-      setF({ login_password: '', current_txn_password: '', code: '', new_txn_password: '', confirm: '' });
+      setF({ current_txn_password: '', code: '', new_txn_password: '', confirm: '' });
       setSent(null);
-      setUseCode(codeOnly);
+      setUseCode(false);
       setMsg({ type: 'success', text: isSet ? 'Transaction password changed' : 'Transaction password set' });
       onDone?.();
     } catch (err) {
@@ -58,12 +56,6 @@ export default function TxnPasswordForm({ onDone, compact = false }) {
   return (
     <form onSubmit={submit} className={compact ? 'txn-pw-form compact' : 'txn-pw-form'} aria-label="Transaction password">
       {msg && <div className={`alert ${msg.type}`} role={msg.type === 'error' ? 'alert' : 'status'}>{msg.text}</div>}
-      {user.has_password && (
-        <label>
-          Login password
-          <input type="password" autoComplete="current-password" required value={f.login_password} onChange={set('login_password')} />
-        </label>
-      )}
       {isSet && !needCode && (
         <label>
           Current transaction password
@@ -86,7 +78,7 @@ export default function TxnPasswordForm({ onDone, compact = false }) {
           <span className="muted small">
             {sent ? `Sent to ${sent}. It expires in 10 minutes.` : 'We email a code to confirm it is you.'}{' '}
             <button type="button" className="link-btn small" disabled={busy} onClick={sendCode}>{sent ? 'Send again' : 'Email me a code'}</button>
-            {isSet && !codeOnly && <> · <button type="button" className="link-btn small" onClick={() => setUseCode(false)}>Use current transaction password</button></>}
+            {' · '}<button type="button" className="link-btn small" onClick={() => setUseCode(false)}>Use current transaction password</button>
           </span>
         </label>
       )}

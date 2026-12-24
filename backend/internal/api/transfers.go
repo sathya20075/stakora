@@ -32,7 +32,7 @@ import (
 // transfer_in) pointing at the coin_transfers row.
 //
 // Forgot transaction password: the member asks for an emailed code
-// (purpose txn_password) and sets a new one with it plus their login password.
+// (purpose txn_password) and sets a new one with it.
 
 const (
 	otpTTL            = 10 * time.Minute
@@ -562,7 +562,7 @@ func (s *Server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 // ----- Transaction password: set / change / reset -----
 
 type txnPasswordReq struct {
-	LoginPassword      string `json:"login_password"`
+	LoginPassword      string `json:"login_password,omitempty"` // no longer checked; accepted so older pages still work
 	CurrentTxnPassword string `json:"current_txn_password,omitempty"`
 	Code               string `json:"code,omitempty"` // emailed reset code, instead of the current one
 	NewTxnPassword     string `json:"new_txn_password"`
@@ -602,8 +602,9 @@ func (s *Server) handleTxnPasswordOTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleSetTxnPassword: POST /api/me/txn-password
-// First time: login password + new one. Later: login password + (the current
-// transaction password or an emailed code) + new one.
+// First time: just the new one (the member is signed in, and every transfer
+// still needs an emailed code). Later: the current transaction password or an
+// emailed code, plus the new one. The login password is not asked for.
 func (s *Server) handleSetTxnPassword(w http.ResponseWriter, r *http.Request) {
 	var req txnPasswordReq
 	if !decodeJSON(w, r, &req) {
@@ -623,19 +624,10 @@ func (s *Server) handleSetTxnPassword(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "load user")
 		return
 	}
-	if loginHash != nil {
-		if !security.VerifyPassword(req.LoginPassword, *loginHash) {
-			s.audit(ctx, me, "txn_password.bad_login_password", me, nil, ip)
-			writeError(w, http.StatusBadRequest, "your login password is incorrect")
-			return
-		}
-		if security.VerifyPassword(req.NewTxnPassword, *loginHash) {
-			writeError(w, http.StatusBadRequest, "choose a transaction password that is different from your login password")
-			return
-		}
+	if loginHash != nil && security.VerifyPassword(req.NewTxnPassword, *loginHash) {
+		writeError(w, http.StatusBadRequest, "choose a transaction password that is different from your login password")
+		return
 	}
-	// Accounts with no login password (Google only) prove themselves with an emailed code.
-	needCode := loginHash == nil && txnHash == nil
 
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -643,7 +635,7 @@ func (s *Server) handleSetTxnPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if txnHash != nil || needCode {
+	if txnHash != nil {
 		code := cleanCode(req.Code)
 		switch {
 		case code != "":
@@ -658,9 +650,6 @@ func (s *Server) handleSetTxnPassword(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, msg)
 				return
 			}
-		case needCode:
-			writeError(w, http.StatusBadRequest, "enter the 6-digit code we emailed you")
-			return
 		default:
 			if msg, err := s.checkTxnPassword(ctx, me, req.CurrentTxnPassword); err != nil {
 				serverError(w, err, "transaction password")
