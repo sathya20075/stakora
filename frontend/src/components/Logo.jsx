@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { COIN, fmtCoin, fmtBdx } from '../coin.js';
+import { WORDMARK_W, MAKE_A_PATH, DEAL_PATH } from './brandPaths.js';
 
 // BELDEX coin mark: gold coin with an inset ring and a stylised X. Used for BDX
 // amounts and coin artwork; the brand logo is MakeADealLogo below.
@@ -33,12 +34,51 @@ export function XLogo({ size = 20, className = '', title }) {
   );
 }
 
-// Make A Deal brand logo: a gold hexagon (a blockchain block) with network
-// nodes at its corners and two exchange arrows inside, on a navy tile with faint
-// circuit traces. Same artwork as public/makeadeal-logo.svg (the favicon).
+// Gradients shared by the brand coin and wordmark. `p` is a per-instance id prefix.
+function BrandDefs({ p }) {
+  return (
+    <>
+      <linearGradient id={`${p}g`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#ffe58a" />
+        <stop offset=".55" stopColor="#f0b90b" />
+        <stop offset="1" stopColor="#c08a06" />
+      </linearGradient>
+      <linearGradient id={`${p}G`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#f5c542" />
+        <stop offset=".55" stopColor="#d99a06" />
+        <stop offset="1" stopColor="#a86f00" />
+      </linearGradient>
+      <linearGradient id={`${p}t`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#1b2c52" />
+        <stop offset="1" stopColor="#080e1c" />
+      </linearGradient>
+    </>
+  );
+}
+
+// The "Deal Coin": gold coin rim, navy face, two swap arrows circling a small
+// hexagon (a block). Drawn in a 64 x 64 box. Same artwork as
+// public/makeadeal-logo.svg (the favicon).
+function DealCoin({ p }) {
+  return (
+    <g>
+      <circle cx="32" cy="32" r="31" fill={`url(#${p}g)`} />
+      <circle cx="32" cy="32" r="27.2" fill="none" stroke="#fff3c4" strokeOpacity=".55" strokeWidth="1" />
+      <circle cx="32" cy="32" r="24.5" fill={`url(#${p}t)`} />
+      <g fill="none" stroke={`url(#${p}g)`} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M19.16 29.97A13 13 0 0 1 44.09 27.21" />
+        <path d="M46.08 20.83L44.09 27.21L38.27 23.93" />
+        <path d="M44.84 34.03A13 13 0 0 1 19.91 36.79" />
+        <path d="M17.92 43.17L19.91 36.79L25.73 40.07" />
+      </g>
+      <path d="M32 25.2l6 3.5v6.8l-6 3.5-6-3.5v-6.8z" fill="#fff3c4" />
+    </g>
+  );
+}
+
+// Make A Deal brand mark on its own (the coin), for tight spots and icons.
 export function MakeADealLogo({ size = 32, className = '', title }) {
-  const id = useId().replace(/:/g, '');
-  const g = `${id}g`;
+  const p = useId().replace(/:/g, '');
   return (
     <svg
       width={size}
@@ -49,46 +89,30 @@ export function MakeADealLogo({ size = 32, className = '', title }) {
       aria-label={title}
       aria-hidden={title ? undefined : true}
     >
-      <defs>
-        <linearGradient id={`${id}bg`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#1b2c52" />
-          <stop offset="1" stopColor="#080e1c" />
-        </linearGradient>
-        <radialGradient id={`${id}glow`} cx=".5" cy=".45" r=".55">
-          <stop offset="0" stopColor="#3b82f6" stopOpacity=".35" />
-          <stop offset="1" stopColor="#3b82f6" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ffe58a" />
-          <stop offset=".5" stopColor="#f0b90b" />
-          <stop offset="1" stopColor="#c08a06" />
-        </linearGradient>
-        <clipPath id={`${id}tile`}><rect x="1" y="1" width="62" height="62" rx="15" /></clipPath>
-      </defs>
-      <rect x="1" y="1" width="62" height="62" rx="15" fill={`url(#${id}bg)`} />
-      <rect x="1" y="1" width="62" height="62" rx="15" fill={`url(#${id}glow)`} />
-      <g clipPath={`url(#${id}tile)`}>
-        <g fill="none" stroke="#5b9cff" strokeOpacity=".28" strokeWidth="1.1" strokeLinecap="round">
-          <path d="M1 18h9l5 5h5" /><path d="M63 46h-9l-5-5h-5" />
-          <path d="M18 63v-8l5-5" /><path d="M46 1v8l-5 5" />
-          <path d="M1 44h6" /><path d="M63 20h-6" />
-        </g>
-        <g fill="#5b9cff" fillOpacity=".45">
-          <circle cx="20" cy="23" r="1.4" /><circle cx="44" cy="41" r="1.4" />
-          <circle cx="23" cy="50" r="1.4" /><circle cx="41" cy="14" r="1.4" />
-          <circle cx="7" cy="44" r="1.2" /><circle cx="57" cy="20" r="1.2" />
-        </g>
-      </g>
-      <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke={`url(#${g})`} strokeOpacity=".55" strokeWidth="1" />
-      <path d="M32 9.5 51.5 20.75v22.5L32 54.5 12.5 43.25v-22.5z" fill="none" stroke={`url(#${g})`} strokeWidth="3.2" strokeLinejoin="round" />
-      <g fill={`url(#${g})`}>
-        <circle cx="32" cy="9.5" r="2.6" /><circle cx="51.5" cy="20.75" r="2.6" /><circle cx="51.5" cy="43.25" r="2.6" />
-        <circle cx="32" cy="54.5" r="2.6" /><circle cx="12.5" cy="43.25" r="2.6" /><circle cx="12.5" cy="20.75" r="2.6" />
-      </g>
-      <g fill="none" stroke="#fff3c4" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 27.5h20" /><path d="M36 22.5l5 5-5 5" />
-        <path d="M43 37h-20" /><path d="M28 32l-5 5 5 5" />
-      </g>
+      <defs><BrandDefs p={p} /></defs>
+      <DealCoin p={p} />
+    </svg>
+  );
+}
+
+// Full logo: the coin plus "MAKE A" over a large gold "DEAL". `height` sets the
+// size; the width follows. Colours follow the light/dark theme via CSS.
+export function BrandWordmark({ height = 40, className = '', title = 'Make A Deal' }) {
+  const p = useId().replace(/:/g, '');
+  return (
+    <svg
+      height={height}
+      width={(height * WORDMARK_W) / 64}
+      viewBox={`0 0 ${WORDMARK_W} 64`}
+      className={`brand-wordmark ${className}`}
+      role="img"
+      aria-label={title}
+    >
+      <defs><BrandDefs p={p} /></defs>
+      <DealCoin p={p} />
+      <path className="bw-make" d={MAKE_A_PATH} />
+      <path className="bw-deal-light" d={DEAL_PATH} fill={`url(#${p}G)`} />
+      <path className="bw-deal-dark" d={DEAL_PATH} fill={`url(#${p}g)`} />
     </svg>
   );
 }

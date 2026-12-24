@@ -3,7 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
-import { MakeADealLogo, Watermark } from '../components/Logo.jsx';
+import { BrandWordmark, Watermark } from '../components/Logo.jsx';
 
 const sentence = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
@@ -56,7 +56,7 @@ export default function ForgotPassword() {
       <ThemeToggle className="auth-theme" />
       <Watermark />
       <form className="card auth-card" onSubmit={step === 'email' ? sendCode : reset}>
-        <div className="auth-brand"><MakeADealLogo size={56} title="Make A Deal" /><span>Make A Deal</span></div>
+        <div className="auth-brand"><BrandWordmark height={60} /></div>
         <p className="small"><Link to="/login">← Back to sign in</Link></p>
 
         {step === 'email' && (

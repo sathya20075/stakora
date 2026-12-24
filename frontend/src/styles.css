@@ -839,3 +839,14 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 
 /* Matching bonus: unmatched business resets at the month's end */
 .reset-note { margin: .5rem 0 0; padding: .45rem .65rem; border-radius: 8px; background: color-mix(in srgb, var(--amber, #b7791f) 12%, transparent); color: var(--text); line-height: 1.4; }
+
+/* Make A Deal wordmark: coin + "MAKE A" / "DEAL" (outlined paths, theme-aware). */
+.brand-wordmark { display: block; flex: none; overflow: visible; }
+.brand-wordmark .bw-make { fill: #3A4A6B; }
+.brand-wordmark .bw-deal-dark { display: none; }
+.brand-wordmark { filter: drop-shadow(0 1px 2px rgba(15, 27, 51, .14)); }
+:root[data-theme='dark'] .brand-wordmark .bw-make { fill: #C9D6EE; }
+:root[data-theme='dark'] .brand-wordmark .bw-deal-light { display: none; }
+:root[data-theme='dark'] .brand-wordmark .bw-deal-dark { display: inline; }
+:root[data-theme='dark'] .brand-wordmark { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+.auth-brand .brand-wordmark { max-width: 100%; height: auto; }

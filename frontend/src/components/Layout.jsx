@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fmtPrice } from '../coin.js';
-import { MakeADealLogo } from './Logo.jsx';
+import { BrandWordmark } from './Logo.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { isAdmin as hasAdmin, isSuperAdmin, roleLabel } from '../roles.js';
 
@@ -107,7 +107,7 @@ export default function Layout() {
     <div className={`app ${menuOpen ? 'menu-open' : ''}`}>
       <aside className="sidebar" aria-label="Sidebar">
         <Link to="/" className="brand">
-          <MakeADealLogo size={32} title="Make A Deal" /> Make A Deal
+          <BrandWordmark height={40} />
         </Link>
 
         <nav className="side-nav" aria-label="Main">
@@ -158,7 +158,7 @@ export default function Layout() {
           <button type="button" className="icon-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">
             <Icon name="menu" size={22} />
           </button>
-          <Link to="/" className="brand"><MakeADealLogo size={28} /> Make A Deal</Link>
+          <Link to="/" className="brand" aria-label="Make A Deal home"><BrandWordmark height={32} /></Link>
           <ThemeToggle />
         </header>
         <main className="content">
