@@ -134,7 +134,7 @@ export default function AddUser() {
             Account <strong>@{created.user.username}</strong> (<code>{created.user.crypto_id}</code>) was created on the{' '}
             <strong>{created.placement.side_name}</strong> side under{' '}
             <strong>@{created.placement.parent_username || created.placement.parent_full_name}</strong>
-            {created.sponsor && <>, sponsored by <strong>{created.sponsor.name} (@{created.sponsor.username})</strong></>}.
+            {created.sponsor && <>, sponsored by <strong>{created.sponsor.name}{created.sponsor.username && ` (@${created.sponsor.username})`}</strong></>}.
           </div>
           <p>Share these sign-in details with the user privately (they should change the password after signing in):</p>
           <Credentials username={created.user.username} password={created.password} cryptoId={created.user.crypto_id} />

@@ -1,0 +1,267 @@
+// QA browser suite. Part 1: every page for every role at 1440 and 390 px, light
+// and dark: no sideways scroll, nothing outside its card, no script errors, no
+// failed API calls. Part 2: feature checks from the QA checklist.
+// Usage: node ui.js <shots dir> <node_modules with puppeteer-core>  (normally via run_ui.py)
+const path = require('path');
+const fs = require('fs');
+const puppeteer = require(path.join(process.argv[3], 'puppeteer-core'));
+const out = process.argv[2];
+const base = 'http://localhost:5173';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PW = 'LoadTest-Passw0rd';
+fs.mkdirSync(out, { recursive: true });
+
+const results = [];
+const check = (name, ok, extra = '') => {
+  results.push(!!ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !extra ? '' : `  [${String(extra).slice(0, 300)}]`}`);
+};
+
+const ADMIN_TABS = ['Operations', 'Transactions', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
+const PAGES = {
+  public: ['/welcome', '/login', '/forgot-password'],
+  member: ['/', '/deposit', '/staking', '/team', '/chat', '/chat?with=lt2', '/profile', '/summary', '/summary?view=matching'],
+  admin: ['/', ...ADMIN_TABS.map((t) => `/admin?tab=${encodeURIComponent(t)}`), '/team/add'],
+  superadmin: ['/admin?tab=Operations', '/admin?tab=Deposits', '/admin?tab=Users', '/chat'],
+};
+const WHO = { member: 'loadtest-3@example.com', admin: 'loadtest-2@example.com', superadmin: 'loadtest-1@example.com' };
+// The team tree is wide by design and scrolls inside its own box.
+const SCROLL_OK = ['.table-wrap', '.chat-messages', '.chat-list', 'svg', '.sidebar', '.scrim', '.tree-scroll', '.binary-tree', '.tabs'];
+
+async function layoutIssues(p) {
+  return p.evaluate((skip) => {
+    const issues = [];
+    const vw = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > vw + 1) issues.push(`page scrolls sideways (${document.documentElement.scrollWidth} > ${vw})`);
+    for (const el of document.querySelectorAll('.content *, .lp *, .auth-page *')) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || el.closest(skip.join(','))) continue;
+      const card = el.closest('.card');
+      let bad = '';
+      if (r.right > vw + 1) bad = `beyond the screen by ${Math.round(r.right - vw)}px`;
+      else if (card && card !== el) {
+        const c = card.getBoundingClientRect();
+        if (r.right > c.right + 1 || r.left < c.left - 1) bad = `outside its card by ${Math.round(Math.max(r.right - c.right, c.left - r.left))}px`;
+      }
+      if (bad) issues.push(`${el.tagName.toLowerCase()}.${String(el.className).trim().split(/\s+/).join('.')} "${(el.textContent || '').trim().slice(0, 30)}" ${bad}`);
+      if (issues.length > 5) break;
+    }
+    return issues;
+  }, SCROLL_OK);
+}
+
+async function newSession(b, who, w, h, theme) {
+  const ctx = await b.createBrowserContext();
+  const p = await ctx.newPage();
+  await p.setViewport({ width: w, height: h, isMobile: w < 600, hasTouch: w < 600 });
+  p.qaErrors = [];
+  p.on('pageerror', (e) => p.qaErrors.push('script error: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.qaErrors.push('console: ' + m.text()); });
+  p.on('response', (r) => {
+    const u = r.url();
+    if (!u.includes('/api/')) return;
+    // 401 on the silent refresh at first load is expected when signed out.
+    if (r.status() >= 500 || (r.status() >= 400 && !(r.status() === 401 && u.includes('/auth/refresh')) && !u.includes('/password/forgot'))) {
+      p.qaErrors.push(`API ${r.status()} ${r.request().method()} ${u.replace(/^.*\/api/, '/api')}`);
+    }
+  });
+  // Starting theme for a new browser profile only; a saved choice is kept on reload.
+  await p.evaluateOnNewDocument((t) => { if (!localStorage.getItem('mad-theme')) localStorage.setItem('mad-theme', t); }, theme);
+  if (who) {
+    await p.goto(base + '/login', { waitUntil: 'networkidle0' });
+    const inputs = await p.$$('form input');
+    await inputs[0].type(WHO[who]);
+    await inputs[1].type(PW);
+    await p.click('form button.btn.primary');
+    await wait(2500);
+  }
+  return { ctx, p };
+}
+
+const slug = (u) => (u === '/' ? 'home' : u.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, ''));
+
+async function sweep(b) {
+  let pages = 0;
+  const problems = [];
+  for (const theme of ['light', 'dark']) {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      for (const [who, list] of Object.entries(PAGES)) {
+        const { ctx, p } = await newSession(b, who === 'public' ? null : who, w, h, theme);
+        for (const u of list) {
+          p.qaErrors.length = 0;
+          await p.goto(base + u, { waitUntil: 'networkidle0' });
+          await wait(900);
+          const issues = [...(await layoutIssues(p)), ...p.qaErrors];
+          pages += 1;
+          if (theme === 'light' || w === 390) await p.screenshot({ path: path.join(out, `${who}-${slug(u)}-${w}-${theme}.png`), fullPage: true });
+          if (issues.length) problems.push(`${who} ${u} ${w}px ${theme}: ${issues.join(' | ')}`);
+        }
+        await ctx.close();
+      }
+    }
+  }
+  check(`page sweep: ${pages} page views with no layout, script or API problems`, problems.length === 0, problems.join('\n      '));
+  if (problems.length) problems.forEach((x) => console.log('      - ' + x));
+}
+
+async function features(b) {
+  // Dark / light theme toggle and persistence
+  let { ctx, p } = await newSession(b, 'member', 1440, 900, 'light');
+  await p.click('.theme-toggle');
+  await wait(300);
+  const t1 = await p.evaluate(() => [document.documentElement.dataset.theme, localStorage.getItem('mad-theme')]);
+  await p.reload({ waitUntil: 'networkidle0' });
+  const t2 = await p.evaluate(() => document.documentElement.dataset.theme);
+  check('theme: toggle switches to dark and saves it', t1[0] === 'dark' && t1[1] === 'dark', t1);
+  check('theme: dark kept after reload', t2 === 'dark', t2);
+  await wait(800);
+  const toggles = await p.$$eval('.theme-toggle', (els) => els.map((e) => [e.className, e.offsetParent !== null]));
+  await p.evaluate(() => [...document.querySelectorAll('.theme-toggle')].find((e) => e.offsetParent !== null).click());
+  await wait(300);
+  const t3 = await p.evaluate(() => [document.documentElement.dataset.theme, localStorage.getItem('mad-theme')]);
+  await p.reload({ waitUntil: 'networkidle0' });
+  const t4 = await p.evaluate(() => document.documentElement.dataset.theme || 'light');
+  check('theme: back to light kept after reload', t3[1] === 'light' && t4 === 'light', JSON.stringify({ toggles, t3, t4 }));
+
+  // Round figures (exchange 1234.56 -> 1,235; earning 0.4 -> <1)
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(800);
+  const cards = await p.$$eval('.bal-card', (els) => els.map((e) => e.querySelector('.big').textContent.replace(/\s+/g, ' ').trim()));
+  check('rounding: Exchange 1234.56 shown as 1,235', /1,235\s*BDX/.test(cards[0]) && !/1,234\.56/.test(cards[0]), cards);
+  check('rounding: Earning 0.4 shown as <1', /<1\s*BDX/.test(cards[1]), cards);
+  const exactTitle = await p.$eval('.bal-card .coin-amt', (e) => e.getAttribute('title'));
+  check('rounding: exact value on hover', /1,234\.56/.test(exactTitle || ''), exactTitle);
+
+  // Business summary graph on the dashboard
+  const lines = await p.$$eval('.business-card svg path', (ps) => ps.length);
+  check('dashboard: business chart drawn', lines >= 2, lines);
+
+  // Profile accuracy
+  await p.goto(base + '/profile', { waitUntil: 'networkidle0' });
+  await wait(800);
+  const info = await p.$$eval('.info-item', (els) => Object.fromEntries(els.map((e) => [e.querySelector('dt')?.textContent.trim(), e.querySelector('dd')?.textContent.trim()])));
+  check('profile: names, username, email shown', info['First name'] === 'Asha' && info['Last name'] === 'Rao' && info.Username === '@lt3' && (info.Email || '').startsWith('loadtest-3@example.com'), JSON.stringify(info));
+  check('profile: Sponsor ID with name', (info['Sponsor ID'] || '').startsWith('@lt2'), info['Sponsor ID']);
+  check('profile: placement shown', (info['Placed under'] || '').includes('@lt1') && (info['Placed under'] || '').includes('Left'), info['Placed under']);
+  check('profile: phone shown with country code', (info['Mobile number'] || '').startsWith('+91'), info['Mobile number']);
+
+  // View Summary
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await p.click('.bal-card a[href="/summary?view=exchange"]');
+  await wait(1200);
+  const sumRows = await p.$$eval('.summary-table tbody tr', (r) => r.map((x) => x.textContent));
+  check('summary: opened from the Exchange card on the Exchange tab', p.url().endsWith('/summary?view=exchange') && sumRows.length >= 1, [p.url(), sumRows.length]);
+  check('summary: shows From / To', sumRows.some((t) => /From|To/.test(t)), sumRows.slice(0, 2));
+
+  // Staking confirmation flow
+  await p.goto(base + '/staking', { waitUntil: 'networkidle0' });
+  await wait(1500);
+  const stakeBtn = await p.$('.plan button.btn.primary.block:not([disabled])');
+  check('staking: a package can be chosen', !!stakeBtn);
+  if (stakeBtn) {
+    await stakeBtn.click();
+    await wait(1000);
+    const before = await p.$eval('.confirm-card .row .btn.primary', (e) => e.disabled).catch(() => null);
+    const confirmText = await p.$eval('.confirm-card', (e) => e.textContent).catch(() => '');
+    check('staking: confirmation page shows the BDX quantity', /BDX/.test(confirmText) && /USDT|\$/.test(confirmText), confirmText.slice(0, 120));
+    check('staking: confirm disabled until the box is ticked', before === true, before);
+    await p.click('.confirm-agree input');
+    await p.click('.confirm-card .row .btn.primary');
+    await wait(2500);
+    const done = await p.$eval('.confirm-card h1', (e) => e.textContent).catch(() => '');
+    check('staking: request sent after confirming', /sent|submitted|request/i.test(done), done);
+  }
+
+  // Deposit: Tx ID validation
+  await p.goto(base + '/deposit', { waitUntil: 'networkidle0' });
+  await wait(1000);
+  const depText = await p.$eval('body', (e) => e.textContent);
+  check('deposit: central address and Transaction ID steps shown', /deposit address/i.test(depText) && /bxbq/i.test(depText) && /Transaction ID/i.test(depText), depText.slice(0, 160));
+  const supTab = await p.$$('.method-tabs .tab');
+  if (supTab.length > 1) { await supTab[1].click(); await wait(400); }
+  check('deposit: "Request from my supervisor" names the supervisor', /supervisor\s*@lt1/i.test(await p.$eval('body', (e) => e.textContent)));
+
+  // Chat: send a message
+  await p.goto(base + '/chat?with=lt2', { waitUntil: 'networkidle0' });
+  await wait(1200);
+  const box = await p.$('textarea, .chat-compose input');
+  if (box) {
+    await box.type('QA hello from the browser');
+    await p.keyboard.press('Enter');
+    await wait(1500);
+  }
+  const chatText = await p.$eval('body', (e) => e.textContent);
+  check('chat: message sent and shown', chatText.includes('QA hello from the browser'), !!box);
+  check('chat: announcements visible', /Announcements/i.test(chatText));
+
+  // Access control in the browser
+  await p.goto(base + '/admin', { waitUntil: 'networkidle0' });
+  await wait(800);
+  check('access: member sent away from /admin', !p.url().includes('/admin'), p.url());
+  await p.goto(base + '/team/add', { waitUntil: 'networkidle0' });
+  await wait(800);
+  check('access: member sent away from Add user', !p.url().includes('/team/add'), p.url());
+  await ctx.close();
+
+  // Admin: Add user has Sponsor ID prefilled; admin can't edit deposit settings
+  ({ ctx, p } = await newSession(b, 'admin', 1440, 900, 'light'));
+  await p.goto(base + '/team/add', { waitUntil: 'networkidle0' });
+  await wait(1200);
+  const sp = await p.$eval('input[title^="The username of the member"]', (e) => e.value).catch(() => null);
+  check('sponsor: Add user Sponsor ID prefilled with the admin', sp === 'lt2', sp);
+  await p.goto(base + '/admin?tab=Operations', { waitUntil: 'networkidle0' });
+  await wait(1200);
+  const adminBtns = await p.$$eval('button', (bs) => bs.map((x) => x.textContent.trim()));
+  check('access: admin sees deposits but has no Deposit settings (central address)', !adminBtns.includes('Deposit settings'), adminBtns.join('|').slice(0, 200));
+  await ctx.close();
+
+  ({ ctx, p } = await newSession(b, 'superadmin', 1440, 900, 'light'));
+  await p.goto(base + '/chat', { waitUntil: 'networkidle0' });
+  await wait(1200);
+  const saChat = await p.$eval('body', (e) => e.textContent);
+  await p.goto(base + '/admin?tab=Operations', { waitUntil: 'networkidle0' });
+  await wait(1200);
+  const saBtns = await p.$$eval('button', (bs) => bs.map((x) => x.textContent.trim()));
+  check('access: Super Admin has Deposit settings', saBtns.includes('Deposit settings'), saBtns.join('|').slice(0, 200));
+  check('chat: Super Admin can post announcements', /Post|announcement/i.test(saChat));
+  await ctx.close();
+
+  // Public: landing, Nexus link, sign-in call to action, forgot password
+  ({ ctx, p } = await newSession(b, null, 1440, 900, 'light'));
+  await p.goto(base + '/welcome', { waitUntil: 'networkidle0' });
+  await wait(800);
+  const nexus = await p.$$eval('a[href^="https://www.nexus.vin"]', (as) => as.map((a) => [a.target, a.rel]));
+  check('nexus: links to https://www.nexus.vin open in a new tab safely', nexus.length >= 2 && nexus.every(([t, r]) => t === '_blank' && /noopener/.test(r) && /noreferrer/.test(r)), JSON.stringify(nexus));
+  const lp = await p.$eval('body', (e) => e.textContent);
+  check('landing: "Sign in & enjoy benefits" is explicit', /Sign in & enjoy benefits/.test(lp));
+  check('landing: plans and bonuses listed', /Plan A/.test(lp) && /referral bonus/i.test(lp) && /matching bonus/i.test(lp));
+  await p.goto(base + '/login', { waitUntil: 'networkidle0' });
+  await p.click('.forgot-link a');
+  await wait(800);
+  check('forgot: link from Login opens the page', p.url().endsWith('/forgot-password'), p.url());
+  await p.type('input[type=email]', 'loadtest-3@example.com');
+  await p.click('form button.btn.primary');
+  await wait(1200);
+  const fp = await p.$eval('body', (e) => e.textContent);
+  check('forgot: clear message while email sending is not set up', /contact your admin|isn't available|code/i.test(fp), fp.slice(0, 200));
+  await p.goto(base + '/login', { waitUntil: 'networkidle0' });
+  const ins = await p.$$('form input');
+  await ins[0].type('loadtest-3@example.com');
+  await ins[1].type('wrong-password-1');
+  await p.click('form button.btn.primary');
+  await wait(1200);
+  const err = await p.$eval('.alert.error', (e) => e.textContent).catch(() => '');
+  check('login: wrong password shows an error and stays on Login', err && p.url().includes('/login'), err);
+  await ctx.close();
+}
+
+(async () => {
+  const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    await features(b);
+    await sweep(b);
+  } finally {
+    await b.close();
+  }
+  console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
+})().catch((e) => { console.error(e); process.exit(1); });

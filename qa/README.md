@@ -1,0 +1,60 @@
+# QA regression suite
+
+End-to-end checks for every feature in the requirements (deposits, chat, staking,
+round figures, theme, profile, forgot password, Nexus links, Sponsor ID, View
+Summary, matching bonus, landing page, Admin / Super Admin access). Run them
+before every release.
+
+Everything runs against your **local** database (Docker) and a local API on port
+8092. Test users are `loadtest-N@example.com`; they are deleted and re-created for
+each suite and removed at the end. Nothing touches production except `live.py`,
+which only reads.
+
+## Needs
+
+- Docker with the local Postgres running (`docker compose up -d postgres`)
+- Go, Python 3, Node.js
+- Google Chrome (for the browser checks; set `CHROME_PATH` if it isn't in the default Windows location)
+- Once: `cd qa && npm install`
+
+## Run
+
+From the repo root:
+
+```sh
+python qa/run_api.py            # all API suites (about 2 minutes)
+python qa/run_api.py sponsor    # one or more suites by name
+python qa/run_ui.py             # browser checks: features + every page, 1440/390 px, light/dark (about 6 minutes)
+python qa/live.py               # read-only checks of the live site and API
+cd backend && go test ./...     # Go unit tests
+```
+
+Each prints `PASS` / `FAIL` lines and a total. Logs go to `qa/logs/`, browser
+screenshots to `qa/shots/` (both git-ignored).
+
+## Suites (`qa/suites/`)
+
+| Suite | Covers |
+|---|---|
+| deposits | Tx ID + screenshot deposits, admin approve (adjusted amount) / reject, duplicates, proof access |
+| chat | direct messages, images, unread, paging, rate limit, reports, Super Admin announcements |
+| roles, roles-handover | Admin vs Super Admin powers, the 2-admin limit, handing Super Admin to a new email |
+| forgot | forgot-password codes by email (local fake mail server), limits, wrong codes, session revocation |
+| no-govid | no government ID needed; removed endpoints stay removed |
+| names | first / last name on Add user and Profile |
+| suggest | username suggestions on Add user |
+| sponsor | Sponsor ID on Add user, profile display, referral bonus to the named sponsor |
+| summary | View Summary history, From / To, filters, totals, paging |
+| business | Business this month (Left / Right by India day), public overview |
+| flows | stake request -> confirm -> approve / reject, price-change check, 60/40 split, refunds, referral bonus |
+| matching | matching months in India time, no double counting, monthly reset |
+
+`ui.js` (via `run_ui.py`) checks in the browser: theme toggle and persistence,
+round figures, business chart, profile data, View Summary, the staking
+confirmation flow, deposit page, chat, access control, Sponsor ID prefill, Nexus
+links, landing page, forgot-password page, wrong-password message, then sweeps
+every page for every role for sideways scrolling, elements outside their card,
+script errors and failed API calls.
+
+Forgot-password email to a real inbox can't be tested here; check it by hand once
+the SMTP settings are set in Railway.

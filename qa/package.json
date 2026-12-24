@@ -1,0 +1,8 @@
+{
+  "name": "makeadeal-qa",
+  "private": true,
+  "description": "Browser checks for the Make A Deal QA suite (see README.md)",
+  "devDependencies": {
+    "puppeteer-core": "23.11.1"
+  }
+}

@@ -25,14 +25,24 @@ var errSponsorNotFound = errors.New("sponsor not found")
 
 const sponsorNotFoundMsg = "no active member has this sponsor ID; please check the username"
 
+const sponsorSelect = `
+	SELECT id::text, COALESCE(username, ''),
+	       COALESCE(NULLIF(btrim(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')), ''), full_name, username, '')
+	FROM users WHERE status = 'active' AND `
+
 // findSponsor looks up an active member by (normalized) username.
 func findSponsor(ctx context.Context, q dbtx, username string) (*sponsorInfo, error) {
+	return scanSponsor(q.QueryRow(ctx, sponsorSelect+`username = $1`, username))
+}
+
+// findSponsorByID looks up an active member by id (the admin, by default).
+func findSponsorByID(ctx context.Context, q dbtx, id string) (*sponsorInfo, error) {
+	return scanSponsor(q.QueryRow(ctx, sponsorSelect+`id = $1`, id))
+}
+
+func scanSponsor(row pgx.Row) (*sponsorInfo, error) {
 	sp := &sponsorInfo{}
-	err := q.QueryRow(ctx, `
-		SELECT id::text, username,
-		       COALESCE(NULLIF(btrim(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')), ''), full_name, username)
-		FROM users WHERE username = $1 AND status = 'active'`, username).
-		Scan(&sp.ID, &sp.Username, &sp.Name)
+	err := row.Scan(&sp.ID, &sp.Username, &sp.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errSponsorNotFound
 	}

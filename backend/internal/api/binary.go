@@ -228,16 +228,14 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The sponsor must be an active member (checked under the tree lock).
+	// The sponsor must be an active member (checked under the tree lock). With
+	// no Sponsor ID the admin is the sponsor, even if they have no username yet.
 	var sponsor *sponsorInfo
 	if sponsorName == "" {
-		err = tx.QueryRow(ctx, `SELECT username FROM users WHERE id = $1`, creator).Scan(&sponsorName)
-		if err != nil {
-			serverError(w, err, "load admin username")
-			return
-		}
+		sponsor, err = findSponsorByID(ctx, tx, creator)
+	} else {
+		sponsor, err = findSponsor(ctx, tx, sponsorName)
 	}
-	sponsor, err = findSponsor(ctx, tx, sponsorName)
 	if errors.Is(err, errSponsorNotFound) {
 		writeError(w, http.StatusBadRequest, sponsorNotFoundMsg)
 		return

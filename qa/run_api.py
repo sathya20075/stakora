@@ -1,0 +1,173 @@
+"""QA runner: every API suite against a fresh local database and a fresh server.
+
+For each suite: delete test users, seed new ones, apply the suite's setup, start
+the API with the suite's settings, run the suite, record pass/fail, stop the API.
+Usage: python qa/run_api.py [suite ...]   (default: all)"""
+import os, re, subprocess, sys, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SUITE_DIR = os.path.join(HERE, "suites")
+REPO = os.path.dirname(HERE)
+BACKEND = os.path.join(REPO, "backend")
+TEMP = os.environ["TEMP"]
+API = os.path.join(TEMP, "stk.exe")
+LOADTEST = os.path.join(TEMP, "qa-loadtest.exe")
+LOGS = os.path.join(HERE, "logs")
+os.makedirs(LOGS, exist_ok=True)
+PY = sys.executable
+
+
+def sql(q):
+    out = subprocess.run(["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "xcrypto", "-d", "xcrypto", "-v", "ON_ERROR_STOP=1", "-tAc", q],
+                         cwd=REPO, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if out.returncode:
+        raise RuntimeError("setup SQL failed: " + out.stderr)
+    return out.stdout.strip()
+
+
+def reset(users):
+    modes = [["-mode", "cleanup"]] + ([["-mode", "seed", "-users", str(users)]] if users else [])
+    for mode in modes:
+        subprocess.run([LOADTEST, *mode], cwd=BACKEND, capture_output=True, stdin=subprocess.DEVNULL, check=True)
+    # Seeded stakes are hundreds of days old; drop them so startup jobs don't pay rewards on them.
+    sql("""DELETE FROM stakes WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');
+           DELETE FROM chat_messages; DELETE FROM chat_reports; DELETE FROM announcements;
+           DELETE FROM matching_bonuses; DELETE FROM matching_runs;
+           UPDATE app_settings SET value = jsonb_build_object('start_month',
+                  to_char(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD'))
+           WHERE key='matching_bonus';""")
+
+
+class Server:
+    def __init__(self, env, log):
+        e = dict(os.environ, PORT="8092", **env)
+        self.log = open(log, "w", encoding="utf-8")
+        self.p = subprocess.Popen([API], cwd=BACKEND, env=e, stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        for _ in range(60):
+            try:
+                urllib.request.urlopen("http://localhost:8092/api/health", timeout=1)
+                time.sleep(1.5)  # let startup jobs finish
+                return
+            except Exception:
+                time.sleep(0.25)
+        raise RuntimeError("API did not start; see " + log)
+
+    def stop(self):
+        self.p.terminate()
+        self.p.wait(10)
+        self.log.close()
+
+
+SA1 = {"SUPER_ADMIN_EMAIL": "loadtest-1@example.com"}
+USERNAMES = "UPDATE users SET username = 'lt' || split_part(split_part(email, '@', 1), '-', 2) WHERE email LIKE 'loadtest-%';"
+ROLE = lambda n, role="admin": f"UPDATE users SET role='{role}' WHERE email='loadtest-{n}@example.com';"
+IST_DAY = lambda day, months_back=0: (f"(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') - interval '{months_back} month'"
+                                      f" + interval '{day - 1} days 12 hours') AT TIME ZONE 'Asia/Kolkata'")
+
+
+def stake_sql(n, usd, day, months_back=0):
+    return (f"INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period, tenure_months,"
+            f" monthly_reward, usdt_amount, bdx_price) SELECT u.id, p.id, 'BDX', {usd * 15}, {IST_DAY(day, months_back)}, now() + interval '2 years',"
+            f" 'active', 1, 'month', 24, 1, {usd}, 0.0666667 FROM users u, (SELECT id FROM staking_plans ORDER BY name LIMIT 1) p"
+            f" WHERE u.email='loadtest-{n}@example.com';")
+
+
+def place(child, parent, side):
+    return (f"UPDATE users SET placement_parent_id=(SELECT id FROM users WHERE email='loadtest-{parent}@example.com'),"
+            f" placement_side='{side}' WHERE email='loadtest-{child}@example.com';")
+
+
+BUSINESS = (place(2, 1, "L") + place(3, 2, "L") + place(4, 2, "R") + place(5, 1, "R") + place(6, 5, "L") + place(7, 5, "R")
+            + stake_sql(2, 20, 3) + stake_sql(3, 30, 5) + stake_sql(5, 100, 10) + stake_sql(4, 30, 15) + stake_sql(6, 20, 18)
+            + stake_sql(7, 500, 15, months_back=1))
+MAILBOX = os.path.join(TEMP, "qa-mailbox.txt")
+SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600"}
+
+# name: (users, setup SQL, server env, argv after the script, script)
+SUITES = {
+    "deposits": (4, ROLE(1), {}, [], "deposits.py"),
+    "chat": (4, USERNAMES + ROLE(2), SA1, [REPO], "chat.py"),
+    "roles": (5, ROLE(2) + ROLE(3), SA1, ["main", REPO], "roles.py"),
+    "roles-handover": (None, "", {"SUPER_ADMIN_EMAIL": "loadtest-5@example.com"}, ["handover", REPO], "roles.py"),
+    "forgot": (2, USERNAMES, SMTP, [MAILBOX], "forgot.py"),
+    "no-govid": (2, ROLE(2), {}, [], "no_govid.py"),
+    "names": (2, ROLE(1) + "UPDATE users SET first_name='Load', last_name='Tester', full_name='Load Tester' WHERE email='loadtest-1@example.com';"
+                 "UPDATE users SET username='david' WHERE email='loadtest-2@example.com';", {}, [], "names.py"),
+    "suggest": (4, ROLE(1) + "UPDATE users SET username='david' WHERE email='loadtest-2@example.com';"
+                   "UPDATE users SET username='david007' WHERE email='loadtest-3@example.com';"
+                   "UPDATE users SET username='david009' WHERE email='loadtest-4@example.com';", {}, [], "suggest.py"),
+    "sponsor": (4, "", {}, [], "sponsor.py"),
+    "summary": (4, "", {}, [], "summary.py"),
+    "business": (7, BUSINESS, {}, [], "business.py"),
+    "flows": (4, "", {}, [], "flows.py"),
+}
+
+
+def run(name):
+    users, setup, env, argv, script = SUITES[name]
+    log = os.path.join(LOGS, name)
+    extra = None
+    if users is not None:
+        reset(users)
+    if setup:
+        sql(setup)
+    if name == "forgot":
+        if os.path.exists(MAILBOX):
+            os.remove(MAILBOX)
+        extra = subprocess.Popen([PY, os.path.join(HERE, "fake_smtp.py"), "2526", MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+    srv = Server(env, log + ".server.log")
+    try:
+        out = subprocess.run([PY, os.path.join(SUITE_DIR, script), *argv], capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", stdin=subprocess.DEVNULL, timeout=600)
+        text = out.stdout + out.stderr
+    finally:
+        srv.stop()
+        if extra:
+            extra.terminate()
+    open(log + ".txt", "w", encoding="utf-8").write(text)
+    m = re.search(r"(\d+)/(\d+) passed", text)
+    ok, total = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    fails = [l for l in text.splitlines() if l.startswith("FAIL") or l.startswith("Traceback") or "Error" in l[:40]]
+    return ok, total, fails
+
+
+def matching():
+    """The matching suite needs its setup before the server starts (and before migration-era data)."""
+    reset(3)
+    script = os.path.join(SUITE_DIR, "matching.py")
+    subprocess.run([PY, script, "setup"], capture_output=True, stdin=subprocess.DEVNULL, check=True)
+    srv = Server({}, os.path.join(LOGS, "matching.server.log"))
+    try:
+        out = subprocess.run([PY, script, "check"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+        text = out.stdout + out.stderr
+    finally:
+        srv.stop()
+    subprocess.run([PY, script, "cleanup"], capture_output=True, stdin=subprocess.DEVNULL)
+    open(os.path.join(LOGS, "matching.txt"), "w", encoding="utf-8").write(text)
+    m = re.search(r"(\d+)/(\d+) passed", text)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0), [l for l in text.splitlines() if l.startswith("FAIL")]
+
+
+if __name__ == "__main__":
+    subprocess.run(["go", "build", "-o", LOADTEST, "./cmd/loadtest"], cwd=BACKEND, check=True)
+    subprocess.run(["go", "build", "-o", API, "./cmd/server"], cwd=BACKEND, check=True)
+    names = sys.argv[1:] or list(SUITES) + ["matching"]
+    total_ok = total_all = 0
+    for n in names:
+        t0 = time.time()
+        try:
+            if n == "matching":
+                (ok, total), fails = matching()
+            else:
+                ok, total, fails = run(n)
+        except Exception as e:
+            ok, total, fails = 0, 0, [f"RUNNER ERROR: {e}"]
+        total_ok += ok
+        total_all += total
+        flag = "OK  " if ok == total and total else "FAIL"
+        print(f"{flag} {n:<15} {ok}/{total}  ({time.time() - t0:.0f}s)", flush=True)
+        for f in fails[:12]:
+            print("       " + f[:220], flush=True)
+    reset(0)
+    print(f"\nTOTAL {total_ok}/{total_all}")

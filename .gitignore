@@ -7,3 +7,6 @@ backend/bin/
 .DS_Store
 *backup*.sql
 *.dump
+qa/logs/
+qa/shots/
+__pycache__/
