@@ -22,6 +22,8 @@ export default function Dashboard() {
   const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState('');
 
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     Promise.all([api('/me/wallets'), api('/me/ledger'), api('/stakes')])
       .then(([w, l, s]) => {
@@ -33,7 +35,7 @@ export default function Dashboard() {
       .catch((e) => setError(e.message));
     // The live BDX/USDT price, to show what a monthly return is worth in BDX today.
     api('/rates/bdx-usdt').then((q) => setLivePrice(q.price)).catch(() => {});
-  }, []);
+  }, [reloadKey]);
 
   const active = stakes.filter((s) => s.status === 'active');
   const total = addDec(addDec(wallet.exchange_balance ?? wallet.balance ?? '0', wallet.earning_balance ?? '0'), wallet.returns_balance ?? '0');
@@ -94,7 +96,7 @@ export default function Dashboard() {
         </dl>
       </section>
 
-      <WalletBalances wallet={wallet} showDeposit={false} />
+      <WalletBalances wallet={wallet} showDeposit={false} onTransferred={() => setReloadKey((k) => k + 1)} />
 
       <BusinessThisMonth />
 

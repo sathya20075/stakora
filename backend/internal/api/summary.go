@@ -38,6 +38,8 @@ const summaryFrom = `
 	LEFT JOIN users ru ON ru.id = rb.referred_id
 	LEFT JOIN stakes st ON st.id = l.ref_id AND l.kind IN ('stake_lock', 'stake_refund', 'stake_release', 'stake_reward')
 	LEFT JOIN staking_plans sp ON sp.id = st.plan_id
+	LEFT JOIN coin_transfers ct ON ct.id = l.ref_id AND l.kind IN ('transfer_out', 'transfer_in')
+	LEFT JOIN users tu ON tu.id = CASE WHEN l.kind = 'transfer_out' THEN ct.receiver_id ELSE ct.sender_id END
 	WHERE l.user_id = $1
 	  AND ($2 = 'all' OR ($2 = 'matching' AND l.kind = 'matching_bonus') OR l.bucket = $2)
 	  AND ($3 = 'all' OR ($3 = 'in' AND l.amount > 0) OR ($3 = 'out' AND l.amount < 0))
@@ -83,12 +85,15 @@ func (s *Server) handleMySummary(w http.ResponseWriter, r *http.Request) {
 		           WHEN 'deposit' THEN dby.username
 		           WHEN 'deposit_provided' THEN du.username
 		           WHEN 'referral_bonus' THEN ru.username
+		           WHEN 'transfer_out' THEN tu.username
+		           WHEN 'transfer_in' THEN tu.username
 		       END AS party_username,
 		       CASE
 		           WHEN l.kind = 'deposit' AND dby.id IS NOT NULL THEN dby.full_name
 		           WHEN l.kind = 'deposit' THEN 'Make A Deal'
 		           WHEN l.kind = 'deposit_provided' THEN COALESCE(du.full_name, 'A team member')
 		           WHEN l.kind = 'referral_bonus' THEN COALESCE(ru.full_name, 'A team member')
+		           WHEN l.kind IN ('transfer_out', 'transfer_in') THEN COALESCE(NULLIF(btrim(COALESCE(tu.first_name, '') || ' ' || COALESCE(tu.last_name, '')), ''), tu.full_name, 'A member')
 		           WHEN l.kind = 'chain_deposit' THEN 'Exchange (on-chain)'
 		           WHEN l.kind IN ('stake_lock', 'stake_refund', 'stake_release') THEN 'Staking' || COALESCE(' · ' || sp.name, '')
 		           WHEN l.kind = 'stake_reward' THEN 'Staking reward' || COALESCE(' · ' || sp.name, '')

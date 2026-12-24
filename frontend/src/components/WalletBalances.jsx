@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CoinAmount } from './Logo.jsx';
+import TransferDialog from './TransferDialog.jsx';
 
 // The three balances of a wallet.
 export const BUCKETS = {
@@ -10,7 +12,9 @@ export const BUCKETS = {
 
 export const bucketLabel = (b) => BUCKETS[b]?.label || BUCKETS.exchange.label;
 
-export default function WalletBalances({ wallet, showDeposit = true }) {
+// onTransferred: called after a Coin Transfer, to reload the balances.
+export default function WalletBalances({ wallet, showDeposit = true, onTransferred }) {
+  const [transferOpen, setTransferOpen] = useState(false);
   const values = {
     exchange: wallet.exchange_balance ?? wallet.balance ?? '0',
     earning: wallet.earning_balance ?? '0',
@@ -30,11 +34,15 @@ export default function WalletBalances({ wallet, showDeposit = true }) {
             <span className="muted small">{b.use}</span>
             <span className="row bal-actions">
               <Link to={`/summary?view=${key}`} className="btn small ghost">View summary</Link>
+              {key === 'exchange' && (
+                <button type="button" className="btn small" onClick={() => setTransferOpen(true)}>Transfer</button>
+              )}
               {key === 'exchange' && showDeposit && <Link to="/deposit" className="btn small primary">Deposit</Link>}
             </span>
           </div>
         </div>
       ))}
+      {transferOpen && <TransferDialog onClose={() => setTransferOpen(false)} onDone={onTransferred} />}
     </section>
   );
 }

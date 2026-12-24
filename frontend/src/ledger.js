@@ -13,4 +13,6 @@ export const KIND_LABELS = {
   stake_reward: 'Staking reward',
   welcome_bonus: 'Welcome bonus',
   earnings_bonus: 'Earnings bonus',
+  transfer_out: 'Coins sent to a member',
+  transfer_in: 'Coins received from a member',
 };

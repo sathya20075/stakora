@@ -850,3 +850,32 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 :root[data-theme='dark'] .brand-wordmark .bw-deal-dark { display: inline; }
 :root[data-theme='dark'] .brand-wordmark { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
 .auth-brand .brand-wordmark { max-width: 100%; height: auto; }
+
+/* Coin Transfer */
+.alert.info { background: var(--accent-soft); color: var(--text); border: 1px solid var(--border); }
+.transfer-modal { max-width: 500px; }
+.transfer-modal h2 { margin: 0; }
+.modal-actions { justify-content: flex-end; gap: .6rem; margin-top: .4rem; flex-wrap: wrap; }
+.input-with-btn { display: flex; gap: .5rem; align-items: stretch; }
+.input-with-btn input { flex: 1; min-width: 0; }
+.input-with-btn .btn { white-space: nowrap; }
+.avatar.small { width: 30px; height: 30px; font-size: .85rem; }
+.recipient-picker { position: relative; }
+.suggest-list { position: absolute; z-index: 5; left: 0; right: 0; top: 4.1rem; margin: 0; padding: .3rem; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(15, 27, 51, .18); max-height: 280px; overflow-y: auto; }
+.suggest-list li { display: flex; align-items: center; gap: .6rem; padding: .5rem .6rem; border-radius: 8px; color: var(--text); cursor: pointer; }
+.suggest-list li.active { background: var(--accent-soft); }
+.suggest-list li.empty { cursor: default; color: var(--muted); }
+.field { margin-bottom: .9rem; }
+.field-label { display: block; font-size: .88rem; color: var(--muted); margin-bottom: .35rem; }
+.recipient-picked { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--tint-2); }
+.recipient-picked .link-btn { margin-left: auto; }
+.review-list { margin: .6rem 0 1rem; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.review-list > div { display: flex; justify-content: space-between; gap: 1rem; padding: .65rem .9rem; border-top: 1px solid var(--border); }
+.review-list > div:first-child { border-top: 0; }
+.review-list dt { color: var(--muted); }
+.review-list dd { margin: 0; text-align: right; }
+.transfer-done { text-align: center; padding: .5rem 0; }
+.transfer-done .done-icon { width: 52px; height: 52px; margin: .3rem auto .6rem; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; color: var(--green); background: var(--green-soft); }
+.transfer-done h3 { margin: .2rem 0; display: flex; justify-content: center; }
+.txn-pw-form .link-btn { align-self: flex-start; }
+.txn-pw-form.compact .btn.primary { width: 100%; }

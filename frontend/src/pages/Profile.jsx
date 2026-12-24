@@ -4,6 +4,7 @@ import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import PhoneInput, { splitPhone } from '../components/PhoneInput.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
+import TxnPasswordForm from '../components/TxnPasswordForm.jsx';
 import { roleLabel } from '../roles.js';
 
 // "+919876543210" -> "+91 9876543210"
@@ -193,6 +194,17 @@ export default function Profile() {
           <button className="btn primary">Update password</button>
         </form>
       </div>
+      <section className="card" id="transaction-password" aria-labelledby="txn-pw-title">
+        <div className="section-head">
+          <h2 id="txn-pw-title">Transaction password</h2>
+          <span className={`badge ${user.has_txn_password ? 'active' : 'pending'}`}>{user.has_txn_password ? 'Set' : 'Not set'}</span>
+        </div>
+        <p className="muted small">
+          Used with a code from your email every time you transfer coins to another member. Keep it different from your login password.
+          {user.has_txn_password ? ' Forgot it? Ask for a code by email below and set a new one.' : ''}
+        </p>
+        <TxnPasswordForm />
+      </section>
       <section className="card">
         <h2>Earnings bonus</h2>
         <BonusSummary path="/me/bonus" />

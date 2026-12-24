@@ -40,6 +40,7 @@ type userDTO struct {
 	Status        string    `json:"status"`
 	EmailVerified bool      `json:"email_verified"`
 	HasPassword   bool      `json:"has_password"`
+	HasTxnPw      bool      `json:"has_txn_password"` // Coin Transfer transaction password is set
 	GoogleLinked  bool      `json:"google_linked"`
 	Country       *string   `json:"country"`
 	Sponsor       *string   `json:"sponsor_username"` // who referred / created this user
@@ -64,7 +65,7 @@ func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, err
 	u := &userDTO{}
 	err := q.QueryRow(ctx, `
 		SELECT u.id::text, u.crypto_id, u.username, u.email, u.full_name, u.first_name, u.last_name, u.phone, u.role, u.status, u.email_verified,
-		       u.password_hash IS NOT NULL, u.google_sub IS NOT NULL,
+		       u.password_hash IS NOT NULL, u.txn_password_hash IS NOT NULL, u.google_sub IS NOT NULL,
 		       u.country,
 		       sp.username,
 		       COALESCE(NULLIF(btrim(COALESCE(sp.first_name, '') || ' ' || COALESCE(sp.last_name, '')), ''), sp.full_name),
@@ -75,7 +76,7 @@ func (s *Server) loadUser(ctx context.Context, q dbtx, id string) (*userDTO, err
 		LEFT JOIN users pp ON pp.id = u.placement_parent_id
 		WHERE u.id = $1`, id).
 		Scan(&u.ID, &u.CryptoID, &u.Username, &u.Email, &u.FullName, &u.FirstName, &u.LastName, &u.Phone, &u.Role, &u.Status, &u.EmailVerified,
-			&u.HasPassword, &u.GoogleLinked, &u.Country,
+			&u.HasPassword, &u.HasTxnPw, &u.GoogleLinked, &u.Country,
 			&u.Sponsor, &u.SponsorName, &u.HasSponsor, &u.DateOfBirth, &u.PlacedUnder, &u.PlacementSide, &u.CreatedAt)
 	return u, err
 }

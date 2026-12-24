@@ -223,6 +223,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/bonus", authed(s.handleMyBonus))
 	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))
 	mux.Handle("GET /api/me/summary", authed(s.handleMySummary)) // View Summary: full history with From / To
+	mux.Handle("GET /api/transfers", authed(s.handleMyTransfers))                       // Coin Transfer: history + settings
+	mux.Handle("GET /api/transfers/recipients", authed(s.handleTransferRecipients))     // auto-suggest members by name
+	mux.Handle("POST /api/transfers/otp", limited(authed(s.handleTransferOTP).ServeHTTP)) // emails a code for this transfer
+	mux.Handle("POST /api/transfers", limited(authed(s.handleCreateTransfer).ServeHTTP))
+	mux.Handle("POST /api/me/txn-password", limited(authed(s.handleSetTxnPassword).ServeHTTP))
+	mux.Handle("POST /api/me/txn-password/otp", limited(authed(s.handleTxnPasswordOTP).ServeHTTP))
 
 	// Staking
 	mux.Handle("GET /api/plans", authed(s.handleListPlans))

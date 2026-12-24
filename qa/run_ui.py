@@ -1,5 +1,6 @@
 """Runs ui.js against a fresh local world: lt1 = Super Admin, lt2 = admin,
-lt3 = member Asha Rao (sponsor lt2, Left of lt1), lt4 = member (Right of lt1)."""
+lt3 = member Asha Rao (sponsor lt2, Left of lt1), lt4 = member (Right of lt1).
+Email goes to a fake mailbox (qa/fake_smtp.py) so emailed codes can be read."""
 import os, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run_api as q
@@ -20,7 +21,12 @@ q.sql(q.USERNAMES + q.ROLE(2) + q.place(3, 1, "L") + q.place(4, 1, "R")
 
 cfg = os.path.join(FRONTEND, "vite.qa.config.js")
 open(cfg, "w").write(open(os.path.join(FRONTEND, "vite.config.js")).read().replace("localhost:8080", "localhost:8092"))
-srv = q.Server(q.SA1, os.path.join(q.LOGS, "ui.server.log"))
+# A fake mailbox so the Coin Transfer test can read its emailed code.
+if os.path.exists(q.MAILBOX):
+    os.remove(q.MAILBOX)
+smtp = subprocess.Popen([q.PY, os.path.join(q.HERE, "fake_smtp.py"), "2526", q.MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(0.5)
+srv = q.Server(dict(q.SA1, **q.SMTP), os.path.join(q.LOGS, "ui.server.log"))
 vite = subprocess.Popen("npx vite --config vite.qa.config.js --strictPort", cwd=FRONTEND, shell=True,
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 try:
@@ -31,12 +37,13 @@ try:
         except Exception:
             time.sleep(0.5)
     out = subprocess.run(["node", os.path.join(q.HERE, "ui.js"), SHOTS, os.path.join(q.HERE, "node_modules")],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+                         env=dict(os.environ, QA_MAILBOX=q.MAILBOX), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
     text = out.stdout + out.stderr
     open(os.path.join(q.LOGS, "ui.txt"), "w", encoding="utf-8").write(text)
     print(text)
 finally:
     subprocess.run(["taskkill", "/PID", str(vite.pid), "/T", "/F"], capture_output=True)
     srv.stop()
+    smtp.terminate()
     os.remove(cfg)
     q.reset(0)

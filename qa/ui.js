@@ -243,7 +243,7 @@ async function features(b) {
   await p.click('form button.btn.primary');
   await wait(1200);
   const fp = await p.$eval('body', (e) => e.textContent);
-  check('forgot: clear message while email sending is not set up', /contact your admin|isn't available|code/i.test(fp), fp.slice(0, 200));
+  check('forgot: asking for a code shows a clear message', /we've sent it a 6-digit code|contact your admin/i.test(fp), fp.slice(0, 200));
   await p.goto(base + '/login', { waitUntil: 'networkidle0' });
   const ins = await p.$$('form input');
   await ins[0].type('loadtest-3@example.com');
@@ -255,10 +255,122 @@ async function features(b) {
   await ctx.close();
 }
 
+// The newest 6-digit code emailed to addr (fake mailbox from run_ui.py).
+async function mailedCode(addr, before) {
+  const box = process.env.QA_MAILBOX;
+  for (let i = 0; i < 40; i++) {
+    const txt = box && fs.existsSync(box) ? fs.readFileSync(box, 'utf8') : '';
+    const msgs = txt.split('=== MESSAGE to ').slice(1).filter((m) => m.startsWith(`<${addr}>`));
+    if (msgs.length > before) return msgs[msgs.length - 1].match(/^\s+(\d{6})\s*$/m)?.[1];
+    await wait(250);
+  }
+  return null;
+}
+const mailCount = (addr) => {
+  const box = process.env.QA_MAILBOX;
+  const txt = box && fs.existsSync(box) ? fs.readFileSync(box, 'utf8') : '';
+  return txt.split('=== MESSAGE to ').slice(1).filter((m) => m.startsWith(`<${addr}>`)).length;
+};
+const bodyText = (p) => p.$eval('body', (e) => e.textContent.replace(/\s+/g, ' '));
+const clickText = (p, sel, re) => p.evaluate((s, src) => {
+  const el = [...document.querySelectorAll(s)].find((e) => new RegExp(src).test(e.textContent) && e.offsetParent !== null);
+  if (el) el.click();
+  return Boolean(el);
+}, sel, re.source);
+
+// Coin Transfer (Requirement 15): Asha (lt3) sends 10 BDX to lt4 from the
+// Exchange Balance card: set a transaction password, pick the member, emailed
+// code, review, confirm. Then Profile shows the transaction password as set.
+async function transfer(b) {
+  const email = WHO.member;
+  const { ctx, p } = await newSession(b, 'member', 1440, 900, 'light');
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(600);
+  const hasBtn = await p.$$eval('.bal-card', (els) => [...els[0].querySelectorAll('button')].some((x) => /Transfer/.test(x.textContent)));
+  check('transfer: Transfer button on the Exchange Balance card', hasBtn);
+  await clickText(p, '.bal-card button', /^Transfer$/);
+  await wait(800);
+  let t = await bodyText(p);
+  check('transfer: pop-up asks to set a transaction password first', /set a transaction password/i.test(t) && await p.$('.transfer-modal'), t.slice(0, 200));
+  await p.screenshot({ path: path.join(out, 'transfer-1-set-password-1440.png') });
+  const pw = await p.$$('.transfer-modal input[type=password]');
+  await pw[0].type(PW);
+  await pw[1].type('Asha-txn-77');
+  await pw[2].type('Asha-txn-77');
+  await clickText(p, '.transfer-modal button', /Set transaction password/);
+  await wait(1200);
+  t = await bodyText(p);
+  check('transfer: after setting it, the transfer form shows', /No\. of coins/.test(t) && /User to transfer/.test(t) && /OTP/.test(t), t.slice(0, 200));
+
+  await p.type('.transfer-modal input[inputmode=decimal]', '10');
+  await p.type('.recipient-picker input', 'lt');
+  await wait(900);
+  const sugg = await p.$$eval('.suggest-list li[role=option]', (els) => els.map((e) => e.textContent));
+  check('transfer: typing shows matching members', sugg.some((s) => /@lt4/.test(s)) && !sugg.some((s) => /@lt3\b/.test(s)), sugg);
+  await p.screenshot({ path: path.join(out, 'transfer-2-suggest-1440.png') });
+  await p.evaluate(() => [...document.querySelectorAll('.suggest-list li[role=option]')].find((e) => /@lt4/.test(e.textContent))
+    .dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+  await wait(300);
+  const picked = await p.$eval('.recipient-picked', (e) => e.textContent).catch(() => '');
+  check('transfer: picked member shown with name and username', /@lt4/.test(picked), picked);
+  await p.type('.transfer-modal input[type=password]', 'Asha-txn-77');
+  const before = mailCount(email);
+  await clickText(p, '.transfer-modal button', /Email me a code/);
+  const code = await mailedCode(email, before);
+  await wait(400);
+  t = await bodyText(p);
+  check('transfer: code emailed and the pop-up says where', code && /Code sent to lo\*\*\*@example\.com/.test(t), code + ' ' + t.slice(0, 200));
+  await p.type('.transfer-modal input[autocomplete=one-time-code]', code || '');
+  await p.screenshot({ path: path.join(out, 'transfer-3-form-1440.png') });
+  await clickText(p, '.transfer-modal button', /Review transfer/);
+  await wait(500);
+  t = await p.$eval('.transfer-modal', (e) => e.textContent.replace(/\s+/g, ' '));
+  // Balance after = balance now - 10 (earlier checks staked some coins, so read "now" from the page).
+  const num = (re) => Number((t.match(re) || [, 'NaN'])[1].replace(/,/g, ''));
+  const now = num(/Balance now([\d,.]+) BDX/);
+  const after = num(/Balance after([\d,.]+) BDX/);
+  check('transfer: review shows member, amount and balance after', /Review transfer/.test(t) && /@lt4/.test(t) && /Amount10BDX/.test(t)
+    && Math.abs(now - 10 - after) < 1e-8 && /can't be undone/.test(t), t.slice(0, 300));
+  await p.screenshot({ path: path.join(out, 'transfer-4-review-1440.png') });
+  await clickText(p, '.transfer-modal button', /Confirm & send/);
+  await wait(1500);
+  t = await p.$eval('.transfer-modal', (e) => e.textContent.replace(/\s+/g, ' ')).catch(() => '');
+  check('transfer: success message after confirming', /Sent/.test(t) && /@lt4/.test(t), t.slice(0, 200));
+  await p.screenshot({ path: path.join(out, 'transfer-5-done-1440.png') });
+  await clickText(p, '.transfer-modal button', /^Done$/);
+  await wait(800);
+  const card = await p.$eval('.bal-card .big', (e) => e.textContent.replace(/\s+/g, ' '));
+  check('transfer: Exchange Balance card updated to the balance after', card.replace(/\D/g, '') === String(Math.round(after)), `${card} vs ${after}`);
+  check('transfer: no script or API errors', p.qaErrors.length === 0, p.qaErrors.join(' | '));
+
+  await p.goto(base + '/summary?view=exchange', { waitUntil: 'networkidle0' });
+  await wait(600);
+  t = await bodyText(p);
+  check('transfer: View Summary shows the transfer to @lt4', /Coins sent to a member/.test(t) && /@lt4/.test(t), t.slice(0, 300));
+  await p.goto(base + '/profile', { waitUntil: 'networkidle0' });
+  await wait(600);
+  const tp = await p.$eval('#transaction-password', (e) => e.textContent.replace(/\s+/g, ' ')).catch(() => '');
+  check('transfer: Profile has the Transaction password section, marked Set', /Transaction password/.test(tp) && (await p.$eval('#transaction-password .badge', (e) => e.textContent).catch(() => '')) === 'Set' && /Forgot it\?/.test(tp), tp.slice(0, 200));
+  await p.screenshot({ path: path.join(out, 'transfer-6-profile-1440.png'), fullPage: true });
+  await ctx.close();
+
+  // Phone, dark: the pop-up fits.
+  const m = await newSession(b, 'member', 390, 844, 'dark');
+  await m.p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(600);
+  await clickText(m.p, '.bal-card button', /^Transfer$/);
+  await wait(900);
+  const fits = await m.p.$eval('.transfer-modal', (e) => e.getBoundingClientRect().right <= window.innerWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1);
+  check('transfer: pop-up fits a 390 px phone', fits);
+  await m.p.screenshot({ path: path.join(out, 'transfer-phone-390-dark.png') });
+  await m.ctx.close();
+}
+
 (async () => {
   const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     await features(b);
+    await transfer(b);
     await sweep(b);
   } finally {
     await b.close();

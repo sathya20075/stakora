@@ -15,6 +15,8 @@ import (
 //   admin_credit / _debit a manual balance change by an admin (e.g. crediting
 //                         BDX that arrived at the central address)
 //   emergency_withdrawal  an early end of a stake, paid out to the user's address
+//   member_transfer       Coin Transfer between two members (user = sender,
+//                         via = receiver); direction "transfer", left out of totals
 //
 // direction is "in" (into a user's balance) or "out" (leaving it / Make A Deal).
 // "done" marks the ones that actually moved coins: approved/credited/paid.
@@ -42,7 +44,7 @@ type txLogRow struct {
 	Email       string     `db:"email" json:"email"`
 }
 
-const txLogUnion = `
+var txLogUnion = `
 	SELECT d.id::text AS id, 'deposit_request' AS kind, 'in' AS direction, d.status,
 	       d.status = 'approved' AS done,
 	       COALESCE(d.credited_amount, d.amount) AS amount, NULL::numeric AS fee, d.usdt_amount,
@@ -65,7 +67,12 @@ const txLogUnion = `
 	SELECT w.id::text, 'emergency_withdrawal', 'out', w.status, w.status = 'paid',
 	       w.net_amount, w.fee, w.usdt_amount, NULL, w.tx_hash, w.to_address, NULL, w.reject_reason,
 	       w.requested_at, CASE WHEN w.status = 'paid' THEN w.decided_at END, w.user_id
-	FROM stake_withdrawals w`
+	FROM stake_withdrawals w
+	UNION ALL
+	SELECT ct.id::text, 'member_transfer', 'transfer', 'completed', true,
+	       ct.amount, NULL, NULL, 'exchange', NULL, NULL, rcv.username, 'To ' || ` + memberName("rcv") + `,
+	       ct.created_at, ct.created_at, ct.sender_id
+	FROM coin_transfers ct JOIN users rcv ON rcv.id = ct.receiver_id`
 
 // txLogFilter is the WHERE clause shared by the list and the totals ($1..$6).
 const txLogFilter = `
@@ -78,7 +85,7 @@ const txLogFilter = `
 	  AND ($7::date IS NULL OR t.created_at < $7::date + 1)`
 
 var txLogKinds = map[string]bool{"": true, "deposit_request": true, "chain_deposit": true,
-	"admin_credit": true, "admin_debit": true, "emergency_withdrawal": true}
+	"admin_credit": true, "admin_debit": true, "emergency_withdrawal": true, "member_transfer": true}
 
 // handleAdminTransactions: GET /admin/transactions
 // ?direction=all|in|out &kind= &status= &q= &from=YYYY-MM-DD &to=YYYY-MM-DD &limit &offset
@@ -92,8 +99,8 @@ func (s *Server) handleAdminTransactions(w http.ResponseWriter, r *http.Request)
 	if dir == "" {
 		dir = "all"
 	}
-	if dir != "all" && dir != "in" && dir != "out" {
-		writeError(w, http.StatusBadRequest, "direction must be all, in or out")
+	if dir != "all" && dir != "in" && dir != "out" && dir != "transfer" {
+		writeError(w, http.StatusBadRequest, "direction must be all, in, out or transfer")
 		return
 	}
 	kind := qs.Get("kind")

@@ -437,7 +437,7 @@ export default function Staking() {
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert success">{notice}</div>}
 
-      <WalletBalances wallet={wallet} />
+      <WalletBalances wallet={wallet} onTransferred={load} />
 
       <section className="grid cards">
         <div className="card stat">

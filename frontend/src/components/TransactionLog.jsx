@@ -11,6 +11,7 @@ export const TX_KIND = {
   admin_credit: 'Admin credit',
   admin_debit: 'Admin debit',
   emergency_withdrawal: 'Emergency withdrawal',
+  member_transfer: 'Transfer to member',
 };
 const STATUS = {
   pending: 'Pending', approved: 'Approved', credited: 'Credited', completed: 'Completed',
@@ -20,7 +21,7 @@ const BUCKET = { exchange: 'Exchange', earning: 'Earning', returns: 'Monthly Ret
 const EMPTY = { direction: 'all', kind: '', status: '', q: '', from: '', to: '' };
 
 const badge = (t) => (t.done ? 'active' : t.status === 'rejected' || t.status === 'cancelled' ? 'rejected' : 'pending');
-const via = (t) => (t.via === 'admin' ? 'Admin' : t.via === 'on-chain' ? 'On-chain' : t.via ? `@${t.via}` : '');
+const via = (t) => (t.kind === 'member_transfer' ? '' : t.via === 'admin' ? 'Admin' : t.via === 'on-chain' ? 'On-chain' : t.via ? `@${t.via}` : '');
 
 // Admin: every user's deposits and withdrawals in one log, with filters,
 // totals for the filter, and a CSV export of every matching record.
@@ -55,7 +56,7 @@ export default function TransactionLog() {
       downloadCsv(`makeadeal-transactions-${today()}.csv`,
         ['Date', 'Type', 'In/Out', `Amount (${c})`, `Fee (${c})`, 'USDT', 'Status', 'Completed', 'Name', 'Username', 'Crypto ID', 'Email',
           'Balance', 'Via', 'Transaction hash', 'Address', 'Note'],
-        all.transactions.map((t) => [t.created_at, TX_KIND[t.kind] || t.kind, t.direction === 'in' ? 'In' : 'Out', t.amount, t.fee || '',
+        all.transactions.map((t) => [t.created_at, TX_KIND[t.kind] || t.kind, t.direction === 'in' ? 'In' : t.direction === 'transfer' ? 'Transfer' : 'Out', t.amount, t.fee || '',
           t.usdt_amount || '', STATUS[t.status] || t.status, t.completed_at || '', t.user_name, t.username || '', t.crypto_id || '', t.email,
           BUCKET[t.bucket] || '', via(t), t.reference || '', t.address || '', t.note || '']));
     } catch (e) {
@@ -85,10 +86,10 @@ export default function TransactionLog() {
           <h2>Transaction log</h2>
           <button type="button" className="btn small" disabled={busy || !data?.count} onClick={exportCsv}>{busy ? 'Preparing…' : 'Download CSV'}</button>
         </div>
-        <p className="muted small">Every user&apos;s deposits and withdrawals: deposit requests, on-chain deposits, admin balance changes and emergency withdrawals.</p>
+        <p className="muted small">Every user&apos;s deposits and withdrawals: deposit requests, on-chain deposits, admin balance changes and emergency withdrawals, plus coin transfers between members (not counted in the totals).</p>
         <form className="tx-filters" onSubmit={apply}>
           <select value={form.direction} onChange={set('direction')}>
-            <option value="all">Deposits and withdrawals</option><option value="in">Deposits (in)</option><option value="out">Withdrawals (out)</option>
+            <option value="all">Deposits and withdrawals</option><option value="in">Deposits (in)</option><option value="out">Withdrawals (out)</option><option value="transfer">Member transfers</option>
           </select>
           <select value={form.kind} onChange={set('kind')}>
             <option value="">All types</option>
@@ -116,8 +117,8 @@ export default function TransactionLog() {
                     <td>{fmtDate(t.created_at)}</td>
                     <td>{t.user_name}<div className="muted small">{t.username ? `@${t.username}` : t.email}{t.crypto_id && ` · ${t.crypto_id}`}</div></td>
                     <td>{TX_KIND[t.kind] || t.kind}{t.bucket && t.kind.startsWith('admin_') && <div className="muted small">{BUCKET[t.bucket]} balance</div>}</td>
-                    <td className={`num ${t.direction === 'in' ? 'pos' : 'neg'}`}>
-                      {t.direction === 'in' ? '+' : '−'}{fmtCoin(t.amount)}
+                    <td className={`num ${t.direction === 'in' ? 'pos' : t.direction === 'out' ? 'neg' : ''}`}>
+                      {t.direction === 'in' ? '+' : t.direction === 'out' ? '−' : ''}{fmtCoin(t.amount)}
                       {t.fee && <div className="muted small">fee {fmtCoin(t.fee)}</div>}
                       {t.usdt_amount && <div className="muted small">{fmtUsd(t.usdt_amount)}</div>}
                     </td>

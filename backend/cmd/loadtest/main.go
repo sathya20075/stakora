@@ -147,6 +147,11 @@ func cleanup() {
 	if _, err := pool.Exec(ctx, `DELETE FROM chain_deposits WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)`, like); err != nil {
 		log.Fatal(err)
 	}
+	// Coin transfers keep both members (no cascade); test users only.
+	if _, err := pool.Exec(ctx, `DELETE FROM coin_transfers WHERE sender_id IN (SELECT id FROM users WHERE email LIKE $1)
+		OR receiver_id IN (SELECT id FROM users WHERE email LIKE $1)`, like); err != nil {
+		log.Fatal(err)
+	}
 	tag, err := pool.Exec(ctx, `DELETE FROM users WHERE email LIKE $1`, like)
 	if err != nil {
 		log.Fatal(err)

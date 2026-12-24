@@ -48,6 +48,8 @@ screenshots to `qa/shots/` (both git-ignored).
 | business | Business this month (Left / Right by India day), public overview |
 | flows | stake request -> confirm -> approve / reject, price-change check, 60/40 split, refunds, referral bonus |
 | matching | matching months in India time, no double counting, monthly reset |
+| transfer | Coin Transfer: transaction password set / change / reset, recipient auto-suggest, emailed code bound to recipient and amount, balances and ledger on both sides, lockouts, simultaneous transfers |
+| transfer-nomail | transfers switched off with a clear message when email is not set up |
 
 `ui.js` (via `run_ui.py`) checks in the browser: theme toggle and persistence,
 round figures, business chart, profile data, View Summary, the staking

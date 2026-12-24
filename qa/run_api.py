@@ -83,6 +83,15 @@ BUSINESS = (place(2, 1, "L") + place(3, 2, "L") + place(4, 2, "R") + place(5, 1,
 MAILBOX = os.path.join(TEMP, "qa-mailbox.txt")
 SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600"}
 
+# Coin Transfer: lt1 has 1000 BDX, lt2 is Asha Rao, lt4 is blocked, lt5 is an admin.
+TRANSFER = (USERNAMES + ROLE(5)
+            + "UPDATE users SET first_name='Asha', last_name='Rao', full_name='Asha Rao' WHERE email='loadtest-2@example.com';"
+            + "UPDATE users SET status='blocked' WHERE email='loadtest-4@example.com';"
+            + "DELETE FROM coin_transfers; DELETE FROM email_otps;"
+            + "UPDATE wallets SET balance = 0 WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');"
+            + "INSERT INTO wallets (user_id, asset, balance) SELECT id, 'BDX', 1000 FROM users WHERE email='loadtest-1@example.com'"
+            + " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000;")
+
 # name: (users, setup SQL, server env, argv after the script, script)
 SUITES = {
     "deposits": (4, ROLE(1), {}, [], "deposits.py"),
@@ -100,6 +109,8 @@ SUITES = {
     "summary": (4, "", {}, [], "summary.py"),
     "business": (7, BUSINESS, {}, [], "business.py"),
     "flows": (4, "", {}, [], "flows.py"),
+    "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
+    "transfer-nomail": (3, USERNAMES, {}, ["nomail"], "transfer.py"),
 }
 
 
@@ -111,7 +122,7 @@ def run(name):
         reset(users)
     if setup:
         sql(setup)
-    if name == "forgot":
+    if name in ("forgot", "transfer"):
         if os.path.exists(MAILBOX):
             os.remove(MAILBOX)
         extra = subprocess.Popen([PY, os.path.join(HERE, "fake_smtp.py"), "2526", MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
