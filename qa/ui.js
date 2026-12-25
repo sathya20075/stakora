@@ -414,6 +414,51 @@ async function assistant(b) {
   }));
   await p.click('.help-fab');
   await wait(400);
+
+  // The help guide (no AI) opens first.
+  const guide = await p.evaluate(() => ({
+    cats: [...document.querySelectorAll('.help-guide .help-cat')].map((e) => e.textContent),
+    topics: document.querySelectorAll('.help-guide .help-topic').length,
+    focused: document.activeElement?.getAttribute('aria-label'),
+  }));
+  check('guide: opens with "On this page" first, then categories', guide.cats[0] === 'On this page' && guide.cats.includes('Deposit') && guide.cats.includes('Transfer'), guide.cats);
+  check('guide: lists 25+ questions; members see no admin topics', guide.topics >= 25 && !guide.cats.includes('Admin'), guide);
+  check('guide: search box has focus', guide.focused === 'Search help', guide.focused);
+  await p.screenshot({ path: path.join(out, 'guide-1-open-1440.png') });
+  await p.type('.help-search input', 'otp not received');
+  await wait(200);
+  const hits = await p.$$eval('.help-guide .help-topic', (es) => es.map((e) => e.textContent));
+  check('guide: search "otp not received" finds the code-email answer first', hits[0] === "I didn't get the code email", hits);
+  await p.click('.help-guide .help-topic');
+  await wait(200);
+  const art = await p.$eval('.help-article', (e) => ({ text: e.innerText, html: e.innerHTML })).catch(() => ({ text: '', html: '' }));
+  check('guide: answer opens with its steps and a Profile link', /Spam/.test(art.text) && /<ul>/.test(art.html) && /href="\/profile"/.test(art.html), art.text.slice(0, 120));
+  check('guide: answer offers "Message an admin in Chat"', /href="\/chat"/.test(art.html));
+  await p.screenshot({ path: path.join(out, 'guide-2-answer-1440.png') });
+  await p.click('.help-back');
+  await wait(150);
+  check('guide: Back returns to the results', (await p.$$('.help-guide .help-topic')).length >= 1 && !(await p.$('.help-article')));
+  await p.$eval('.help-search input', (e) => { e.select(); });
+  await p.type('.help-search input', 'xyzzy');
+  await wait(150);
+  check('guide: no-match search says so and points to Chat', await p.$eval('.help-empty', (e) => /No answers found/.test(e.innerText) && !!e.querySelector('a[href="/chat"]')).catch(() => false));
+  await p.$eval('.help-search input', (e) => { e.select(); });
+  await p.type('.help-search input', 'deposit');
+  await wait(150);
+  await p.click('.help-guide .help-topic');
+  await wait(150);
+  await p.click('.help-answer a[href="/deposit"]');
+  await wait(800);
+  check('guide: a link in an answer opens the page and the panel stays open', p.url().endsWith('/deposit') && await p.$('.help-panel'), p.url());
+  await p.$eval('.help-search input', (e) => { e.select(); });
+  await p.keyboard.press('Backspace');
+  await wait(150);
+  check('guide: "On this page" follows the page (Deposit)', await p.$eval('.help-guide .help-topic', (e) => e.textContent) === 'How do I deposit BDX from an exchange?');
+
+  // The AI chat is offered only because the test server has a (fake) Claude key.
+  check('guide: "Ask the AI assistant" offered when AI is switched on', !!(await p.$('.help-ai-offer button')));
+  await p.click('.help-ai-offer button');
+  await wait(300);
   check('assistant: opens a panel with suggestions', await p.$('.help-panel') && (await p.$$('.help-suggest .chip-btn')).length === 4);
   await p.screenshot({ path: path.join(out, 'assistant-1-open-1440.png') });
   await p.click('.help-suggest .chip-btn');
@@ -427,7 +472,10 @@ async function assistant(b) {
   await p.screenshot({ path: path.join(out, 'assistant-2-reply-1440.png') });
   await p.click('.help-msg.assistant a[href="/deposit"]');
   await wait(800);
-  check('assistant: a link opens the page and the chat stays open', p.url().endsWith('/deposit') && await p.$('.help-panel'), p.url());
+  check('assistant: a link opens the page and the chat stays open', p.url().endsWith('/deposit') && await p.$('.help-panel') && await p.$('.help-msg.user'), p.url());
+  await p.click('.help-list > .help-back');
+  await wait(200);
+  check('assistant: "Help guide" goes back to the questions', !!(await p.$('.help-search input')));
   await p.keyboard.press('Escape');
   await wait(300);
   check('assistant: Escape closes it', !(await p.$('.help-panel')));
@@ -441,6 +489,23 @@ async function assistant(b) {
   }));
   await p.screenshot({ path: path.join(out, 'assistant-chat-1440.png') });
   await ctx.close();
+
+  // Admins also get the admin topics.
+  // This browser also plays a server with no Claude key (as live is now): the guide still works, no AI offer.
+  const a = await newSession(b, 'admin', 1440, 900, 'light');
+  await a.p.setRequestInterception(true);
+  a.p.on('request', (r) => (r.url().endsWith('/api/assistant') && r.method() === 'GET'
+    ? r.respond({ status: 200, contentType: 'application/json', body: '{"enabled":false}' })
+    : r.continue()));
+  await a.p.goto(base + '/admin?tab=Deposits', { waitUntil: 'networkidle0' });
+  await wait(500);
+  await a.p.click('.help-fab');
+  await wait(300);
+  const acats = await a.p.$$eval('.help-guide .help-cat', (es) => es.map((e) => e.textContent));
+  const afirst = await a.p.$eval('.help-guide .help-topic', (e) => e.textContent).catch(() => '');
+  check('guide: admins see the Admin topics, first on admin pages', acats.includes('Admin') && afirst === 'How do I approve a deposit?', { acats, afirst });
+  check('guide: with AI switched off the guide works and no AI offer is shown', acats.length > 3 && !(await a.p.$('.help-ai-offer')));
+  await a.ctx.close();
 
   // Phone, dark: the panel fits; on Chat the button stays clear of the send box.
   const m = await newSession(b, 'member', 390, 844, 'dark');
@@ -457,7 +522,11 @@ async function assistant(b) {
   await wait(500);
   const fits = await m.p.$eval('.help-panel', (e) => { const r = e.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1 && r.top >= 0; }).catch(() => false);
   check('assistant: panel fits a 390 px phone', fits);
-  await m.p.screenshot({ path: path.join(out, 'assistant-phone-390-dark.png') });
+  await m.p.type('.help-search input', 'transfer');
+  await wait(150);
+  await m.p.click('.help-guide .help-topic');
+  await wait(200);
+  await m.p.screenshot({ path: path.join(out, 'guide-phone-390-dark.png') });
   await m.ctx.close();
 }
 

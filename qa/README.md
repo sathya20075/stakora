@@ -57,7 +57,8 @@ screenshots to `qa/shots/` (both git-ignored).
 `ui.js` (via `run_ui.py`) checks in the browser: theme toggle and persistence,
 round figures, business chart, profile data, View Summary, the staking
 confirmation flow, deposit page, chat, access control, Sponsor ID prefill, Nexus
-links, landing page, forgot-password page, wrong-password message, the help
+links, landing page, forgot-password page, wrong-password message, the help guide
+(search, answers, "On this page", admin topics, works with no AI key) and the AI
 assistant (panel, safe links, Chat page overlap, phone layout), the top-right Log out
 button, then sweeps
 every page for every role for sideways scrolling, elements outside their card,
