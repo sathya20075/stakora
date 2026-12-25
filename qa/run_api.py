@@ -90,7 +90,9 @@ TRANSFER = (USERNAMES + ROLE(5)
             + "DELETE FROM coin_transfers; DELETE FROM email_otps;"
             + "UPDATE wallets SET balance = 0 WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');"
             + "INSERT INTO wallets (user_id, asset, balance) SELECT id, 'BDX', 1000 FROM users WHERE email='loadtest-1@example.com'"
-            + " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000;")
+            + " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000;"
+            + "UPDATE wallets SET earning_balance = 0, returns_balance = 0 WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');"
+            + "UPDATE wallets SET earning_balance = 200, returns_balance = 50 WHERE user_id = (SELECT id FROM users WHERE email='loadtest-1@example.com');")
 
 # name: (users, setup SQL, server env, argv after the script, script)
 SUITES = {

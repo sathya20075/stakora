@@ -70,7 +70,7 @@ var txLogUnion = `
 	FROM stake_withdrawals w
 	UNION ALL
 	SELECT ct.id::text, 'member_transfer', 'transfer', 'completed', true,
-	       ct.amount, NULL, NULL, 'exchange', NULL, NULL, rcv.username, 'To ' || ` + memberName("rcv") + `,
+	       ct.amount, NULL, NULL, ct.bucket, NULL, NULL, rcv.username, 'To ' || ` + memberName("rcv") + `,
 	       ct.created_at, ct.created_at, ct.sender_id
 	FROM coin_transfers ct JOIN users rcv ON rcv.id = ct.receiver_id`
 

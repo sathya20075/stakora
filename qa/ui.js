@@ -294,6 +294,14 @@ async function transfer(b) {
   await wait(600);
   const hasBtn = await p.$$eval('.bal-card', (els) => [...els[0].querySelectorAll('button')].some((x) => /Transfer/.test(x.textContent)));
   check('transfer: Transfer button on the Exchange Balance card', hasBtn);
+  const allHave = await p.$$eval('.bal-card', (els) => els.map((e) => [...e.querySelectorAll('button')].some((x) => /^Transfer$/.test(x.textContent))));
+  check('transfer: Transfer button on all three balance cards', allHave.length === 3 && allHave.every(Boolean), allHave);
+  await p.click('.bal-card button[aria-label="Transfer from Earning Balance"]');
+  await wait(600);
+  const fromLine = await p.$eval('.transfer-modal .transfer-from', (e) => e.textContent).catch(() => '');
+  check('transfer: opened from Earning, the pop-up says Earning to Earning', /From your Earning Balance to the member.s Earning Balance/.test(fromLine), fromLine);
+  await p.keyboard.press('Escape');
+  await wait(400);
   await clickText(p, '.bal-card button', /^Transfer$/);
   await wait(800);
   let t = await bodyText(p);

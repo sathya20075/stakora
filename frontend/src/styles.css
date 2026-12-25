@@ -855,6 +855,8 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 .alert.info { background: var(--accent-soft); color: var(--text); border: 1px solid var(--border); }
 .transfer-modal { max-width: 500px; }
 .transfer-modal h2 { margin: 0; }
+.transfer-modal > .row.spread { align-items: flex-start; }
+.transfer-modal .transfer-from { margin: 2px 0 0; }
 .modal-actions { justify-content: flex-end; gap: .6rem; margin-top: .4rem; flex-wrap: wrap; }
 .input-with-btn { display: flex; gap: .5rem; align-items: stretch; }
 .input-with-btn input { flex: 1; min-width: 0; }

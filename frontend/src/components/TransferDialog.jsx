@@ -7,11 +7,13 @@ import TxnPasswordForm from './TxnPasswordForm.jsx';
 
 const AMOUNT_RE = /^\d{1,20}(\.\d{1,8})?$/;
 const RESEND_SECONDS = 30;
+const FROM_LABEL = { exchange: 'Exchange Balance', earning: 'Earning Balance', returns: 'Monthly Returns' };
 
-// Coin Transfer pop-up (from the Exchange Balance card):
+// Coin Transfer pop-up, opened from one of the three balance cards. The coins
+// leave that balance and arrive in the same balance of the receiver.
 // 1. amount, member, transaction password, emailed code  2. review  3. done.
-// The code is emailed for one recipient and amount; changing either needs a new code.
-export default function TransferDialog({ onClose, onDone }) {
+// The code is emailed for one recipient, amount and balance; changing any needs a new code.
+export default function TransferDialog({ bucket = 'exchange', onClose, onDone }) {
   const [info, setInfo] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [step, setStep] = useState('form');
@@ -41,13 +43,14 @@ export default function TransferDialog({ onClose, onDone }) {
     return () => clearInterval(t);
   }, [sent]);
 
-  const balance = info?.exchange_balance ?? '0';
+  const from = FROM_LABEL[bucket] || FROM_LABEL.exchange;
+  const balance = info?.balances?.[bucket] ?? (bucket === 'exchange' ? info?.exchange_balance : null) ?? '0';
   const amt = amount.trim();
   const amountOk = AMOUNT_RE.test(amt) && toUnits(amt) > 0n;
   const tooSmall = amountOk && info && toUnits(amt) < toUnits(info.min_amount);
   const tooBig = amountOk && toUnits(amt) > toUnits(balance);
   const detailsOk = amountOk && !tooSmall && !tooBig && recipient;
-  const key = detailsOk ? `${recipient.username}|${fromUnits(toUnits(amt))}` : '';
+  const key = detailsOk ? `${bucket}|${recipient.username}|${fromUnits(toUnits(amt))}` : '';
   const codeFresh = sent && sent.key === key;
   const wait = sent ? Math.max(0, RESEND_SECONDS - Math.floor((now - sent.at) / 1000)) : 0;
   const cleanCode = code.replace(/[\s-]/g, '');
@@ -57,7 +60,7 @@ export default function TransferDialog({ onClose, onDone }) {
     setError('');
     setBusy(true);
     try {
-      const r = await api('/transfers/otp', { method: 'POST', body: { to_username: recipient.username, amount: amt } });
+      const r = await api('/transfers/otp', { method: 'POST', body: { to_username: recipient.username, amount: amt, bucket } });
       setSent({ key, to: r.sent_to, at: Date.now() });
       setCode('');
     } catch (err) {
@@ -73,7 +76,7 @@ export default function TransferDialog({ onClose, onDone }) {
     try {
       const r = await api('/transfers', {
         method: 'POST',
-        body: { to_username: recipient.username, amount: amt, txn_password: txnPw, code: cleanCode },
+        body: { to_username: recipient.username, amount: amt, bucket, txn_password: txnPw, code: cleanCode },
       });
       setResult(r);
       setStep('done');
@@ -115,7 +118,8 @@ export default function TransferDialog({ onClose, onDone }) {
         <div className="done-icon" aria-hidden="true">✓</div>
         <h3>Sent <CoinAmount value={t.amount} exact /></h3>
         <p>to <strong>{t.other_name}</strong> <span className="muted">@{t.other_username}</span></p>
-        <p className="muted small">{fmtDate(t.created_at)} · Your Exchange Balance is now {fmtCoin(result.exchange_balance)} {c}</p>
+        <p className="muted small">{fmtDate(t.created_at)} · Your {from} is now {fmtCoin(result.balance ?? result.exchange_balance)} {c}</p>
+        <p className="muted small">It arrives in their {from}.</p>
         <button type="button" className="btn primary" onClick={onClose}>Done</button>
       </div>
     );
@@ -126,7 +130,8 @@ export default function TransferDialog({ onClose, onDone }) {
         <dl className="review-list">
           <div><dt>To</dt><dd><strong>{recipient.name}</strong> <span className="muted">@{recipient.username}</span></dd></div>
           <div><dt>Amount</dt><dd><CoinAmount value={amt} exact /></dd></div>
-          <div><dt>From</dt><dd>Exchange Balance</dd></div>
+          <div><dt>From</dt><dd>Your {from}</dd></div>
+          <div><dt>Arrives in</dt><dd>Their {from}</dd></div>
           <div><dt>Balance now</dt><dd>{fmtCoin(balance)} {c}</dd></div>
           <div><dt>Balance after</dt><dd><strong>{fmtCoin(fromUnits(toUnits(balance) - toUnits(amt)))} {c}</strong></dd></div>
         </dl>
@@ -156,9 +161,9 @@ export default function TransferDialog({ onClose, onDone }) {
           </div>
           <span className={tooBig || tooSmall || (amt && !amountOk) ? 'username-bad small' : 'muted small'}>
             {amt && !amountOk ? 'Enter a number with up to 8 decimals'
-              : tooBig ? `More than your Exchange Balance (${fmtCoin(balance)} ${c})`
+              : tooBig ? `More than your ${from} (${fmtCoin(balance)} ${c})`
                 : tooSmall ? `The smallest transfer is ${info.min_amount} ${c}`
-                  : `Available in Exchange Balance: ${fmtCoin(balance)} ${c}`}
+                  : `Available in ${from}: ${fmtCoin(balance)} ${c}`}
           </span>
         </label>
         <RecipientPicker value={recipient} onChange={setRecipient} />
@@ -209,7 +214,10 @@ export default function TransferDialog({ onClose, onDone }) {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="row spread">
-          <h2 id="transfer-title">{step === 'review' ? 'Review transfer' : 'Transfer coins'}</h2>
+          <div>
+            <h2 id="transfer-title">{step === 'review' ? 'Review transfer' : 'Transfer coins'}</h2>
+            <p className="muted small transfer-from">From your {from} to the member&apos;s {from}</p>
+          </div>
           <button type="button" className="icon-btn" aria-label="Close" disabled={busy} onClick={close}>✕</button>
         </div>
         {body}

@@ -106,10 +106,13 @@ def age(user):
     sql(f"UPDATE email_otps SET created_at = created_at - interval '2 minutes' WHERE user_id = (SELECT id FROM users WHERE username = '{user}')")
 
 
-def get_code(token, user, email, to, amount):
+def get_code(token, user, email, to, amount, bucket=None):
     age(user)
     n = len(mails_to(email))
-    s, d = call("/transfers/otp", {"to_username": to, "amount": amount}, token)
+    body = {"to_username": to, "amount": amount}
+    if bucket:
+        body["bucket"] = bucket
+    s, d = call("/transfers/otp", body, token)
     if s != 200:
         return None, (s, d)
     m = wait_new_mail(email, n)
@@ -125,6 +128,7 @@ check("overview: 200", s == 200, (s, d))
 check("overview: no transaction password yet", d.get("has_txn_password") is False, d)
 check("overview: email codes on", d.get("email_codes") is True, d)
 check("overview: Exchange Balance 1000", d.get("exchange_balance") == "1000", d)
+check("overview: all three balances", d.get("balances") == {"exchange": "1000", "earning": "200", "returns": "50"}, d.get("balances"))
 check("overview: minimum 1 BDX", d.get("min_amount") == "1", d)
 check("overview: email hint is masked", d.get("email_hint") == "lo***@example.com", d)
 s, me = call("/me", token=t1)
@@ -199,7 +203,7 @@ check("code: amount normalized to 100", d.get("amount") == "100", d)
 check("code: masked email in reply", d.get("sent_to") == "lo***@example.com", d)
 m = wait_new_mail(E1, n)
 check("code: email delivered", m is not None)
-check("code: email names amount and recipient", m and "100 BDX to @lt2 (Asha Rao)" in m, m)
+check("code: email names amount and recipient", m and "100 BDX from your Exchange Balance to @lt2 (Asha Rao)" in m, m)
 code = code_of(m)
 check("code: only a hash is stored", sql(f"SELECT count(*) FROM email_otps WHERE code_hash LIKE '%{code}%'") == "0")
 s, d = call("/transfers/otp", {"to_username": "lt2", "amount": "100"}, t1)
@@ -215,14 +219,14 @@ s, d = call("/transfers", {"to_username": "lt2", "amount": "100", "txn_password"
 check("submit: wrong code -> 400 with tries left", s == 400 and "4 tries left" in err(d), (s, d))
 check("submit: wrong transaction password counter reset after a right one", sql("SELECT txn_failed FROM users WHERE username='lt1'") == "0")
 s, d = call("/transfers", {"to_username": "lt2", "amount": "101", "txn_password": TXN, "code": code}, t1)
-check("submit: code used for another amount -> 400", s == 400 and "different recipient or amount" in err(d), (s, d))
+check("submit: code used for another amount -> 400", s == 400 and "different recipient, amount or balance" in err(d), (s, d))
 s, d = call("/transfers", {"to_username": "lt3", "amount": "100", "txn_password": TXN, "code": code}, t1)
-check("submit: code used for another member -> 400", s == 400 and "different recipient or amount" in err(d), (s, d))
+check("submit: code used for another member -> 400", s == 400 and "different recipient, amount or balance" in err(d), (s, d))
 check("nothing moved yet", bal("lt1") == "1000" and bal("lt2") in ("", "0"), (bal("lt1"), bal("lt2")))
 s, d = call("/transfers", {"to_username": "lt2", "amount": "100", "txn_password": TXN, "code": " " + code[:3] + "-" + code[3:]}, t1)
 check("submit: right password + code -> 201", s == 201, (s, d))
 check("submit: reply shows the transfer", d.get("transfer", {}).get("amount") == "100" and d["transfer"].get("other_username") == "lt2", d)
-check("submit: reply shows new balance 900", d.get("exchange_balance") == "900", d)
+check("submit: reply shows new balance 900", d.get("balance") == "900" and d.get("bucket") == "exchange", d)
 check("sender Exchange Balance 1000 -> 900", bal("lt1") == "900", bal("lt1"))
 check("receiver Exchange Balance 0 -> 100", bal("lt2") == "100", bal("lt2"))
 led = sql("SELECT l.kind || ':' || trim_scale(l.amount) || ':' || l.bucket || ':' || l.note FROM ledger l JOIN users u ON u.id = l.user_id "
@@ -247,7 +251,7 @@ e = (d.get("entries") or [{}])[0]
 check("receiver View Summary: From @lt1", e.get("kind") == "transfer_in" and e.get("party_username") == "lt1", d)
 s, d = call("/me/summary?view=exchange&direction=out", token=t1)
 e = [x for x in d.get("entries", []) if x["kind"] == "transfer_out"]
-check("sender View Summary: To @lt2 · Asha Rao", e and e[0]["party_username"] == "lt2" and e[0]["party_label"] == "Asha Rao", d)
+check("sender View Summary: To @lt2 Â· Asha Rao", e and e[0]["party_username"] == "lt2" and e[0]["party_label"] == "Asha Rao", d)
 ta = login("lt5")
 s, d = call("/admin/transactions?kind=member_transfer", token=ta)
 check("admin log lists the transfer", s == 200 and d.get("count") == 1 and d["transactions"][0]["via"] == "lt2", (s, d))
@@ -332,6 +336,49 @@ check("reset: lock cleared", sql("SELECT txn_locked_until IS NULL FROM users WHE
 c, _ = get_code(t1, "lt1", E1, "lt2", "5")
 s, d = call("/transfers", {"to_username": "lt2", "amount": "5", "txn_password": "Txn-pin-333", "code": c}, t1)
 check("after reset: transfer with the new password works", s == 201 and bal("lt1") == "535", (s, d, bal("lt1")))
+
+# ---- Transfers from the Earning and Monthly Returns balances ----
+def bkt(user, col):
+    return sql(f"SELECT trim_scale({col}) FROM wallets w JOIN users u ON u.id = w.user_id WHERE u.username = '{user}' AND asset = 'BDX'")
+
+
+PIN = "Txn-pin-333"
+# Move earlier codes out of the hourly limit (10 codes an hour).
+sql("UPDATE email_otps SET created_at = created_at - interval '2 hours' WHERE user_id = (SELECT id FROM users WHERE username = 'lt1')")
+age("lt1")
+s, d = call("/transfers/otp", {"to_username": "lt2", "amount": "5", "bucket": "staked"}, t1)
+check("wallets: unknown balance refused (400)", s == 400 and "balance to send from" in err(d), (s, d))
+age("lt1")
+s, d = call("/transfers/otp", {"to_username": "lt2", "amount": "300", "bucket": "earning"}, t1)
+check("wallets: more than the Earning Balance refused, naming it", s == 400 and "Earning Balance is 200" in err(d), (s, d))
+
+c, _ = get_code(t1, "lt1", E1, "lt2", "120")  # a code for the Exchange Balance...
+s, d = call("/transfers", {"to_username": "lt2", "amount": "120", "bucket": "earning", "txn_password": PIN, "code": c}, t1)
+check("wallets: an Exchange code can't move Earning coins", s == 400 and "balance" in err(d), (s, d))
+check("wallets: nothing moved", bkt("lt1", "earning_balance") == "200" and bal("lt1") == "535", (bkt("lt1", "earning_balance"), bal("lt1")))
+
+lt2_ex = bal("lt2")
+n = len(mails_to(E1))
+c, _ = get_code(t1, "lt1", E1, "lt2", "120", "earning")
+m = mails_to(E1)[-1] if len(mails_to(E1)) > n else ""
+check("wallets: the code email names the Earning Balance", "from your Earning Balance" in m, m[:200])
+s, d = call("/transfers", {"to_username": "lt2", "amount": "120", "bucket": "earning", "txn_password": PIN, "code": c}, t1)
+check("wallets: Earning transfer -> 201", s == 201 and d.get("bucket") == "earning" and d.get("balance") == "80", (s, d))
+check("wallets: sender Earning 200 -> 80", bkt("lt1", "earning_balance") == "80", bkt("lt1", "earning_balance"))
+check("wallets: receiver Earning 0 -> 120", bkt("lt2", "earning_balance") == "120", bkt("lt2", "earning_balance"))
+check("wallets: Exchange Balances untouched", bal("lt1") == "535" and bal("lt2") == lt2_ex, (bal("lt1"), bal("lt2"), lt2_ex))
+check("wallets: both ledger rows on the Earning balance",
+      sql("SELECT count(*) FROM ledger WHERE kind LIKE 'transfer_%' AND bucket = 'earning'") == "2")
+
+c, _ = get_code(t1, "lt1", E1, "lt2", "50", "returns")
+s, d = call("/transfers", {"to_username": "lt2", "amount": "50", "bucket": "returns", "txn_password": PIN, "code": c}, t1)
+check("wallets: Monthly Returns transfer (all of it) -> 201", s == 201 and d.get("balance") == "0", (s, d))
+check("wallets: receiver Monthly Returns 0 -> 50", bkt("lt2", "returns_balance") == "50" and bkt("lt1", "returns_balance") == "0",
+      (bkt("lt1", "returns_balance"), bkt("lt2", "returns_balance")))
+s, d = call("/transfers", token=t2)
+check("wallets: receiver's history shows which balance", [t["bucket"] for t in d["transfers"][:2]] == ["returns", "earning"], d["transfers"][:2])
+s, d = call("/me/summary?view=earning", token=t2)
+check("wallets: receiver's Earning summary lists the transfer", s == 200 and "transfer_in" in json.dumps(d), (s, str(d)[:200]))
 
 check("coins conserved overall (no coins created or lost by transfers)",
       sql("SELECT COALESCE(sum(amount), 0) = 0 FROM ledger WHERE kind LIKE 'transfer_%'") == "t")

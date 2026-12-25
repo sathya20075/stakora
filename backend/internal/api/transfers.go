@@ -18,16 +18,19 @@ import (
 
 // ---------- Coin Transfer ----------
 //
-// A member sends BDX from their Exchange Balance to another active member.
+// A member sends BDX from one of their three balances (Exchange, Earning or
+// Monthly Returns) to another active member; the coins arrive in the same
+// balance of the receiver.
 // Two checks guard every transfer:
 //
 //   - the transaction password: separate from the login password, set by the
 //     member (Profile, or the first time they open Transfer). 5 wrong tries
 //     lock transfers for 30 minutes.
-//   - a 6-digit code emailed to the member for that exact recipient and amount.
+//   - a 6-digit code emailed to the member for that exact recipient, amount
+//     and balance.
 //     It lasts 10 minutes, allows 5 wrong tries and works once.
 //
-// On success the sender's Exchange Balance goes down and the receiver's goes up
+// On success the sender's balance goes down and the receiver's same balance goes up
 // in one database transaction, with a ledger row on each side (transfer_out /
 // transfer_in) pointing at the coin_transfers row.
 //
@@ -83,7 +86,7 @@ var errOTPLimited = errors.New("too many codes")
 
 // issueOTP stores a new code for (user, purpose), retiring older unused ones,
 // within the per-account limits. recipientID/amount bind a transfer code.
-func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose string, recipientID, amount *string) (string, error) {
+func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose string, recipientID, amount, bucket *string) (string, error) {
 	code, err := newResetCode()
 	if err != nil {
 		return "", err
@@ -110,10 +113,10 @@ func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose 
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO email_otps (user_id, purpose, code_hash, recipient_id, amount, expires_at, ip)
-		VALUES ($1, $2, $3, $4, $5::numeric, now() + $6::interval, $7)`,
+		INSERT INTO email_otps (user_id, purpose, code_hash, recipient_id, amount, expires_at, ip, bucket)
+		VALUES ($1, $2, $3, $4, $5::numeric, now() + $6::interval, $7, $8)`,
 		userID, purpose, s.otpHash(userID, purpose, code), recipientID, amount,
-		fmt.Sprintf("%d seconds", int(otpTTL.Seconds())), s.clientIP(r)); err != nil {
+		fmt.Sprintf("%d seconds", int(otpTTL.Seconds())), s.clientIP(r), bucket); err != nil {
 		return "", err
 	}
 	return code, tx.Commit(ctx)
@@ -121,17 +124,18 @@ func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose 
 
 // checkOTP verifies the newest live code for (user, purpose) inside tx and marks
 // it used. On a wrong code it counts the try and commits that alone, returning
-// a message for the member. recipientID/amount must match a transfer code.
-func (s *Server) checkOTP(ctx context.Context, tx pgx.Tx, userID, purpose, code string, recipientID, amount *string) (msg string, err error) {
+// a message for the member. recipientID/amount/bucket must match a transfer code.
+func (s *Server) checkOTP(ctx context.Context, tx pgx.Tx, userID, purpose, code string, recipientID, amount, bucket *string) (msg string, err error) {
 	var otpID, hash string
 	var attempts int
 	var matches bool
 	err = tx.QueryRow(ctx, `
 		SELECT id::text, code_hash, attempts,
-		       (recipient_id IS NOT DISTINCT FROM $3::uuid AND amount IS NOT DISTINCT FROM $4::numeric)
+		       (recipient_id IS NOT DISTINCT FROM $3::uuid AND amount IS NOT DISTINCT FROM $4::numeric
+		        AND COALESCE(bucket, CASE WHEN purpose = 'transfer' THEN 'exchange' END) IS NOT DISTINCT FROM $5::text)
 		FROM email_otps
 		WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
-		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, userID, purpose, recipientID, amount).
+		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, userID, purpose, recipientID, amount, bucket).
 		Scan(&otpID, &hash, &attempts, &matches)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && attempts >= otpMaxAttempts) {
 		return otpBadCodeMsg, nil
@@ -158,7 +162,7 @@ func (s *Server) checkOTP(ctx context.Context, tx pgx.Tx, userID, purpose, code 
 		return otpBadCodeMsg, nil
 	}
 	if !matches {
-		return "this code was sent for a different recipient or amount; request a new code", nil
+		return "this code was sent for a different recipient, amount or balance; request a new code", nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE email_otps SET used_at = now() WHERE id = $1`, otpID); err != nil {
 		return "", err
@@ -255,6 +259,7 @@ func (s *Server) handleTransferRecipients(w http.ResponseWriter, r *http.Request
 type transferReq struct {
 	ToUsername  string `json:"to_username"`
 	Amount      string `json:"amount"`
+	Bucket      string `json:"bucket,omitempty"` // exchange (default) | earning | returns
 	TxnPassword string `json:"txn_password,omitempty"`
 	Code        string `json:"code,omitempty"`
 }
@@ -262,6 +267,13 @@ type transferReq struct {
 // prepareTransfer validates the recipient and amount (not the balance) and
 // returns the recipient, the normalized amount, or a member-facing error.
 func (s *Server) prepareTransfer(ctx context.Context, q dbtx, senderID string, req *transferReq) (*transferRecipient, string, string, error) {
+	req.Bucket = strings.TrimSpace(req.Bucket)
+	if req.Bucket == "" {
+		req.Bucket = bucketExchange
+	}
+	if bucketColumn(req.Bucket) == "" {
+		return nil, "", "choose the balance to send from: exchange, earning or returns", nil
+	}
 	amount := strings.TrimSpace(req.Amount)
 	if !positiveAmount(amount) {
 		return nil, "", "enter the number of coins to send (up to 8 decimals)", nil
@@ -298,11 +310,31 @@ func (s *Server) prepareTransfer(ctx context.Context, q dbtx, senderID string, r
 }
 
 func (s *Server) exchangeBalance(ctx context.Context, q dbtx, userID string) (string, error) {
+	return s.bucketBalance(ctx, q, userID, bucketExchange)
+}
+
+// bucketBalance is one of the user's three balances (bucket must be valid).
+func (s *Server) bucketBalance(ctx context.Context, q dbtx, userID, bucket string) (string, error) {
 	var bal string
 	err := q.QueryRow(ctx, `
-		SELECT COALESCE((SELECT balance FROM wallets WHERE user_id = $1 AND asset = $2), 0)::text`,
+		SELECT COALESCE((SELECT `+bucketColumn(bucket)+` FROM wallets WHERE user_id = $1 AND asset = $2), 0)::text`,
 		userID, coinSymbol).Scan(&bal)
 	return trimZeros(bal), err
+}
+
+// bucketTitle is how a balance is named to members.
+func bucketTitle(bucket string) string {
+	switch bucket {
+	case bucketEarning:
+		return "Earning Balance"
+	case bucketReturns:
+		return "Monthly Returns"
+	}
+	return "Exchange Balance"
+}
+
+func overMsg(bucket, bal string) string {
+	return "your " + bucketTitle(bucket) + " is " + bal + " " + coinSymbol + "; you can't send more than that"
 }
 
 // ----- Overview: GET /api/transfers -----
@@ -311,6 +343,7 @@ type transferRow struct {
 	ID            string    `json:"id"`
 	Direction     string    `json:"direction"` // out = sent, in = received
 	Amount        string    `json:"amount"`
+	Bucket        string    `json:"bucket"`
 	OtherUsername *string   `json:"other_username"`
 	OtherName     string    `json:"other_name"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -322,7 +355,7 @@ func (s *Server) handleMyTransfers(w http.ResponseWriter, r *http.Request) {
 	limit, offset := pagination(r)
 	list, err := queryList[transferRow](ctx, s.db, `
 		SELECT t.id::text AS id, CASE WHEN t.sender_id = $1 THEN 'out' ELSE 'in' END AS direction,
-		       t.amount::text AS amount, o.username AS other_username, `+memberName("o")+` AS other_name, t.created_at
+		       t.amount::text AS amount, t.bucket, o.username AS other_username, `+memberName("o")+` AS other_name, t.created_at
 		FROM coin_transfers t
 		JOIN users o ON o.id = CASE WHEN t.sender_id = $1 THEN t.receiver_id ELSE t.sender_id END
 		WHERE t.sender_id = $1 OR t.receiver_id = $1
@@ -343,15 +376,20 @@ func (s *Server) handleMyTransfers(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "transfer settings")
 		return
 	}
-	bal, err := s.exchangeBalance(ctx, s.db, me)
-	if err != nil {
-		serverError(w, err, "balance")
-		return
+	balances := map[string]string{}
+	for _, b := range []string{bucketExchange, bucketEarning, bucketReturns} {
+		bal, err := s.bucketBalance(ctx, s.db, me, b)
+		if err != nil {
+			serverError(w, err, "balance")
+			return
+		}
+		balances[b] = bal
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"transfers": list, "coin_symbol": coinSymbol, "min_amount": transferMinAmount,
 		"has_txn_password": hasTxn, "locked_until": lockedUntil,
-		"email_codes": s.mail.Enabled(), "email_hint": maskEmail(email), "exchange_balance": bal,
+		"email_codes": s.mail.Enabled(), "email_hint": maskEmail(email),
+		"balances": balances, "exchange_balance": balances[bucketExchange],
 	})
 }
 
@@ -387,7 +425,7 @@ func (s *Server) handleTransferOTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, txnNotSetMsg)
 		return
 	}
-	bal, err := s.exchangeBalance(ctx, s.db, me)
+	bal, err := s.bucketBalance(ctx, s.db, me, req.Bucket)
 	if err != nil {
 		serverError(w, err, "balance")
 		return
@@ -398,10 +436,10 @@ func (s *Server) handleTransferOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if short {
-		writeError(w, http.StatusBadRequest, "your Exchange Balance is "+bal+" "+coinSymbol+"; you can't send more than that")
+		writeError(w, http.StatusBadRequest, overMsg(req.Bucket, bal))
 		return
 	}
-	code, err := s.issueOTP(ctx, r, me, otpPurposeTx, &rc.ID, &amount)
+	code, err := s.issueOTP(ctx, r, me, otpPurposeTx, &rc.ID, &amount, &req.Bucket)
 	if errors.Is(err, errOTPLimited) {
 		writeError(w, http.StatusTooManyRequests, "please wait a moment before asking for another code")
 		return
@@ -412,7 +450,7 @@ func (s *Server) handleTransferOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.sendCodeNow(ctx, me, otpPurposeTx, email, "Your Make A Deal transfer code",
 		"Hello,\n\n"+
-			"Your code to send "+amount+" "+coinSymbol+" to @"+rc.Username+" ("+rc.Name+") is:\n\n"+
+			"Your code to send "+amount+" "+coinSymbol+" from your "+bucketTitle(req.Bucket)+" to @"+rc.Username+" ("+rc.Name+") is:\n\n"+
 			"    "+code+"\n\n"+
 			"It expires in 10 minutes and works only for this transfer.\n\n"+
 			"If you didn't start this transfer, don't share the code with anyone, change your "+
@@ -421,10 +459,10 @@ func (s *Server) handleTransferOTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, errCodeEmailMsg)
 		return
 	}
-	s.audit(ctx, me, "transfer.code_sent", rc.ID, map[string]any{"amount": amount, "to": rc.Username}, s.clientIP(r))
+	s.audit(ctx, me, "transfer.code_sent", rc.ID, map[string]any{"amount": amount, "to": rc.Username, "bucket": req.Bucket}, s.clientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "sent_to": maskEmail(email), "expires_in_minutes": int(otpTTL.Minutes()),
-		"recipient": rc, "amount": amount, "exchange_balance": bal,
+		"recipient": rc, "amount": amount, "bucket": req.Bucket, "balance": bal,
 	})
 }
 
@@ -509,7 +547,7 @@ func (s *Server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTx, code, &rc.ID, &amount); err != nil {
+	if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTx, code, &rc.ID, &amount, &req.Bucket); err != nil {
 		serverError(w, err, "check code")
 		return
 	} else if msg != "" {
@@ -529,25 +567,25 @@ func (s *Server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "lock wallets")
 		return
 	}
-	ok, err := debitWallet(ctx, tx, me, coinSymbol, amount)
+	ok, err := debitBucket(ctx, tx, me, coinSymbol, req.Bucket, amount)
 	if err != nil {
 		serverError(w, err, "debit sender")
 		return
 	}
 	if !ok {
-		bal, _ := s.exchangeBalance(ctx, tx, me)
-		writeError(w, http.StatusBadRequest, "your Exchange Balance is "+bal+" "+coinSymbol+"; you can't send more than that")
+		bal, _ := s.bucketBalance(ctx, tx, me, req.Bucket)
+		writeError(w, http.StatusBadRequest, overMsg(req.Bucket, bal))
 		return
 	}
-	if err := creditWallet(ctx, tx, rc.ID, coinSymbol, amount); err != nil {
+	if err := creditBucket(ctx, tx, rc.ID, coinSymbol, req.Bucket, amount); err != nil {
 		serverError(w, err, "credit receiver")
 		return
 	}
 	var transferID string
 	var createdAt time.Time
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO coin_transfers (sender_id, receiver_id, asset, amount) VALUES ($1, $2, $3, $4::numeric)
-		RETURNING id::text, created_at`, me, rc.ID, coinSymbol, amount).Scan(&transferID, &createdAt); err != nil {
+		INSERT INTO coin_transfers (sender_id, receiver_id, asset, amount, bucket) VALUES ($1, $2, $3, $4::numeric, $5)
+		RETURNING id::text, created_at`, me, rc.ID, coinSymbol, amount, req.Bucket).Scan(&transferID, &createdAt); err != nil {
 		serverError(w, err, "record transfer")
 		return
 	}
@@ -557,7 +595,7 @@ func (s *Server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "load sender")
 		return
 	}
-	if err := addLedger(ctx, tx, me, coinSymbol, amount, true, "transfer_out", &transferID, "To @"+rc.Username); err != nil {
+	if err := addLedgerBucket(ctx, tx, me, coinSymbol, req.Bucket, amount, true, "transfer_out", &transferID, "To @"+rc.Username); err != nil {
 		serverError(w, err, "ledger sender")
 		return
 	}
@@ -565,11 +603,11 @@ func (s *Server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 	if senderUsername != "" {
 		from = "From @" + senderUsername
 	}
-	if err := addLedger(ctx, tx, rc.ID, coinSymbol, amount, false, "transfer_in", &transferID, from); err != nil {
+	if err := addLedgerBucket(ctx, tx, rc.ID, coinSymbol, req.Bucket, amount, false, "transfer_in", &transferID, from); err != nil {
 		serverError(w, err, "ledger receiver")
 		return
 	}
-	bal, err := s.exchangeBalance(ctx, tx, me)
+	bal, err := s.bucketBalance(ctx, tx, me, req.Bucket)
 	if err != nil {
 		serverError(w, err, "balance")
 		return
@@ -578,10 +616,10 @@ func (s *Server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, me, "transfer.sent", rc.ID, map[string]any{"transfer_id": transferID, "amount": amount, "to": rc.Username}, ip)
+	s.audit(ctx, me, "transfer.sent", rc.ID, map[string]any{"transfer_id": transferID, "amount": amount, "to": rc.Username, "bucket": req.Bucket}, ip)
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"transfer":         transferRow{ID: transferID, Direction: "out", Amount: amount, OtherUsername: &rc.Username, OtherName: rc.Name, CreatedAt: createdAt},
-		"exchange_balance": bal, "coin_symbol": coinSymbol,
+		"transfer": transferRow{ID: transferID, Direction: "out", Amount: amount, Bucket: req.Bucket, OtherUsername: &rc.Username, OtherName: rc.Name, CreatedAt: createdAt},
+		"balance":  bal, "bucket": req.Bucket, "coin_symbol": coinSymbol,
 	})
 }
 
@@ -607,7 +645,7 @@ func (s *Server) handleTxnPasswordOTP(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "load user")
 		return
 	}
-	code, err := s.issueOTP(ctx, r, me, otpPurposeTxnPw, nil, nil)
+	code, err := s.issueOTP(ctx, r, me, otpPurposeTxnPw, nil, nil, nil)
 	if errors.Is(err, errOTPLimited) {
 		writeError(w, http.StatusTooManyRequests, "please wait a moment before asking for another code")
 		return
@@ -672,7 +710,7 @@ func (s *Server) handleSetTxnPassword(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "enter the 6-digit code we emailed you")
 				return
 			}
-			if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTxnPw, code, nil, nil); err != nil {
+			if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTxnPw, code, nil, nil, nil); err != nil {
 				serverError(w, err, "check code")
 				return
 			} else if msg != "" {
