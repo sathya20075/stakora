@@ -305,6 +305,8 @@ function toBody(f) {
 }
 
 function Plans() {
+  const { user: me } = useAuth();
+  const canEdit = isSuperAdmin(me); // admins can view plans; only the Super Admin creates or changes them
   const { data, error, reload } = useLoad('/admin/plans');
   const [form, setForm] = useState(EMPTY_PLAN);
   const [editing, setEditing] = useState(null);
@@ -349,7 +351,8 @@ function Plans() {
   };
 
   return (
-    <div className="grid plans-admin">
+    <div className={canEdit ? 'grid plans-admin' : ''}>
+      {canEdit && (
       <form className="card" onSubmit={submit}>
         <h2>{editing ? 'Edit plan' : `New ${COIN.name} plan`}</h2>
         {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
@@ -378,14 +381,17 @@ function Plans() {
           {editing && <button type="button" className="btn ghost" onClick={() => { setEditing(null); setForm(EMPTY_PLAN); }}>Cancel</button>}
         </div>
       </form>
+      )}
 
       <div className="card">
         <h2>All plans</h2>
+        {!canEdit && <p className="muted small">Only the Super Admin can create or change plans.</p>}
+        {msg && !canEdit && <div className={`alert ${msg.type}`}>{msg.text}</div>}
         {error && <div className="alert error">{error}</div>}
         {data && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Package price</th><th>Rate</th><th>Tenure</th><th className="num">Per month (USD)</th><th>Status</th><th /></tr></thead>
+              <thead><tr><th>Name</th><th>Package price</th><th>Rate</th><th>Tenure</th><th className="num">Per month (USD)</th><th>Status</th>{canEdit && <th />}</tr></thead>
               <tbody>
                 {data.map((p) => (
                   <tr key={p.id}>
@@ -399,10 +405,12 @@ function Plans() {
                     <td>{p.tenure_months} m</td>
                     <td className="num">{fmtUsd(p.monthly_reward_at_min)}</td>
                     <td><span className={`badge ${p.is_active ? 'active' : 'blocked'}`}>{p.is_active ? 'active' : 'inactive'}</span></td>
+                    {canEdit && (
                     <td className="actions nowrap">
                       <button className="btn small" onClick={() => { setEditing(p.id); setForm(planToForm(p)); }}>Edit</button>
                       <button className="btn small ghost" onClick={() => toggle(p)}>{p.is_active ? 'Disable' : 'Enable'}</button>
                     </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

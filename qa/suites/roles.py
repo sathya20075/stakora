@@ -101,6 +101,25 @@ if phase == "main":
     s, d = call("PUT", "/admin/deposits/settings", tok[1], {"instructions": cur["settings"]["instructions"]})
     check("Super Admin can change deposit settings", s == 200, (s, d))
 
+    s, plans = call("GET", "/admin/plans", tok[2])
+    check("admin can view plans", s == 200 and len(plans) >= 1, s)
+    pl = plans[0]
+    plan_state = lambda: psql(f"SELECT rate_percent::text || is_active::text FROM staking_plans WHERE id='{pl['id']}'").stdout.strip()
+    before = plan_state()
+    body = {k: pl[k] for k in ("name", "rate_percent", "rate_period", "tenure_months", "min_amount", "max_amount", "description", "is_active")}
+    s, d = call("PUT", f"/admin/plans/{pl['id']}", tok[2], {**body, "rate_percent": "9"})
+    check("admin cannot edit a plan (403)", s == 403 and "Super Admin" in d["error"], (s, d))
+    s, d = call("PUT", f"/admin/plans/{pl['id']}", tok[2], {**body, "is_active": not pl["is_active"]})
+    check("admin cannot enable or disable a plan (403)", s == 403, (s, d))
+    s, d = call("POST", "/admin/plans", tok[2], {**body, "name": "Admin plan"})
+    check("admin cannot create a plan (403)", s == 403, (s, d))
+    check("plan unchanged after admin's attempts", plan_state() == before
+          and psql("SELECT count(*) FROM staking_plans WHERE name='Admin plan'").stdout.strip() == "0", (plan_state(), before))
+    s, d = call("PUT", f"/admin/plans/{pl['id']}", tok[1], body)
+    check("Super Admin can edit a plan", s == 200, (s, d))
+    s, d = call("POST", "/admin/plans", tok[1], {**body, "name": "SA plan", "is_active": False})
+    check("Super Admin can create a plan", s == 201, (s, d))
+
     r = psql(f"UPDATE users SET role='super_admin' WHERE id='{a2}'")
     check("database refuses a second Super Admin", "users_one_super_admin" in r.stderr, r.stderr.strip())
     r = psql("SELECT count(*) FROM audit_logs WHERE action='system.super_admin_set'")

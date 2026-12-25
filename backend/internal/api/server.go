@@ -268,8 +268,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("PATCH /api/admin/users/{id}", admin(s.handleAdminUpdateUser))
 	mux.Handle("POST /api/admin/users/{id}/balance", admin(s.handleAdminAdjustBalance))
 	mux.Handle("GET /api/admin/plans", admin(s.handleAdminListPlans))
-	mux.Handle("POST /api/admin/plans", admin(s.handleAdminCreatePlan))
-	mux.Handle("PUT /api/admin/plans/{id}", admin(s.handleAdminUpdatePlan))
+	mux.Handle("POST /api/admin/plans", superAdmin(s.handleAdminCreatePlan))   // admins can view plans; only the Super Admin changes them
+	mux.Handle("PUT /api/admin/plans/{id}", superAdmin(s.handleAdminUpdatePlan))
 	mux.Handle("GET /api/admin/stakes", admin(s.handleAdminListStakes))
 	mux.Handle("GET /api/admin/withdrawals", admin(s.handleAdminWithdrawals))
 	mux.Handle("GET /api/admin/transactions", admin(s.handleAdminTransactions)) // every deposit and withdrawal
