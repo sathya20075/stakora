@@ -143,9 +143,9 @@ function Users() {
                     <td>{fmtDate(u.created_at)}</td>
                     <td className="actions">
                       <button className="btn small" onClick={() => setSelected(u.id)}>Details</button>
-                      {/* Admins manage users; only the Super Admin manages admins and grants
-                          or revokes admin. The Super Admin account is not editable here. */}
-                      {u.id !== me.id && u.role !== 'super_admin' && (u.role === 'user' || isSuperAdmin(me)) && (
+                      {/* Only the Super Admin blocks or unblocks users and grants or revokes
+                          admin. The Super Admin account is not editable here. */}
+                      {u.id !== me.id && u.role !== 'super_admin' && isSuperAdmin(me) && (
                         <button
                           className={`btn small ${u.status === 'active' ? 'danger' : ''}`}
                           onClick={() => update(u.id, { status: u.status === 'active' ? 'blocked' : 'active' })}

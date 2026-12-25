@@ -150,6 +150,10 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "only the Super Admin can grant or revoke admin access")
 		return
 	}
+	if req.Status != nil && actor.Role != roleSuperAdmin {
+		writeError(w, http.StatusForbidden, "only the Super Admin can block or unblock users")
+		return
+	}
 	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {

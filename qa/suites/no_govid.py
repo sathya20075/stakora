@@ -67,6 +67,6 @@ check("admin user details ok", s == 200 and "gov_id_exempt" not in d["user"], (s
 s, d = call("/admin/users/" + me["id"], t2, "PATCH", {"gov_id_exempt": True})
 check("old exemption field is refused as unknown (strict JSON)", s == 400 and "invalid JSON" in json.dumps(d), (s, d))
 s, d = call("/admin/users/" + me["id"], t2, "PATCH", {"status": "active"})
-check("admin status update still works", s == 200, (s, d))
+check("admin status update is refused: Super Admin only (403)", s == 403 and "Super Admin" in d.get("error", ""), (s, d))
 
 print(f"\n{sum(results)}/{len(results)} passed")
