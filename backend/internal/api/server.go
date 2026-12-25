@@ -29,6 +29,7 @@ type Server struct {
 	wallet      *walletRPC // nil = on-chain deposits off
 	chain       chainState
 	mail        *mail.Sender // forgot-password emails; not Enabled() = off
+	assistant   *helpAssistant // help chat; nil = off (no ANTHROPIC_API_KEY)
 }
 
 // dbtx is satisfied by both *pgxpool.Pool and pgx.Tx.
@@ -57,6 +58,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
 		Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
 		From: cfg.MailFrom, FromName: cfg.MailFromName,
 	}
+	s.assistant = newHelpAssistant(cfg)
 	if cfg.BDXGateURL != "" {
 		s.wallet = &walletRPC{url: cfg.BDXGateURL, token: cfg.BDXGateToken, hc: &http.Client{Timeout: 90 * time.Second}}
 	}
@@ -223,6 +225,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/bonus", authed(s.handleMyBonus))
 	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))
 	mux.Handle("GET /api/me/summary", authed(s.handleMySummary)) // View Summary: full history with From / To
+	mux.Handle("GET /api/assistant", authed(s.handleAssistantStatus)) // help chat: is it switched on?
+	mux.Handle("POST /api/assistant", authed(s.handleAssistant))      // help chat: answer a question
 	mux.Handle("GET /api/transfers", authed(s.handleMyTransfers))                       // Coin Transfer: history + settings
 	mux.Handle("GET /api/transfers/recipients", authed(s.handleTransferRecipients))     // auto-suggest members by name
 	mux.Handle("POST /api/transfers/otp", limited(authed(s.handleTransferOTP).ServeHTTP)) // emails a code for this transfer

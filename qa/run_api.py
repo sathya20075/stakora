@@ -94,6 +94,10 @@ TRANSFER = (USERNAMES + ROLE(5)
             + "UPDATE wallets SET earning_balance = 0, returns_balance = 0 WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');"
             + "UPDATE wallets SET earning_balance = 200, returns_balance = 50 WHERE user_id = (SELECT id FROM users WHERE email='loadtest-1@example.com');")
 
+# Help assistant: a local fake of the Claude API records what the server sends.
+CLAUDE_LOG = os.path.join(TEMP, "qa-claude-requests.jsonl")
+CLAUDE = {"ANTHROPIC_API_KEY": "test-key", "ANTHROPIC_BASE_URL": "http://127.0.0.1:2527"}
+
 # name: (users, setup SQL, server env, argv after the script, script)
 SUITES = {
     "deposits": (4, ROLE(1), {}, [], "deposits.py"),
@@ -114,6 +118,8 @@ SUITES = {
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
     "transfer-nomail": (3, USERNAMES, {}, ["nomail"], "transfer.py"),
     "transfer-badmail": (3, TRANSFER, dict(SMTP, SMTP_PORT="2599"), ["badmail"], "transfer.py"),
+    "assistant": (2, ROLE(2), CLAUDE, [CLAUDE_LOG], "assistant.py"),
+    "assistant-off": (2, "", {"ANTHROPIC_API_KEY": ""}, ["off"], "assistant.py"),
 }
 
 
@@ -129,6 +135,11 @@ def run(name):
         if os.path.exists(MAILBOX):
             os.remove(MAILBOX)
         extra = subprocess.Popen([PY, os.path.join(HERE, "fake_smtp.py"), "2526", MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+    if name == "assistant":
+        if os.path.exists(CLAUDE_LOG):
+            os.remove(CLAUDE_LOG)
+        extra = subprocess.Popen([PY, os.path.join(HERE, "fake_claude.py"), "2527", CLAUDE_LOG], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.5)
     srv = Server(env, log + ".server.log")
     try:

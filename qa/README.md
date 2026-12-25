@@ -51,11 +51,14 @@ screenshots to `qa/shots/` (both git-ignored).
 | transfer | Coin Transfer: transaction password set / change / reset, recipient auto-suggest, emailed code bound to recipient and amount, balances and ledger on both sides, lockouts, simultaneous transfers |
 | transfer-nomail | transfers switched off with a clear message when email is not set up |
 | transfer-badmail | when the mail server refuses, the member is told the code was not sent and no code is left behind |
+| assistant | help assistant against a local fake Claude API: model and settings sent, admin-only guide, page hint, message limits, per-user rate limit, refusals and errors, sign-in required |
+| assistant-off | with no ANTHROPIC_API_KEY the assistant reports itself off and refuses questions |
 
 `ui.js` (via `run_ui.py`) checks in the browser: theme toggle and persistence,
 round figures, business chart, profile data, View Summary, the staking
 confirmation flow, deposit page, chat, access control, Sponsor ID prefill, Nexus
-links, landing page, forgot-password page, wrong-password message, then sweeps
+links, landing page, forgot-password page, wrong-password message, the help
+assistant (panel, safe links, Chat page overlap, phone layout), then sweeps
 every page for every role for sideways scrolling, elements outside their card,
 script errors and failed API calls.
 

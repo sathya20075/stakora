@@ -381,11 +381,71 @@ async function transfer(b) {
   await m.ctx.close();
 }
 
+// Help assistant: the round button opens a chat; replies render safe app links only.
+async function assistant(b) {
+  const { ctx, p } = await newSession(b, 'member', 1440, 900, 'light');
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(600);
+  const fab = await p.$('.help-fab');
+  check('assistant: round help button in the bottom-right corner', fab && await p.$eval('.help-fab', (e) => {
+    const r = e.getBoundingClientRect();
+    return window.innerWidth - r.right < 40 && window.innerHeight - r.bottom < 40;
+  }));
+  await p.click('.help-fab');
+  await wait(400);
+  check('assistant: opens a panel with suggestions', await p.$('.help-panel') && (await p.$$('.help-suggest .chip-btn')).length === 4);
+  await p.screenshot({ path: path.join(out, 'assistant-1-open-1440.png') });
+  await p.click('.help-suggest .chip-btn');
+  await p.waitForSelector('.help-msg.assistant:not(.typing)', { timeout: 15000 }).catch(() => {});
+  await wait(300);
+  const reply = await p.$eval('.help-msg.assistant:not(.typing)', (e) => ({ html: e.innerHTML, text: e.innerText })).catch(() => ({ html: '', text: '' }));
+  check('assistant: question and reply shown', (await p.$('.help-msg.user')) && /To deposit/.test(reply.text), reply.text.slice(0, 120));
+  check('assistant: app link rendered as a link', /<a [^>]*href="\/deposit"/.test(reply.html), reply.html.slice(0, 200));
+  check('assistant: outside links are not clickable', !/evil\.example/.test(reply.html), reply.html.slice(0, 300));
+  check('assistant: lists and bold rendered', /<ul>/.test(reply.html) && /<strong>BDX<\/strong>/.test(reply.html));
+  await p.screenshot({ path: path.join(out, 'assistant-2-reply-1440.png') });
+  await p.click('.help-msg.assistant a[href="/deposit"]');
+  await wait(800);
+  check('assistant: a link opens the page and the chat stays open', p.url().endsWith('/deposit') && await p.$('.help-panel'), p.url());
+  await p.keyboard.press('Escape');
+  await wait(300);
+  check('assistant: Escape closes it', !(await p.$('.help-panel')));
+  check('assistant: no script or API errors', p.qaErrors.length === 0, p.qaErrors.join(' | '));
+  await p.goto(base + '/chat?with=lt2', { waitUntil: 'networkidle0' });
+  await wait(900);
+  check('assistant: on Chat (desktop) the button does not cover the message box', await p.evaluate(() => {
+    const f = document.querySelector('.help-fab')?.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('form.composer, form.composer *')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+    return f && boxes.length > 0 && boxes.every((r) => f.bottom <= r.top || f.top >= r.bottom || f.right <= r.left || f.left >= r.right);
+  }));
+  await p.screenshot({ path: path.join(out, 'assistant-chat-1440.png') });
+  await ctx.close();
+
+  // Phone, dark: the panel fits; on Chat the button stays clear of the send box.
+  const m = await newSession(b, 'member', 390, 844, 'dark');
+  await m.p.goto(base + '/chat?with=lt2', { waitUntil: 'networkidle0' });
+  await wait(900);
+  const clear = await m.p.evaluate(() => {
+    const f = document.querySelector('.help-fab')?.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('form.composer, form.composer *')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+    return f && boxes.length > 0 && boxes.every((r) => f.bottom <= r.top || f.top >= r.bottom || f.right <= r.left || f.left >= r.right);
+  });
+  check('assistant: on Chat the button does not cover the message box', clear);
+  await m.p.screenshot({ path: path.join(out, 'assistant-chat-390-dark.png') });
+  await m.p.click('.help-fab');
+  await wait(500);
+  const fits = await m.p.$eval('.help-panel', (e) => { const r = e.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1 && r.top >= 0; }).catch(() => false);
+  check('assistant: panel fits a 390 px phone', fits);
+  await m.p.screenshot({ path: path.join(out, 'assistant-phone-390-dark.png') });
+  await m.ctx.close();
+}
+
 (async () => {
   const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     await features(b);
     await transfer(b);
+    await assistant(b);
     await sweep(b);
   } finally {
     await b.close();

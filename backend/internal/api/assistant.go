@@ -1,0 +1,261 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
+
+	"makeadeal/internal/config"
+)
+
+// ---------- Help assistant ----------
+//
+// The round help button in the app opens a chat that answers "how do I…" and
+// "where is…" questions with Claude. It is general help only: the server sends
+// Claude the conversation and fixed instructions about the app, never the
+// member's account data, email or name. The API key stays on the server.
+
+const (
+	assistantMaxTurns    = 12   // messages kept from the conversation
+	assistantMaxChars    = 1500 // one message
+	assistantMaxTotal    = 8000 // whole conversation
+	assistantMaxTokens   = 2048 // a reply (answers are short)
+	assistantPerWindow   = 20   // questions per member…
+	assistantWindow      = 10 * time.Minute
+	assistantCallTimeout = 90 * time.Second
+	assistantOffMsg      = "the help assistant isn't switched on yet; please ask your admin in Chat"
+)
+
+type helpAssistant struct {
+	client anthropic.Client
+	model  string
+
+	mu   sync.Mutex
+	hits map[string][]time.Time // user id -> recent questions
+}
+
+func newHelpAssistant(cfg *config.Config) *helpAssistant {
+	if cfg.AnthropicAPIKey == "" {
+		return nil
+	}
+	opts := []option.RequestOption{option.WithAPIKey(cfg.AnthropicAPIKey), option.WithRequestTimeout(assistantCallTimeout)}
+	if cfg.AnthropicBaseURL != "" {
+		opts = append(opts, option.WithBaseURL(cfg.AnthropicBaseURL))
+	}
+	return &helpAssistant{client: anthropic.NewClient(opts...), model: cfg.AssistantModel, hits: map[string][]time.Time{}}
+}
+
+// allow records a question for userID; false when they asked too many recently.
+func (a *helpAssistant) allow(userID string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cut := time.Now().Add(-assistantWindow)
+	keep := a.hits[userID][:0]
+	for _, t := range a.hits[userID] {
+		if t.After(cut) {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= assistantPerWindow {
+		a.hits[userID] = keep
+		return false
+	}
+	a.hits[userID] = append(keep, time.Now())
+	return true
+}
+
+// handleAssistantStatus: GET /api/assistant tells the app whether to show the button.
+func (s *Server) handleAssistantStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": s.assistant != nil})
+}
+
+type assistantMsg struct {
+	Role    string `json:"role"` // user | assistant
+	Content string `json:"content"`
+}
+
+type assistantReq struct {
+	Messages []assistantMsg `json:"messages"`
+	Page     string         `json:"page,omitempty"` // the page the member is on, e.g. /deposit
+}
+
+// handleAssistant: POST /api/assistant answers the last user message.
+func (s *Server) handleAssistant(w http.ResponseWriter, r *http.Request) {
+	if s.assistant == nil {
+		writeError(w, http.StatusServiceUnavailable, assistantOffMsg)
+		return
+	}
+	var req assistantReq
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if len(req.Messages) > assistantMaxTurns {
+		req.Messages = req.Messages[len(req.Messages)-assistantMaxTurns:]
+	}
+	// The conversation must start with the member and alternate.
+	for len(req.Messages) > 0 && req.Messages[0].Role != "user" {
+		req.Messages = req.Messages[1:]
+	}
+	if len(req.Messages) == 0 || req.Messages[len(req.Messages)-1].Role != "user" {
+		writeError(w, http.StatusBadRequest, "type a question")
+		return
+	}
+	// Where the member is helps answer "what does this page do"; only known paths are passed on.
+	page := assistantPage(req.Page)
+	total := 0
+	msgs := make([]anthropic.BetaMessageParam, 0, len(req.Messages))
+	for i, m := range req.Messages {
+		text := strings.TrimSpace(m.Content)
+		n := utf8.RuneCountInString(text)
+		want := "user"
+		if i%2 == 1 {
+			want = "assistant"
+		}
+		switch {
+		case m.Role != want:
+			writeError(w, http.StatusBadRequest, "the conversation is out of order; please start a new one")
+			return
+		case n == 0:
+			writeError(w, http.StatusBadRequest, "type a question")
+			return
+		case n > assistantMaxChars:
+			writeError(w, http.StatusBadRequest, "please keep each message under 1,500 characters")
+			return
+		}
+		total += n
+		block := anthropic.NewBetaTextBlock(text)
+		switch {
+		case m.Role == "assistant":
+			msgs = append(msgs, anthropic.BetaMessageParam{OfAssistant: &anthropic.BetaAssistantMessageParam{
+				Content: []anthropic.BetaContentBlockParamUnion{block}}})
+		case i == len(req.Messages)-1 && page != "":
+			msgs = append(msgs, anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("(I'm on the page "+page+")"), block))
+		default:
+			msgs = append(msgs, anthropic.NewBetaUserMessage(block))
+		}
+	}
+	if total > assistantMaxTotal {
+		writeError(w, http.StatusBadRequest, "this conversation is long; please start a new one")
+		return
+	}
+	me := currentUser(r)
+	if !s.assistant.allow(me.ID) {
+		writeError(w, http.StatusTooManyRequests, "you've asked a lot of questions in a short time; please try again in a few minutes")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), assistantCallTimeout)
+	defer cancel()
+	resp, err := s.assistant.client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
+		Model:     s.assistant.model,
+		MaxTokens: assistantMaxTokens,
+		System: []anthropic.BetaTextBlockParam{{
+			Text:         assistantSystemPrompt(isAdminRole(me.Role)),
+			CacheControl: anthropic.NewBetaCacheControlEphemeralParam(),
+		}},
+		Messages:     msgs,
+		OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortLow},
+		// A request a safety check declines is answered by a fallback model instead.
+		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
+		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
+	})
+	if err != nil {
+		var apiErr *anthropic.Error
+		if errors.As(err, &apiErr) {
+			slog.Error("assistant: Claude API error", "status", apiErr.StatusCode, "user", me.ID)
+		} else {
+			slog.Error("assistant: request failed", "err", err, "user", me.ID)
+		}
+		writeError(w, http.StatusBadGateway, "the help assistant couldn't answer just now; please try again in a moment")
+		return
+	}
+	var b strings.Builder
+	for _, block := range resp.Content {
+		if t, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
+			b.WriteString(t.Text)
+		}
+	}
+	reply := strings.TrimSpace(b.String())
+	switch {
+	case resp.StopReason == anthropic.BetaStopReasonRefusal || reply == "":
+		reply = "Sorry, I can't help with that one. For questions about your account, please message an admin in Chat."
+	case resp.StopReason == anthropic.BetaStopReasonMaxTokens:
+		reply += " …"
+	}
+	s.audit(r.Context(), me.ID, "assistant.question", me.ID, map[string]any{"turns": len(msgs)}, s.clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"reply": reply})
+}
+
+// assistantPage keeps only app paths the assistant knows about.
+func assistantPage(p string) string {
+	p = strings.TrimSpace(p)
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	switch p {
+	case "/", "/deposit", "/staking", "/team", "/team/add", "/chat", "/profile", "/summary", "/admin":
+		return p
+	}
+	return ""
+}
+
+// assistantSystemPrompt is fixed text (cached by the API); admins get one more section.
+func assistantSystemPrompt(admin bool) string {
+	if admin {
+		return assistantGuide + assistantAdminGuide
+	}
+	return assistantGuide
+}
+
+const assistantGuide = `You are the help assistant inside "Make A Deal", a web app where members deposit BDX (the Beldex coin), stake it in packages that pay monthly returns, earn bonuses from their team, and send coins to other members. You answer questions about how the app works and where to find things.
+
+How to answer:
+- Be brief and friendly: usually 1-4 short sentences or a few bullet points. Plain language; members may not be technical.
+- When a page helps, link it with Markdown: [Deposit](/deposit). Use only these links: [Dashboard](/), [Deposit](/deposit), [Staking](/staking), [Team](/team), [Chat](/chat), [Profile](/profile), [Transaction password](/profile#transaction-password), [View Summary](/summary), [Exchange summary](/summary?view=exchange), [Earning summary](/summary?view=earning), [Monthly Returns summary](/summary?view=returns), [Matching bonus summary](/summary?view=matching). Never write any other URL or web address.
+- You cannot see the member's account, balances, deposits, stakes or messages, and you can't do anything for them. For a question about their own account (a missing deposit, a stuck request, a wrong balance), say you can't see accounts and suggest messaging an admin in [Chat](/chat).
+- Never ask for, and tell members never to share, their password, transaction password, email codes, recovery phrases or private keys. Admins will never ask for these.
+- Don't give investment, tax or legal advice, and don't promise profits or say what the BDX price will do. Package rates and terms are shown on the [Staking](/staking) page; don't quote numbers you aren't given here.
+- If you don't know, say so and suggest asking an admin in [Chat](/chat). Don't invent features.
+- Answer in the language the member writes in.
+- A note like "(I'm on the page /deposit)" tells you which page they're looking at.
+
+The app (main menu: Dashboard, Deposit, Staking, Team, Chat, Profile):
+
+Dashboard (/): greeting, the Total Beldex balance (the three balances added up, with a USD estimate at the live KuCoin price), what is staked, awaiting approval and rewards paid, then the three balance cards and "Business this month" for the member's team. The live BDX/USDT price is shown at the bottom of the menu.
+
+The three balances (cards on the Dashboard and Staking page):
+- Exchange Balance: coins bought on an exchange and deposited. Used for staking.
+- Earning Balance: referral and matching bonuses. Can pay up to 40% of a stake.
+- Monthly Returns: staking rewards.
+Each card has "View summary" (full history with who each movement was from or to) and "Transfer".
+
+Deposit (/deposit): two ways, depending on the member.
+- "I sent BDX from an exchange": copy Make A Deal's BDX deposit address shown on the page, send BDX to it from the exchange, then enter the BDX amount sent, paste the Transaction ID (the 64-character transaction hash from the exchange's withdrawal history) and attach a screenshot of the transfer, and press "Submit for verification". An admin checks it and adds the BDX to the Exchange Balance. Send only BDX to that address; other coins can't be recovered.
+- "Request from my supervisor" (members placed under a supervisor): enter the BDX amount; the supervisor provides it from their balance, or an admin approves it.
+Requests show under "My deposits" with their status (Waiting for approval, Approved, Rejected with a reason). At most 5 requests can wait at once. The page checks for approval every 30 seconds. A Transaction ID can be used only once.
+
+Staking (/staking): choose a package (each shows its price in USDT, monthly rate and number of months), review the BDX amount at the live rate and request the stake. It can be paid from the Exchange Balance, or partly (up to 40%) from the Earning Balance. An admin approves stake requests; the stake starts on approval. Rewards are credited to Monthly Returns. Emergency withdrawal: after a stake has been locked for 90 days, the member can ask to end it early; 1% of the BDX locked is deducted, they give their BDX address, and an admin approves and sends the coins. Months completed before approval are kept.
+
+Team (/team): the member's team tree with Left and Right sides, the people they sponsored, and bonuses. Referral bonus: when someone the member sponsored has a stake approved, the sponsor gets 2% of it in their Earning Balance. Matching bonus: 1% of the smaller side's new staking business each month, worked out at midnight India time at the month's end, paid to the Earning Balance. "Business this month" on the Dashboard shows the Left and Right totals.
+
+Coin Transfer (the "Transfer" button on any balance card): send coins to another active member. Coins leave the chosen balance and arrive in the same balance of the receiver (Exchange to Exchange, Earning to Earning, Monthly Returns to Monthly Returns). Steps: enter the number of coins (at least 1 BDX), type the member's name or username and pick them, enter the transaction password, press "Email me a code" and type the 6-digit code from the email (it lasts 10 minutes and works only for that member, amount and balance), then Review and Confirm. A transfer can't be undone. Five wrong transaction passwords lock transfers for 30 minutes. If the code email doesn't arrive, check spam, wait 30 seconds and press "Resend code".
+
+Transaction password: a separate password for transfers, different from the login password. Set it the first time you open Transfer, or in [Profile](/profile#transaction-password). To change it, give the current one; forgot it? choose "Forgot it? Email me a code" there and set a new one with the emailed code.
+
+Chat (/chat): message other members and admins, and read announcements from the Super Admin. A red number on the menu shows unread messages. Inappropriate messages can be reported.
+
+Profile (/profile): personal information (first and last name, username, contact details), the Sponsor ID, the transaction password section, and the Crypto ID (the member's ID, also shown on the Dashboard with a Copy button).
+
+Signing in: with username or email and password, or with Google. "Forgot password?" on the sign-in page emails a 6-digit code to set a new login password. The theme button (moon/sun) switches light and dark mode.`
+
+const assistantAdminGuide = `
+
+This member is an admin, so also help with the admin console (menu section under their role; each opens /admin?tab=...): Operations (stake requests to approve or reject, emergency withdrawals), Transactions (every deposit, credit, withdrawal and member transfer, with filters and export), Deposits (the deposit queue: check the Transaction ID and screenshot, then approve, optionally with an adjusted amount, or reject with a reason), Overview, Earnings bonus, Users (search members, details, adjust a balance with a required reason; only the Super Admin can block or unblock users or grant admin access), Plans (packages), Stakes, Chat reports and the Audit log. "Add user" (/team/add) creates a member, with the Sponsor ID prefilled and username suggestions. Deposit settings (the central address) can be changed only by the Super Admin. Never approve a deposit based only on a transaction hash; the proof must be checked. Admin links you may use: [Operations](/admin?tab=Operations), [Transactions](/admin?tab=Transactions), [Deposits](/admin?tab=Deposits), [Users](/admin?tab=Users), [Plans](/admin?tab=Plans), [Stakes](/admin?tab=Stakes), [Add user](/team/add).`

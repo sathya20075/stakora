@@ -25,8 +25,14 @@ open(cfg, "w").write(open(os.path.join(FRONTEND, "vite.config.js")).read().repla
 if os.path.exists(q.MAILBOX):
     os.remove(q.MAILBOX)
 smtp = subprocess.Popen([q.PY, os.path.join(q.HERE, "fake_smtp.py"), "2526", q.MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# A fake Claude API for the help assistant.
+if os.path.exists(q.CLAUDE_LOG):
+    os.remove(q.CLAUDE_LOG)
+claude = subprocess.Popen([q.PY, os.path.join(q.HERE, "fake_claude.py"), "2527", q.CLAUDE_LOG], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(0.5)
-srv = q.Server(dict(q.SA1, **q.SMTP), os.path.join(q.LOGS, "ui.server.log"))
+# The page sweep opens 100+ pages from one machine in a few minutes, which trips
+# the live limit of 300 API calls a minute; that limit is tested in the API suites.
+srv = q.Server(dict(q.SA1, **q.SMTP, **q.CLAUDE, API_RATE_LIMIT_PER_MIN="3000"), os.path.join(q.LOGS, "ui.server.log"))
 vite = subprocess.Popen("npx vite --config vite.qa.config.js --strictPort", cwd=FRONTEND, shell=True,
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 try:
@@ -45,5 +51,6 @@ finally:
     subprocess.run(["taskkill", "/PID", str(vite.pid), "/T", "/F"], capture_output=True)
     srv.stop()
     smtp.terminate()
+    claude.terminate()
     os.remove(cfg)
     q.reset(0)

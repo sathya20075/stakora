@@ -51,6 +51,11 @@ type Config struct {
 	SMTPPassword string
 	MailFrom     string // sender address, e.g. no-reply@example.com
 	MailFromName string
+
+	// Help assistant (Claude). Empty AnthropicAPIKey = the assistant is off.
+	AnthropicAPIKey  string
+	AnthropicBaseURL string // optional override (tests); default is the Claude API
+	AssistantModel   string
 }
 
 func (c *Config) IsProduction() bool { return c.Env == "production" }
@@ -126,6 +131,9 @@ func Load() (*Config, error) {
 	}
 	c.MailFrom = strings.TrimSpace(get("MAIL_FROM", ""))
 	c.MailFromName = strings.TrimSpace(get("MAIL_FROM_NAME", "Make A Deal"))
+	c.AnthropicAPIKey = strings.TrimSpace(get("ANTHROPIC_API_KEY", ""))
+	c.AnthropicBaseURL = strings.TrimRight(strings.TrimSpace(get("ANTHROPIC_BASE_URL", "")), "/")
+	c.AssistantModel = strings.TrimSpace(get("ASSISTANT_MODEL", "claude-opus-5-5"))
 	if c.SMTPHost != "" {
 		if !strings.Contains(c.MailFrom, "@") {
 			return nil, errors.New("MAIL_FROM must be set to the sender address when SMTP_HOST is set")

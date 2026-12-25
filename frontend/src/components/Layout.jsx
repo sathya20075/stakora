@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { fmtPrice } from '../coin.js';
 import { BrandWordmark } from './Logo.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import HelpAssistant from './HelpAssistant.jsx';
 import { isAdmin as hasAdmin, isSuperAdmin, roleLabel } from '../roles.js';
 
 // Simple line icons (24x24, stroke = currentColor).
@@ -165,6 +166,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      <HelpAssistant />
     </div>
   );
 }

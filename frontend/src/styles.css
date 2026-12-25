@@ -881,3 +881,46 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 .transfer-done h3 { margin: .2rem 0; display: flex; justify-content: center; }
 .txn-pw-form .link-btn { align-self: flex-start; }
 .txn-pw-form.compact .btn.primary { width: 100%; }
+
+/* ---------- Help assistant (bottom-right button + chat panel) ---------- */
+.help-assistant { position: fixed; right: 22px; bottom: 22px; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
+.help-assistant > * { pointer-events: auto; }
+.help-assistant.on-chat { bottom: 168px; } /* above the Chat message box */
+.help-fab { width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(145deg, var(--accent), #3B6FF0); box-shadow: 0 10px 26px rgba(29, 78, 216, .35), 0 2px 6px rgba(15, 27, 51, .18);
+  transition: transform .15s ease, box-shadow .15s ease; }
+.help-fab:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(29, 78, 216, .42), 0 2px 6px rgba(15, 27, 51, .2); }
+.help-fab:focus-visible { outline: 3px solid var(--accent-border); outline-offset: 3px; }
+.help-panel { width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 120px)); display: flex; flex-direction: column; padding: 0; overflow: hidden;
+  box-shadow: 0 18px 50px rgba(15, 27, 51, .22); margin: 0; }
+.help-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; padding: .85rem 1rem .7rem; border-bottom: 1px solid var(--line); }
+.help-head strong { display: block; font-size: 1.02rem; }
+.help-head .row { gap: .3rem; align-items: center; flex-wrap: nowrap; }
+.help-list { flex: 1; overflow-y: auto; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .6rem; background: var(--chat-bg); }
+.help-intro p { margin: 0 0 .6rem; }
+.help-suggest { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip-btn { border: 1px solid var(--accent-border); background: var(--panel); color: var(--accent); border-radius: 999px; padding: .35rem .7rem; font: inherit; font-size: .88rem; cursor: pointer; text-align: left; }
+.chip-btn:hover { background: var(--accent-soft); }
+.help-msg { max-width: 88%; padding: .55rem .75rem; border-radius: 14px; line-height: 1.45; overflow-wrap: anywhere; font-size: .95rem; }
+.help-msg.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.help-msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+.help-msg.assistant p { margin: 0; }
+.help-msg.assistant p + p, .help-msg.assistant ul, .help-msg.assistant ol { margin: .45rem 0 0; }
+.help-msg.assistant ul, .help-msg.assistant ol { padding-left: 1.2rem; }
+.help-msg.assistant a { color: var(--accent); font-weight: 600; }
+.help-msg.typing { display: flex; gap: 4px; align-items: center; padding: .7rem .8rem; }
+.help-msg.typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .5; animation: help-dot 1s infinite ease-in-out; }
+.help-msg.typing span:nth-child(2) { animation-delay: .15s; }
+.help-msg.typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes help-dot { 0%, 80%, 100% { transform: translateY(0); opacity: .4; } 40% { transform: translateY(-4px); opacity: .9; } }
+.help-form { display: flex; gap: .5rem; align-items: flex-end; padding: .7rem .8rem .35rem; border-top: 1px solid var(--line); background: var(--panel); }
+.help-form textarea { flex: 1; resize: none; min-height: 40px; max-height: 120px; margin: 0; }
+.help-form .btn { height: 40px; }
+.help-note { margin: 0; padding: 0 .9rem .6rem; font-size: .75rem; color: var(--muted); background: var(--panel); }
+@media (max-width: 640px) {
+  .help-assistant { right: 14px; bottom: 14px; }
+  .help-assistant.on-chat { bottom: 160px; }
+  .help-panel { position: fixed; inset: auto 0 0 0; width: 100vw; height: min(82vh, 620px); border-radius: 16px 16px 0 0; }
+  .help-assistant:has(.help-panel) .help-fab { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .help-fab, .help-msg.typing span { transition: none; animation: none; } }
