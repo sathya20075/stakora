@@ -118,8 +118,12 @@ func Load() (*Config, error) {
 
 	c.SMTPHost = strings.TrimSpace(get("SMTP_HOST", ""))
 	c.SMTPPort = strings.TrimSpace(get("SMTP_PORT", "587"))
-	c.SMTPUsername = get("SMTP_USERNAME", "")
+	c.SMTPUsername = strings.TrimSpace(get("SMTP_USERNAME", ""))
 	c.SMTPPassword = get("SMTP_PASSWORD", "")
+	// Google shows app passwords as "abcd efgh ijkl mnop"; the spaces are not part of it.
+	if strings.EqualFold(c.SMTPHost, "smtp.gmail.com") {
+		c.SMTPPassword = strings.ReplaceAll(c.SMTPPassword, " ", "")
+	}
 	c.MailFrom = strings.TrimSpace(get("MAIL_FROM", ""))
 	c.MailFromName = strings.TrimSpace(get("MAIL_FROM_NAME", "Make A Deal"))
 	if c.SMTPHost != "" {

@@ -111,6 +111,7 @@ SUITES = {
     "flows": (4, "", {}, [], "flows.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
     "transfer-nomail": (3, USERNAMES, {}, ["nomail"], "transfer.py"),
+    "transfer-badmail": (3, TRANSFER, dict(SMTP, SMTP_PORT="2599"), ["badmail"], "transfer.py"),
 }
 
 

@@ -1,6 +1,7 @@
 """Coin Transfer (Requirement 15) against the local API (8092) with a fake mailbox.
 
-argv: <mailbox file>, or "nomail" to check that transfers are off without email."""
+argv: <mailbox file>, "nomail" to check that transfers are off without email,
+or "badmail" for a mail server that refuses."""
 import json, os, re, subprocess, sys, threading, time, urllib.request, urllib.error
 
 BASE = "http://localhost:8092/api"
@@ -58,6 +59,23 @@ if MAILBOX == "nomail":
     check("no email: asking for a transfer code -> 503 with a clear message", s == 503 and "switched off" in err(d), (s, d))
     s, d = call("/transfers/recipients?q=lt", token=t1)
     check("no email: recipient search still works", s == 200 and len(d["recipients"]) >= 1, d)
+    print(f"\n{sum(results)}/{len(results)} passed")
+    sys.exit(0)
+
+
+if MAILBOX == "badmail":
+    # Email is switched on but the mail server refuses (nothing listens on the port).
+    t1 = login("lt1")
+    s, d = call("/me/txn-password", {"new_txn_password": "Txn-pin-bad"}, t1)
+    check("bad mail: transaction password can still be set", s == 200, (s, d))
+    s, d = call("/transfers/otp", {"to_username": "lt2", "amount": "5"}, t1)
+    check("bad mail: transfer code -> 502 saying the email couldn't be sent", s == 502 and "couldn't send" in err(d), (s, d))
+    check("bad mail: no usable code left behind", sql("SELECT count(*) FROM email_otps e JOIN users u ON u.id = e.user_id WHERE u.username = 'lt1' AND e.used_at IS NULL") == "0")
+    s, d = call("/transfers/otp", {"to_username": "lt2", "amount": "5"}, t1)
+    check("bad mail: trying again at once is not blocked by the wait rule", s == 502, (s, d))
+    s, d = call("/me/txn-password/otp", {}, t1)
+    check("bad mail: transaction password code -> 502 too", s == 502 and "couldn't send" in err(d), (s, d))
+    check("bad mail: no audit says a code was sent", sql("SELECT count(*) FROM audit_logs WHERE action LIKE '%code_sent'") == "0")
     print(f"\n{sum(results)}/{len(results)} passed")
     sys.exit(0)
 

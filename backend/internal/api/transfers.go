@@ -166,7 +166,30 @@ func (s *Server) checkOTP(ctx context.Context, tx pgx.Tx, userID, purpose, code 
 	return "", nil
 }
 
-// sendCodeEmail mails a code in the background (SMTP can be slow).
+// errCodeEmailMsg: the code could not be emailed, so it was withdrawn.
+const errCodeEmailMsg = "we couldn't send the code email just now. Please try again in a few minutes, or contact your admin if it keeps happening"
+
+// sendCodeNow emails a code and waits for the mail server, so the member is
+// told if it failed. On failure the unused code is withdrawn (it doesn't count
+// against the request limits) and the error is logged.
+func (s *Server) sendCodeNow(ctx context.Context, userID, purpose, to, subject, body string) bool {
+	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err := s.mail.Send(sendCtx, to, subject, body)
+	if err == nil {
+		return true
+	}
+	log.Printf("email to user %s failed (%s): %v", userID, subject, err)
+	if _, derr := s.db.Exec(context.Background(), `
+		DELETE FROM email_otps WHERE id = (
+			SELECT id FROM email_otps WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL
+			ORDER BY created_at DESC LIMIT 1)`, userID, purpose); derr != nil {
+		log.Printf("withdraw unsent code for user %s: %v", userID, derr)
+	}
+	return false
+}
+
+// sendCodeEmail mails a notice in the background (SMTP can be slow).
 func (s *Server) sendCodeEmail(userID, to, subject, body string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
@@ -387,15 +410,18 @@ func (s *Server) handleTransferOTP(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "issue code")
 		return
 	}
-	s.audit(ctx, me, "transfer.code_sent", rc.ID, map[string]any{"amount": amount, "to": rc.Username}, s.clientIP(r))
-	s.sendCodeEmail(me, email, "Your Make A Deal transfer code",
+	if !s.sendCodeNow(ctx, me, otpPurposeTx, email, "Your Make A Deal transfer code",
 		"Hello,\n\n"+
 			"Your code to send "+amount+" "+coinSymbol+" to @"+rc.Username+" ("+rc.Name+") is:\n\n"+
 			"    "+code+"\n\n"+
 			"It expires in 10 minutes and works only for this transfer.\n\n"+
 			"If you didn't start this transfer, don't share the code with anyone, change your "+
 			"passwords and tell your admin.\n\n"+
-			"Make A Deal")
+			"Make A Deal") {
+		writeError(w, http.StatusBadGateway, errCodeEmailMsg)
+		return
+	}
+	s.audit(ctx, me, "transfer.code_sent", rc.ID, map[string]any{"amount": amount, "to": rc.Username}, s.clientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "sent_to": maskEmail(email), "expires_in_minutes": int(otpTTL.Minutes()),
 		"recipient": rc, "amount": amount, "exchange_balance": bal,
@@ -590,14 +616,17 @@ func (s *Server) handleTxnPasswordOTP(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "issue code")
 		return
 	}
-	s.audit(ctx, me, "txn_password.code_sent", me, nil, s.clientIP(r))
-	s.sendCodeEmail(me, email, "Your Make A Deal transaction password code",
+	if !s.sendCodeNow(ctx, me, otpPurposeTxnPw, email, "Your Make A Deal transaction password code",
 		"Hello,\n\n"+
 			"Your code to reset your transaction password is:\n\n"+
 			"    "+code+"\n\n"+
 			"It expires in 10 minutes and can be used once.\n\n"+
 			"If you didn't ask for this, don't share the code with anyone and change your login password.\n\n"+
-			"Make A Deal")
+			"Make A Deal") {
+		writeError(w, http.StatusBadGateway, errCodeEmailMsg)
+		return
+	}
+	s.audit(ctx, me, "txn_password.code_sent", me, nil, s.clientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent_to": maskEmail(email), "expires_in_minutes": int(otpTTL.Minutes())})
 }
 
