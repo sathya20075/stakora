@@ -19,7 +19,8 @@ import (
 
 // ---------- Deposit requests ----------
 //
-// A user requests BDX for a package in one of two ways:
+// A user requests an amount of BDX (no package; packages apply when staking)
+// in one of two ways:
 //
 //   - From their supervisor (the user they are placed under in the binary
 //     tree), who provides the BDX from their own balance.
@@ -75,7 +76,7 @@ type depositRow struct {
 	Status         string     `db:"status" json:"status"`
 	Amount         string     `db:"amount" json:"amount"`
 	CreditedAmount *string    `db:"credited_amount" json:"credited_amount"`
-	USDTAmount     *string    `db:"usdt_amount" json:"usdt_amount"` // package price in USDT
+	USDTAmount     *string    `db:"usdt_amount" json:"usdt_amount"` // USDT value at the live rate when requested (display only)
 	BDXPrice       *string    `db:"bdx_price" json:"bdx_price"`     // USDT per BDX used to convert
 	TxHash         *string    `db:"tx_hash" json:"tx_hash"`         // only on requests made before supervisors
 	Supervisor     *string    `db:"supervisor" json:"supervisor"`   // username the request went to; null = admins
@@ -140,10 +141,12 @@ func (s *Server) handleMyDeposits(w http.ResponseWriter, r *http.Request) {
 }
 
 type createDepositReq struct {
-	PlanID    string `json:"plan_id"`    // the package the user is depositing for
-	Amount    string `json:"amount"`     // the package price in USDT
-	BDXAmount string `json:"bdx_amount"` // optional: the BDX quantity the user confirmed
-	Note      string `json:"note"`
+	Amount string `json:"amount"` // the BDX amount sent or requested
+	Note   string `json:"note"`
+	// Sent only by the older package-based form, whose amount was a USDT price.
+	// Refused with "refresh the page" so a USDT figure is never taken as BDX.
+	PlanID    string `json:"plan_id,omitempty"`
+	BDXAmount string `json:"bdx_amount,omitempty"`
 }
 
 func validDepositAmount(a string) bool {
@@ -242,17 +245,12 @@ func decodeImage(in, noun string) (data []byte, contentType, problem string) {
 func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request, req createDepositReq, ex *exchangeProof) {
 	req.Amount = strings.TrimSpace(req.Amount)
 	req.Note = strings.TrimSpace(req.Note)
-	req.PlanID = strings.TrimSpace(req.PlanID)
-	req.BDXAmount = strings.TrimSpace(req.BDXAmount)
 	switch {
-	case !uuidRe.MatchString(req.PlanID):
-		writeError(w, http.StatusBadRequest, "please choose a package")
+	case strings.TrimSpace(req.PlanID) != "" || strings.TrimSpace(req.BDXAmount) != "":
+		writeError(w, http.StatusBadRequest, "the deposit form has changed; please refresh the page and enter the "+coinSymbol+" amount")
 		return
 	case !validDepositAmount(req.Amount):
-		writeError(w, http.StatusBadRequest, "amount must be the package price in "+quoteCurrency+", with up to 8 decimals")
-		return
-	case req.BDXAmount != "" && !positiveAmount(req.BDXAmount):
-		writeError(w, http.StatusBadRequest, "bdx_amount must be a positive number with up to 8 decimals")
+		writeError(w, http.StatusBadRequest, "enter the "+coinSymbol+" amount, a positive number with up to 8 decimals")
 		return
 	case utf8.RuneCountInString(req.Note) > 200:
 		writeError(w, http.StatusBadRequest, "note must be at most 200 characters")
@@ -269,10 +267,10 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request, req creat
 		return
 	}
 	userID := currentUser(r).ID
-	quote, err := bdxPrice.quote(ctx)
-	if err != nil {
-		writePriceError(w, err)
-		return
+	// The live price only adds a USDT value for display; a deposit doesn't need it.
+	var price *string
+	if quote, err := bdxPrice.quote(ctx); err == nil {
+		price = &quote.Price
 	}
 
 	tx, err := s.db.Begin(ctx)
@@ -295,51 +293,6 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request, req creat
 		writeError(w, http.StatusBadRequest, "you already have deposit requests waiting; please wait for your supervisor or an admin to review them")
 		return
 	}
-	// The amount must fit the chosen package, like a stake on that package would.
-	var planOK, inRange bool
-	var minAmt, maxAmt string
-	err = tx.QueryRow(ctx, `
-		SELECT is_active AND asset = $2, $3::numeric BETWEEN min_amount AND max_amount,
-		       min_amount::text, max_amount::text
-		FROM staking_plans WHERE id = $1`, req.PlanID, coinSymbol, req.Amount).Scan(&planOK, &inRange, &minAmt, &maxAmt)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !planOK) {
-		writeError(w, http.StatusBadRequest, "that package is not available")
-		return
-	}
-	if err != nil {
-		serverError(w, err, "load package")
-		return
-	}
-	minAmt, maxAmt = trimZeros(minAmt), trimZeros(maxAmt)
-	if !inRange {
-		if minAmt == maxAmt {
-			writeError(w, http.StatusBadRequest, "this package costs exactly "+minAmt+" "+quoteCurrency)
-		} else {
-			writeError(w, http.StatusBadRequest, "for this package the amount must be between "+minAmt+" and "+maxAmt+" "+quoteCurrency)
-		}
-		return
-	}
-	// Convert the USDT price to BDX at the live rate.
-	usdt := req.Amount
-	bdx, err := bdxForUSDT(ctx, tx, usdt, quote.Price)
-	if err != nil {
-		serverError(w, err, "convert price")
-		return
-	}
-	if req.BDXAmount != "" {
-		drifted, err := quoteDrifted(ctx, tx, req.BDXAmount, bdx)
-		if err != nil {
-			serverError(w, err, "check quote")
-			return
-		}
-		if drifted {
-			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":      "the " + coinSymbol + " price has changed; this package now needs " + trimZeros(bdx) + " " + coinSymbol + ". Please review and submit again.",
-				"bdx_amount": bdx, "bdx_price": quote.Price, "price_at": quote.FetchedAt,
-			})
-			return
-		}
-	}
 	// A supervisor request goes to the user's placed-under parent (none: admins
 	// only); an exchange deposit always goes to the admins.
 	var txHash *string
@@ -348,11 +301,11 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request, req creat
 	}
 	var id string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO deposits (user_id, asset, amount, user_note, plan_id, supervisor_id, usdt_amount, bdx_price, tx_hash)
-		SELECT $1, $2, $3::numeric, $4, $5, CASE WHEN $8::text IS NULL THEN placement_parent_id END,
-		       $6::numeric, $7::numeric, $8 FROM users WHERE id = $1
+		INSERT INTO deposits (user_id, asset, amount, user_note, supervisor_id, usdt_amount, bdx_price, tx_hash)
+		SELECT $1, $2, $3::numeric, $4, CASE WHEN $6::text IS NULL THEN placement_parent_id END,
+		       NULLIF(ROUND($3::numeric * $5::numeric, 8), 0), $5::numeric, $6 FROM users WHERE id = $1
 		RETURNING id::text`,
-		userID, coinSymbol, bdx, nullIfEmpty(req.Note), req.PlanID, usdt, quote.Price, txHash).Scan(&id)
+		userID, coinSymbol, req.Amount, nullIfEmpty(req.Note), price, txHash).Scan(&id)
 	if isUniqueViolationOn(err, "deposits_tx_hash_once") {
 		writeError(w, http.StatusConflict, "this Transaction ID has already been submitted")
 		return
@@ -372,7 +325,10 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request, req creat
 		serverError(w, err, "commit")
 		return
 	}
-	details := map[string]string{"usdt": usdt, "bdx": bdx, "bdx_price": quote.Price, "plan_id": req.PlanID}
+	details := map[string]string{"bdx": req.Amount}
+	if price != nil {
+		details["bdx_price"] = *price
+	}
 	if ex != nil {
 		details["method"] = "exchange"
 		details["tx_hash"] = ex.txHash

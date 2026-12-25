@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { COIN, fmtCoin, fmtPrice, fromUnits, rateLabel, toUnits, usdtToBdx, fmtBdx } from '../coin.js';
+import { COIN, fmtCoin, fmtPrice, fmtUsd, fromUnits, toUnits, fmtBdx } from '../coin.js';
 import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
 import ChainDeposit from '../components/ChainDeposit.jsx';
 import TeamDeposits from '../components/TeamDeposits.jsx';
@@ -10,15 +10,15 @@ import { ProofButton, prepareScreenshot } from '../components/DepositProof.jsx';
 
 const STATUS_LABEL = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
 const REFRESH_MS = 30000;
-const EMPTY = { plan_id: '', amount: '', note: '', tx_id: '' };
+const EMPTY = { amount: '', note: '', tx_id: '' };
 const TXID_RE = /^[0-9a-f]{64}$/;
 
-const isFixed = (p) => toUnits(p.min_amount) === toUnits(p.max_amount);
+const AMOUNT_RE = /^\d+(\.\d{1,8})?$/;
 const USDT = 'USDT';
 const PRICE_REFRESH_MS = 30000;
 
-// Deposit BDX for a package. The user picks a package and sees the BDX amount at
-// the live rate, then either:
+// Deposit BDX. The user enters the BDX amount (packages are chosen later, when
+// staking) and sees its USDT value at the live rate, then either:
 //   - From an exchange: sends the BDX to Make A Deal's address and submits the
 //     Transaction ID with a screenshot; an admin checks them and approves.
 //   - From their supervisor (if they are placed under one): requests the BDX,
@@ -28,7 +28,7 @@ const PRICE_REFRESH_MS = 30000;
 export default function Deposit() {
   const { user } = useAuth();
   const [info, setInfo] = useState(null);
-  const [plans, setPlans] = useState([]);
+  const [price, setPrice] = useState(null); // live USDT per BDX, for the estimate only
   const [list, setList] = useState([]);
   const [wallet, setWallet] = useState(null);
   const [error, setError] = useState('');
@@ -43,8 +43,8 @@ export default function Deposit() {
   const c = COIN.symbol;
 
   const load = useCallback(() =>
-    Promise.all([api('/deposits/info'), api('/deposits'), api('/me/wallets'), api('/plans')])
-      .then(([i, l, w, p]) => { setInfo(i); setList(l); setWallet(w[0] || { balance: '0' }); setPlans(p); })
+    Promise.all([api('/deposits/info'), api('/deposits'), api('/me/wallets')])
+      .then(([i, l, w]) => { setInfo(i); setList(l); setWallet(w[0] || { balance: '0' }); })
       .catch((e) => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
@@ -56,19 +56,16 @@ export default function Deposit() {
     return () => clearInterval(t);
   }, [pending.length, load]);
 
-  // Keep the live BDX/USDT price current.
+  // Keep the live BDX/USDT price current (only for the USDT estimate).
   useEffect(() => {
-    const t = setInterval(() => api('/plans').then(setPlans).catch(() => {}), PRICE_REFRESH_MS);
+    const get = () => api('/rates/bdx-usdt').then((q) => setPrice(q.price)).catch(() => {});
+    get();
+    const t = setInterval(get, PRICE_REFRESH_MS);
     return () => clearInterval(t);
   }, []);
 
-  const plan = plans.find((p) => p.id === form.plan_id);
-  const usdtOk = plan && /^\d+(\.\d{1,8})?$/.test(form.amount) && toUnits(form.amount) >= toUnits(plan.min_amount) && toUnits(form.amount) <= toUnits(plan.max_amount);
-  const bdx = usdtOk && plan.bdx_price ? usdtToBdx(form.amount, plan.bdx_price) : null; // BDX needed at the live rate
-  const choosePlan = (id) => {
-    const p = plans.find((x) => x.id === id);
-    setForm({ ...form, plan_id: id, amount: p && isFixed(p) ? fromUnits(toUnits(p.min_amount)) : '' });
-  };
+  const amountOk = AMOUNT_RE.test(form.amount) && toUnits(form.amount) > 0n;
+  const usdEstimate = amountOk && price ? (Number(form.amount) * Number(price)).toFixed(2) : null;
 
   const txId = form.tx_id.trim().toLowerCase();
   const txOk = TXID_RE.test(txId);
@@ -100,19 +97,19 @@ export default function Deposit() {
     setMsg(null);
     setBusy(true);
     try {
-      const base = { plan_id: form.plan_id, amount: form.amount, note: form.note, bdx_amount: bdx || undefined };
+      const base = { amount: form.amount, note: form.note };
       const d = exchange
         ? await api('/deposits/exchange', { method: 'POST', body: { ...base, tx_id: txId, screenshot: shot.dataUrl } })
         : await api('/deposits', { method: 'POST', body: base });
       const to = d.supervisor ? `your supervisor @${d.supervisor}` : 'an admin';
-      setMsg({ type: 'success', text: `Request for ${fmtBdx(d.amount)} ${c} (${d.plan_name}: ${fmtCoin(d.usdt_amount)} ${USDT} at ${fmtPrice(d.bdx_price)} ${USDT}/${c}) sent to ${to}${exchange ? ' with your Transaction ID and screenshot' : ''}. Your balance goes up once it is approved.` });
+      setMsg({ type: 'success', text: `Request for ${fmtBdx(d.amount)} ${c} sent to ${to}${exchange ? ' with your Transaction ID and screenshot' : ''}. Your balance goes up once it is approved.` });
       setForm(EMPTY);
       setShot(null);
       setFileKey((k) => k + 1);
       load();
     } catch (err) {
       setMsg({ type: 'error', text: err.message });
-      load(); // e.g. the price moved: show the new amount
+      load();
     } finally {
       setBusy(false);
     }
@@ -122,7 +119,7 @@ export default function Deposit() {
   const sv = info?.supervisor;
   const svLabel = sv ? `@${sv.username || sv.full_name}` : '';
   const exchange = method === 'exchange' || !sv; // without a supervisor, exchange is the only way
-  const canSubmit = !busy && bdx && pending.length < (info?.max_pending ?? 0) && (!exchange || (txOk && shot));
+  const canSubmit = !busy && amountOk && pending.length < (info?.max_pending ?? 0) && (!exchange || (txOk && shot));
 
   return (
     <div className="page">
@@ -184,8 +181,8 @@ export default function Deposit() {
                   <div className="small muted">Send only {c} to this address. Other coins cannot be recovered.</div>
                 </div>
                 <ol className="deposit-steps small">
-                  <li>Choose your package. The {c} amount to send is shown.</li>
-                  <li>Send exactly that amount from your exchange to the address above.</li>
+                  <li>Send {c} from your exchange to the address above.</li>
+                  <li>Enter the {c} amount you sent.</li>
                   <li>Paste the Transaction ID and attach a screenshot of the transfer.</li>
                   <li>An admin checks it and adds the {c} to your Exchange Balance.</li>
                 </ol>
@@ -194,28 +191,12 @@ export default function Deposit() {
             <div className="deposit-main">
 
             <label>
-              Package
-              <select required value={form.plan_id} onChange={(e) => choosePlan(e.target.value)}>
-                <option value="">Choose a package…</option>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {isFixed(p) ? `${fmtCoin(p.min_amount)} ${USDT}` : `${fmtCoin(p.min_amount)}–${fmtCoin(p.max_amount)} ${USDT}`} · {rateLabel(p.rate_percent, p.rate_period)} · {p.tenure_months} months
-                  </option>
-                ))}
-              </select>
-            </label>
-            {plan?.description && <p className="muted small">{plan.description}</p>}
-
-            <label>
-              Package price ({USDT})
-              <input required inputMode="decimal" readOnly={plan ? isFixed(plan) : false} disabled={!plan}
-                placeholder={plan ? `${fmtCoin(plan.min_amount)} – ${fmtCoin(plan.max_amount)}` : 'Choose a package first'}
+              Amount ({c})
+              <input required inputMode="decimal" autoComplete="off" placeholder={exchange ? `${c} you sent` : `${c} you need`}
                 value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.trim() })} />
             </label>
-            {plan && !isFixed(plan) && <p className="muted small">Between {fmtCoin(plan.min_amount)} and {fmtCoin(plan.max_amount)} {USDT}.</p>}
-            {plan && (plan.bdx_price
-              ? bdx && <div className="alert success">{exchange ? 'Send' : 'You need'} <strong>{fmtCoin(bdx)} {c}</strong> ({fmtCoin(form.amount)} {USDT} at the live KuCoin rate of {plan.bdx_price} {USDT}/{c}, updated {new Date(plan.price_at).toLocaleTimeString()}).</div>
-              : <div className="alert error">The live {c}/{USDT} price is unavailable right now. Please try again shortly.</div>)}
+            {form.amount && !amountOk && <p className="hint">Enter a number greater than 0, with up to 8 decimals.</p>}
+            {usdEstimate && <p className="muted small">≈ {fmtUsd(usdEstimate)} at the live KuCoin rate of {price} {USDT}/{c}.</p>}
 
             {exchange && (
               <>
@@ -269,12 +250,11 @@ export default function Deposit() {
         {list.length === 0 ? <p className="muted">No deposit requests yet.</p> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Requested</th><th>Package</th><th className="num">Amount ({c})</th><th>Requested from</th><th>Proof</th><th>Status</th></tr></thead>
+              <thead><tr><th>Requested</th><th className="num">Amount ({c})</th><th>Requested from</th><th>Proof</th><th>Status</th></tr></thead>
               <tbody>
                 {list.map((d) => (
                   <tr key={d.id}>
                     <td>{fmtDate(d.requested_at)}</td>
-                    <td>{d.plan_name || '—'}</td>
                     <td className="num">
                       {fmtBdx(d.credited_amount || d.amount)}
                       {d.credited_amount && d.credited_amount !== d.amount && <div className="muted small">requested {fmtBdx(d.amount)}</div>}

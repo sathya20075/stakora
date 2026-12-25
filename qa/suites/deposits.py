@@ -49,12 +49,20 @@ user = login("loadtest-3@example.com")
 other = login("loadtest-2@example.com")
 admin = login("loadtest-1@example.com")
 
-s, plans, _ = call("GET", "/plans", user)
-plan = next(p for p in plans if p["min_amount"] == p["max_amount"])
-amount = plan["min_amount"]
 shot = "data:image/png;base64," + base64.b64encode(png()).decode()
 tx = os.urandom(32).hex()
-base = {"plan_id": plan["id"], "amount": amount, "note": "sent from KuCoin"}
+base = {"amount": "1234.5", "note": "sent from KuCoin"}
+
+# No package: the member enters the BDX amount.
+s, d, _ = call("POST", "/deposits/exchange", user, {**base, "amount": "0", "tx_id": tx, "screenshot": shot})
+check("zero amount refused (400)", s == 400 and "BDX amount" in d.get("error", ""), d)
+s, d, _ = call("POST", "/deposits/exchange", user, {**base, "amount": "1.123456789", "tx_id": tx, "screenshot": shot})
+check("more than 8 decimals refused (400)", s == 400, d)
+s, d, _ = call("POST", "/deposits/exchange", user, {**base, "amount": "200000000", "tx_id": tx, "screenshot": shot})
+check("over the safety cap refused (400)", s == 400, d)
+s, plans, _ = call("GET", "/plans", user)
+s, d, _ = call("POST", "/deposits/exchange", user, {**base, "plan_id": plans[0]["id"], "amount": "100", "bdx_amount": "1500", "tx_id": tx, "screenshot": shot})
+check("old package form refused with 'refresh the page' (400)", s == 400 and "refresh" in d.get("error", ""), d)
 
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": "abc123", "screenshot": shot})
 check("bad Tx ID refused (400)", s == 400, d)
@@ -72,6 +80,8 @@ dep = d if s == 201 else {}
 check("goes to admins, not a supervisor", dep.get("supervisor") is None, dep.get("supervisor"))
 check("Tx ID stored lowercased", dep.get("tx_hash") == tx, dep.get("tx_hash"))
 check("has_proof is true", dep.get("has_proof") is True)
+check("amount is the BDX entered, no package", dep.get("amount") in ("1234.5", "1234.50000000") and dep.get("plan_id") is None, (dep.get("amount"), dep.get("plan_id")))
+check("USDT value recorded for display", dep.get("usdt_amount") and dep.get("bdx_price"), (dep.get("usdt_amount"), dep.get("bdx_price")))
 
 s, d, _ = call("POST", "/deposits/exchange", other, {**base, "tx_id": tx, "screenshot": shot})
 check("same Tx ID by another user refused (409)", s == 409 and "already been submitted" in d.get("error", ""), d)

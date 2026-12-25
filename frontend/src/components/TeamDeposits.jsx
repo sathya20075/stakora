@@ -61,7 +61,7 @@ export default function TeamDeposits({ onChange }) {
       {notice && <div className={`alert ${notice.type}`}>{notice.text}</div>}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Requested</th><th>User</th><th>Package</th><th className="num">Amount ({c})</th><th>Status / action</th></tr></thead>
+          <thead><tr><th>Requested</th><th>User</th><th className="num">Amount ({c})</th><th>Status / action</th></tr></thead>
           <tbody>
             {data.requests.map((r) => {
               const short = r.status === 'pending' && toUnits(data.balance) < toUnits(r.amount);
@@ -73,7 +73,6 @@ export default function TeamDeposits({ onChange }) {
                     <div className="muted small">@{r.username || '—'} · <span className="mono">{r.crypto_id}</span></div>
                     {r.user_note && <div className="muted small">“{r.user_note}”</div>}
                   </td>
-                  <td>{r.plan_name || '—'}</td>
                   <td className="num"><strong>{fmtBdx(r.credited_amount || r.amount)}</strong></td>
                   <td>
                     {r.status !== 'pending' ? (

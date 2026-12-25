@@ -177,6 +177,12 @@ async function features(b) {
   await wait(1000);
   const depText = await p.$eval('body', (e) => e.textContent);
   check('deposit: central address and Transaction ID steps shown', /deposit address/i.test(depText) && /bxbq/i.test(depText) && /Transaction ID/i.test(depText), depText.slice(0, 160));
+  const depLabels = await p.$$eval('.deposit-form label', (ls) => ls.map((l) => l.innerText.split('\n')[0].trim()));
+  check('deposit: no package choice, an Amount (BDX) field instead', !depLabels.some((l) => /package/i.test(l)) && depLabels.includes('Amount (BDX)') && !(await p.$('.deposit-form select')), depLabels.join('|'));
+  await p.type('.deposit-form input[inputmode=decimal]', '250');
+  await wait(300);
+  check('deposit: USDT estimate shown for the BDX amount', /≈ \$[\d,.]+ at the live KuCoin rate/.test(await p.$eval('.deposit-form', (e) => e.innerText)));
+  await p.screenshot({ path: path.join(out, 'deposit-amount-1440.png') });
   const supTab = await p.$$('.method-tabs .tab');
   if (supTab.length > 1) { await supTab[1].click(); await wait(400); }
   check('deposit: "Request from my supervisor" names the supervisor', /supervisor\s*@lt1/i.test(await p.$eval('body', (e) => e.textContent)));
