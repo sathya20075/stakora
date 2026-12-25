@@ -382,6 +382,27 @@ async function transfer(b) {
 }
 
 // Help assistant: the round button opens a chat; replies render safe app links only.
+async function logoutButton(b) {
+  for (const [w, h, theme] of [[1440, 900, 'light'], [390, 844, 'dark']]) {
+    const { ctx, p } = await newSession(b, 'member', w, h, theme);
+    await p.goto(base + '/', { waitUntil: 'networkidle0' });
+    await wait(500);
+    const pos = await p.evaluate(() => {
+      const btn = [...document.querySelectorAll('.logout-btn')].find((e) => e.offsetParent);
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      return { right: window.innerWidth - r.right, top: r.top, text: btn.textContent.trim(), count: document.querySelectorAll('.sidebar .logout-btn, .sidebar [aria-label="Log out"]').length };
+    });
+    check(`logout: "Log out" button visible top-right at ${w}px`, pos && pos.text === 'Log out' && pos.right < 40 && pos.top < 70, pos);
+    check(`logout: no second Log out in the sidebar at ${w}px`, pos && pos.count === 0, pos);
+    await p.screenshot({ path: path.join(out, `logout-${w}-${theme}.png`) });
+    await p.evaluate(() => [...document.querySelectorAll('.logout-btn')].find((e) => e.offsetParent).click());
+    await wait(1500);
+    check(`logout: clicking it signs out to the login page at ${w}px`, p.url().endsWith('/login'), p.url());
+    await ctx.close();
+  }
+}
+
 async function assistant(b) {
   const { ctx, p } = await newSession(b, 'member', 1440, 900, 'light');
   await p.goto(base + '/', { waitUntil: 'networkidle0' });
@@ -446,6 +467,7 @@ async function assistant(b) {
     await features(b);
     await transfer(b);
     await assistant(b);
+    await logoutButton(b);
     await sweep(b);
   } finally {
     await b.close();

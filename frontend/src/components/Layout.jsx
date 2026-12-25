@@ -103,6 +103,11 @@ export default function Layout() {
     ? new URLSearchParams(location.search).get('tab') || ADMIN_TABS[0].tab
     : null;
   const name = user?.full_name || user?.email || '';
+  const logoutBtn = (
+    <button type="button" className="btn small ghost logout-btn" onClick={onLogout} title="Log out">
+      <Icon name="logout" size={16} /><span>Log out</span>
+    </button>
+  );
 
   return (
     <div className={`app ${menuOpen ? 'menu-open' : ''}`}>
@@ -146,9 +151,6 @@ export default function Layout() {
               {isAdmin && <span className={`role-chip ${isSuperAdmin(user) ? 'super' : ''}`}>{roleLabel(user.role)}</span>}
             </div>
             <ThemeToggle />
-            <button type="button" className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">
-              <Icon name="logout" />
-            </button>
           </div>
         </div>
       </aside>
@@ -161,7 +163,10 @@ export default function Layout() {
           </button>
           <Link to="/" className="brand" aria-label="Make A Deal home"><BrandWordmark height={32} /></Link>
           <ThemeToggle />
+          {logoutBtn}
         </header>
+        {/* Desktop: Log out sits top-right, above the page */}
+        <div className="top-bar">{logoutBtn}</div>
         <main className="content">
           <Outlet />
         </main>

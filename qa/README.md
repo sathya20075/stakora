@@ -58,7 +58,8 @@ screenshots to `qa/shots/` (both git-ignored).
 round figures, business chart, profile data, View Summary, the staking
 confirmation flow, deposit page, chat, access control, Sponsor ID prefill, Nexus
 links, landing page, forgot-password page, wrong-password message, the help
-assistant (panel, safe links, Chat page overlap, phone layout), then sweeps
+assistant (panel, safe links, Chat page overlap, phone layout), the top-right Log out
+button, then sweeps
 every page for every role for sideways scrolling, elements outside their card,
 script errors and failed API calls.
 
