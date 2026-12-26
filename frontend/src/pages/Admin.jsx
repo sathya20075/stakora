@@ -80,7 +80,7 @@ function Overview() {
         <Stat label={`Earning Balance (${c})`} value={fmtCoin(data.earning_total)} sub="Referral & matching bonuses" />
         <Stat label={`Monthly Returns (${c})`} value={fmtCoin(data.returns_total)} sub="Staking rewards paid out" />
         <Stat label={`Rewards paid (${c})`} value={fmtCoin(data.rewards_accrued)} sub="Credited so far on active stakes" />
-        <Stat label="Rewards still to pay (USD)" value={fmtUsd(data.rewards_remaining_usd)} sub="Active USD packages, paid monthly in BDX at that day's price" />
+        <Stat label="Rewards still to pay (USD)" value={fmtUsd(data.rewards_remaining_usd)} sub={`Active USD packages, paid monthly in ${COIN.symbol} at that day's price`} />
       </section>
     </>
   );

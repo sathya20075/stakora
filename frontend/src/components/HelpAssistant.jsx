@@ -12,7 +12,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, searchTopics } from './helpTopics.js';
 // lives only in this tab and is kept while moving between pages.
 
 const SUGGESTIONS = [
-  'How do I deposit BDX?',
+  'How do I deposit SOL?',
   'How do I transfer coins to a member?',
   'Where do I set my transaction password?',
   'How does staking work?',

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, fmtCoin, fmtPrice, fmtUsd, fromUnits, toUnits, fmtBdx } from '../coin.js';
-import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
+import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
 import ChainDeposit from '../components/ChainDeposit.jsx';
 import TeamDeposits from '../components/TeamDeposits.jsx';
 import { ProofButton, prepareScreenshot } from '../components/DepositProof.jsx';
@@ -11,7 +11,8 @@ import { ProofButton, prepareScreenshot } from '../components/DepositProof.jsx';
 const STATUS_LABEL = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
 const REFRESH_MS = 30000;
 const EMPTY = { amount: '', note: '', tx_id: '' };
-const TXID_RE = /^[0-9a-f]{64}$/;
+// A Solana transaction ID is its signature: base58, about 88 characters, case-sensitive.
+const TXID_RE = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
 
 const AMOUNT_RE = /^\d+(\.\d{1,8})?$/;
 const USDT = 'USDT';
@@ -67,7 +68,7 @@ export default function Deposit() {
   const amountOk = AMOUNT_RE.test(form.amount) && toUnits(form.amount) > 0n;
   const usdEstimate = amountOk && price ? (Number(form.amount) * Number(price)).toFixed(2) : null;
 
-  const txId = form.tx_id.trim().toLowerCase();
+  const txId = form.tx_id.trim();
   const txOk = TXID_RE.test(txId);
 
   const chooseShot = async (file) => {
@@ -124,7 +125,7 @@ export default function Deposit() {
   return (
     <div className="page">
       <Watermark />
-      <h1 className="page-title"><XLogo size={34} /> Deposit {c}</h1>
+      <h1 className="page-title"><CoinLogo size={34} /> Deposit {c}</h1>
       {error && <div className="alert error">{error}</div>}
       {!info && !error && <p className="muted">Loading…</p>}
 
@@ -178,10 +179,10 @@ export default function Deposit() {
                   <div className="small muted">Make A Deal&apos;s {COIN.name} ({c}) deposit address</div>
                   <div className="deposit-address mono">{info.address}</div>
                   <button type="button" className="btn small" onClick={copyAddress}>{copied ? 'Copied ✓' : 'Copy address'}</button>
-                  <div className="small muted">Send only {c} to this address. Other coins cannot be recovered.</div>
+                  <div className="small muted">Send only {c} on the <strong>Solana</strong> network to this address. Other coins or networks cannot be recovered.</div>
                 </div>
                 <ol className="deposit-steps small">
-                  <li>Send {c} from your exchange to the address above.</li>
+                  <li>Withdraw {c} from your exchange to the address above, choosing the <strong>Solana (SOL)</strong> network.</li>
                   <li>Enter the {c} amount you sent.</li>
                   <li>Paste the Transaction ID and attach a screenshot of the transfer.</li>
                   <li>An admin checks it and adds the {c} to your Exchange Balance.</li>
@@ -202,12 +203,12 @@ export default function Deposit() {
               <>
                 <label>
                   Transaction ID
-                  <input required className="mono" autoComplete="off" spellCheck={false} maxLength={80}
-                    placeholder="64-character transaction hash from your exchange"
+                  <input required className="mono" autoComplete="off" spellCheck={false} maxLength={100}
+                    placeholder="Solana transaction signature from your exchange"
                     value={form.tx_id} onChange={(e) => setForm({ ...form, tx_id: e.target.value })} />
                 </label>
                 {form.tx_id.trim() && !txOk && (
-                  <p className="hint">The Transaction ID (TxID / hash) is 64 characters of digits and letters a–f. Copy it from your exchange&apos;s withdrawal history.</p>
+                  <p className="hint">The Transaction ID (TxID / signature) is about 88 letters and digits. Copy it exactly from your exchange&apos;s withdrawal history; capital letters matter.</p>
                 )}
 
                 <label>

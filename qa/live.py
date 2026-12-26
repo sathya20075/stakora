@@ -27,6 +27,7 @@ check("API health 200", s == 200, s)
 s, body, h = get(API + "/public/overview")
 o = json.loads(body) if s == 200 else {}
 check("public overview: plans + live price", s == 200 and len(o.get("plans", [])) >= 1 and o.get("bdx_price"), (s, list(o)))
+check("public overview: the coin is SOL (Solana)", o.get("coin_symbol") == "SOL" and o.get("coin_name") == "Solana", {k: o.get(k) for k in ("coin_symbol", "coin_name")})
 check("public overview: no member data", not re.search(r"email|username|balance", body.decode()), "")
 for path in ["/me", "/me/summary", "/admin/stats", "/admin/sponsors/lookup?username=x", "/stakes", "/chat/summary"]:
     s, _, _ = get(API + path)

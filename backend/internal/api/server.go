@@ -59,8 +59,12 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
 		From: cfg.MailFrom, FromName: cfg.MailFromName,
 	}
 	s.assistant = newHelpAssistant(cfg)
-	if cfg.BDXGateURL != "" {
+	// Automatic on-chain deposits work only for Beldex (through the beldex node
+	// service). With SOL as the coin they stay off and deposits are verified by hand.
+	if cfg.BDXGateURL != "" && coinSymbol == legacyCoin {
 		s.wallet = &walletRPC{url: cfg.BDXGateURL, token: cfg.BDXGateToken, hc: &http.Client{Timeout: 90 * time.Second}}
+	} else if cfg.BDXGateURL != "" {
+		slog.Info("BDX_GATE_URL is set but the platform coin is " + coinSymbol + "; Beldex on-chain deposits stay off (the beldex service and BDX_GATE_* variables can be removed)")
 	}
 	// Burst = half the per-minute rate (min 5 / 60), e.g. auth 10/min burst 5.
 	s.authLimiter = NewRateLimiter(cfg.AuthRatePerMin, max(5, int(cfg.AuthRatePerMin/2)), s.clientIP)
@@ -225,6 +229,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/bonus", authed(s.handleMyBonus))
 	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))
 	mux.Handle("GET /api/me/summary", authed(s.handleMySummary)) // View Summary: full history with From / To
+	mux.Handle("GET /api/me/coin-switch", authed(s.handleMyCoinSwitch)) // what the switch from BDX to SOL did to my coins
 	mux.Handle("GET /api/assistant", authed(s.handleAssistantStatus)) // help chat: is it switched on?
 	mux.Handle("POST /api/assistant", authed(s.handleAssistant))      // help chat: answer a question
 	mux.Handle("GET /api/transfers", authed(s.handleMyTransfers))                       // Coin Transfer: history + settings

@@ -44,7 +44,7 @@ def login(who, pw=PW):
 
 
 def bal(user):
-    return sql(f"SELECT trim_scale(balance) FROM wallets w JOIN users u ON u.id = w.user_id WHERE u.username = '{user}' AND asset = 'BDX'")
+    return sql(f"SELECT trim_scale(balance) FROM wallets w JOIN users u ON u.id = w.user_id WHERE u.username = '{user}' AND asset = 'SOL'")
 
 
 def err(d):
@@ -129,7 +129,7 @@ check("overview: no transaction password yet", d.get("has_txn_password") is Fals
 check("overview: email codes on", d.get("email_codes") is True, d)
 check("overview: Exchange Balance 1000", d.get("exchange_balance") == "1000", d)
 check("overview: all three balances", d.get("balances") == {"exchange": "1000", "earning": "200", "returns": "50"}, d.get("balances"))
-check("overview: minimum 1 BDX", d.get("min_amount") == "1", d)
+check("overview: minimum 0.01 SOL", d.get("min_amount") == "0.01", d)
 check("overview: email hint is masked", d.get("email_hint") == "lo***@example.com", d)
 s, me = call("/me", token=t1)
 check("/me reports has_txn_password = false", me.get("has_txn_password") is False, me)
@@ -185,7 +185,7 @@ for label, body, want in [
     ("to yourself", {"to_username": "lt1", "amount": "5"}, "yourself"),
     ("to a blocked member", {"to_username": "lt4", "amount": "5"}, "no active member"),
     ("to an unknown username", {"to_username": "ghost_user", "amount": "5"}, "no active member"),
-    ("below the minimum", {"to_username": "lt2", "amount": "0.5"}, "smallest"),
+    ("below the minimum", {"to_username": "lt2", "amount": "0.009"}, "smallest"),
     ("zero", {"to_username": "lt2", "amount": "0"}, "enter the number"),
     ("9 decimals", {"to_username": "lt2", "amount": "1.123456789"}, "enter the number"),
     ("negative", {"to_username": "lt2", "amount": "-5"}, "enter the number"),
@@ -203,7 +203,7 @@ check("code: amount normalized to 100", d.get("amount") == "100", d)
 check("code: masked email in reply", d.get("sent_to") == "lo***@example.com", d)
 m = wait_new_mail(E1, n)
 check("code: email delivered", m is not None)
-check("code: email names amount and recipient", m and "100 BDX from your Exchange Balance to @lt2 (Asha Rao)" in m, m)
+check("code: email names amount and recipient", m and "100 SOL from your Exchange Balance to @lt2 (Asha Rao)" in m, m)
 code = code_of(m)
 check("code: only a hash is stored", sql(f"SELECT count(*) FROM email_otps WHERE code_hash LIKE '%{code}%'") == "0")
 s, d = call("/transfers/otp", {"to_username": "lt2", "amount": "100"}, t1)
@@ -269,7 +269,7 @@ check("8-decimal: exact balances", bal("lt1") == "898.87654322" and bal("lt3") =
 
 # ---- Balance changed between code and submit ----
 c, _ = get_code(t1, "lt1", E1, "lt2", "898.87654322")
-sql("UPDATE wallets SET balance = 50 WHERE user_id = (SELECT id FROM users WHERE username='lt1') AND asset='BDX'")
+sql("UPDATE wallets SET balance = 50 WHERE user_id = (SELECT id FROM users WHERE username='lt1') AND asset='SOL'")
 s, d = call("/transfers", {"to_username": "lt2", "amount": "898.87654322", "txn_password": TXN, "code": c}, t1)
 check("balance too low at submit -> 400, nothing moves", s == 400 and "Exchange Balance is 50" in err(d) and bal("lt1") == "50" and bal("lt2") == "100", (s, d))
 
@@ -289,7 +289,7 @@ sql("UPDATE users SET status='active' WHERE username='lt3'")
 # ---- Both directions at once (no deadlock, coins conserved) ----
 s, _ = call("/me/txn-password", {"new_txn_password": "Txn-pin-two"}, t2)
 check("second member sets a transaction password", s == 200, s)
-sql("UPDATE wallets SET balance = 500 WHERE asset='BDX' AND user_id IN (SELECT id FROM users WHERE username IN ('lt1','lt2'))")
+sql("UPDATE wallets SET balance = 500 WHERE asset='SOL' AND user_id IN (SELECT id FROM users WHERE username IN ('lt1','lt2'))")
 c1, _ = get_code(t1, "lt1", E1, "lt2", "30")
 c2, _ = get_code(t2, "lt2", E2, "lt1", "70")
 out = {}
@@ -339,7 +339,7 @@ check("after reset: transfer with the new password works", s == 201 and bal("lt1
 
 # ---- Transfers from the Earning and Monthly Returns balances ----
 def bkt(user, col):
-    return sql(f"SELECT trim_scale({col}) FROM wallets w JOIN users u ON u.id = w.user_id WHERE u.username = '{user}' AND asset = 'BDX'")
+    return sql(f"SELECT trim_scale({col}) FROM wallets w JOIN users u ON u.id = w.user_id WHERE u.username = '{user}' AND asset = 'SOL'")
 
 
 PIN = "Txn-pin-333"

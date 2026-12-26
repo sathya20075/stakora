@@ -9,13 +9,13 @@ import NexusLink from '../components/NexusLink.jsx';
 
 const STEPS = [
   { n: 1, title: 'Get your account', text: 'Accounts are opened by a Make A Deal administrator. Ask your sponsor for your username and password.' },
-  { n: 2, title: 'Deposit BDX', text: 'Send BDX from your exchange to the Make A Deal address, then submit the Transaction ID and a screenshot. Our team verifies it before it is credited.' },
-  { n: 3, title: 'Choose a plan', text: 'Pick a package priced in USD. The BDX needed is worked out from the live KuCoin price, and you review every detail before you confirm.' },
-  { n: 4, title: 'Earn every month', text: 'Your monthly reward is credited in BDX to your Monthly Returns. At the end of the term your staked BDX comes back to you.' },
+  { n: 2, title: 'Deposit SOL', text: 'Send SOL from your exchange to the Make A Deal Solana address, then submit the Transaction ID and a screenshot. Our team verifies it before it is credited.' },
+  { n: 3, title: 'Choose a plan', text: 'Pick a package priced in USD. The SOL needed is worked out from the live KuCoin price, and you review every detail before you confirm.' },
+  { n: 4, title: 'Earn every month', text: 'Your monthly reward is credited in SOL to your Monthly Returns. At the end of the term your staked SOL comes back to you.' },
 ];
 
 const BALANCES = [
-  { name: 'Exchange Balance', text: 'The BDX you deposit. Used to stake in a plan.' },
+  { name: 'Exchange Balance', text: 'The SOL you deposit. Used to stake in a plan.' },
   { name: 'Earning Balance', text: 'Referral and matching bonuses from your team. Can pay up to 40% of a new stake.' },
   { name: 'Monthly Returns', text: 'Your staking rewards, credited every month while your stake runs.' },
 ];
@@ -47,7 +47,7 @@ export default function Landing() {
     api('/public/overview').then(setInfo).catch(() => setInfo({ plans: [] }));
   }, []);
 
-  const c = info?.coin_symbol || 'BDX';
+  const c = info?.coin_symbol || 'SOL';
   const plans = info?.plans || [];
   const cta = user
     ? <Link to="/" className="btn primary lp-cta">Go to my dashboard →</Link>
@@ -75,7 +75,7 @@ export default function Landing() {
         <section className="lp-hero">
           <div className="lp-wrap lp-hero-inner">
             <div className="lp-hero-text">
-              <div className="eyebrow">BELDEX staking platform</div>
+              <div className="eyebrow">Solana staking platform</div>
               <h1>Stake {c}. Earn every month.</h1>
               <p className="lp-lead">
                 Choose a package priced in USD, stake {c} for a fixed term and receive a reward in {c} every month,

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { Watermark, XLogo } from '../components/Logo.jsx';
+import { Watermark, CoinLogo } from '../components/Logo.jsx';
 import PhoneInput from '../components/PhoneInput.jsx';
 import SponsorField from '../components/SponsorField.jsx';
 import UsernameField from '../components/UsernameField.jsx';
@@ -128,7 +128,7 @@ export default function AddUser() {
     return (
       <div className="page">
         <Watermark />
-        <h1 className="page-title"><XLogo size={34} /> User created</h1>
+        <h1 className="page-title"><CoinLogo size={34} /> User created</h1>
         <section className="card">
           <div className="alert success">
             Account <strong>@{created.user.username}</strong> (<code>{created.user.crypto_id}</code>) was created on the{' '}
@@ -150,7 +150,7 @@ export default function AddUser() {
   return (
     <div className="page">
       <Watermark />
-      <h1 className="page-title"><XLogo size={34} /> Add user</h1>
+      <h1 className="page-title"><CoinLogo size={34} /> Add user</h1>
       <form className="card add-user" onSubmit={onSubmit}>
         {error && <div className="alert error">{error}</div>}
 

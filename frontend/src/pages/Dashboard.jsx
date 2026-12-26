@@ -10,6 +10,7 @@ import CryptoId from '../components/CryptoId.jsx';
 import WalletBalances, { bucketLabel } from '../components/WalletBalances.jsx';
 import StakingDetails from '../components/StakingDetails.jsx';
 import BusinessThisMonth from '../components/BusinessThisMonth.jsx';
+import CoinSwitchNotice from '../components/CoinSwitchNotice.jsx';
 import { KIND_LABELS } from '../ledger.js';
 
 export default function Dashboard() {
@@ -33,7 +34,7 @@ export default function Dashboard() {
         setLoaded(true);
       })
       .catch((e) => setError(e.message));
-    // The live BDX/USDT price, to show what a monthly return is worth in BDX today.
+    // The live coin/USDT price, for the USD estimate of the balance.
     api('/rates/bdx-usdt').then((q) => setLivePrice(q.price)).catch(() => {});
   }, [reloadKey]);
 
@@ -59,6 +60,7 @@ export default function Dashboard() {
         </div>
       </div>
       {error && <div className="alert error">{error}</div>}
+      <CoinSwitchNotice />
 
       {loaded && active.length === 0 && (
         <StartStaking everStaked={stakes.length > 0} />
@@ -126,7 +128,7 @@ export default function Dashboard() {
                     <div title={l.note || ''}>{fmtDate(l.created_at)}{l.note ? ` · ${l.note}` : ''}</div>
                   </div>
                   <div className="act-amt">
-                    <div className={out ? 'neg' : 'pos'}><CoinAmount value={l.amount} size="1em" /></div>
+                    <div className={out ? 'neg' : 'pos'}><CoinAmount value={l.amount} size="1em" asset={l.asset} /></div>
                     <div>{bucketLabel(l.bucket)}</div>
                   </div>
                 </li>

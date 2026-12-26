@@ -31,7 +31,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"type": "error", "error": {"type": "invalid_request_error", "message": "test failure"}})
         refused = "REFUSE" in text
         answer = "" if refused else ("To deposit, open [Deposit](/deposit) and follow the steps.\n\n"
-                                     "- Send **BDX** to the address\n- Paste the Transaction ID\n\n"
+                                     "- Send **SOL** to the address\n- Paste the Transaction ID\n\n"
                                      "Don't use [this](https://evil.example/phish).")
         self.reply(200, {
             "id": "msg_test", "type": "message", "role": "assistant", "model": body.get("model"),

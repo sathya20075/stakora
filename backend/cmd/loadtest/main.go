@@ -84,8 +84,8 @@ func seed(n int) {
 
 	var planID string
 	if err := pool.QueryRow(ctx,
-		`SELECT id::text FROM staking_plans WHERE is_active AND asset = 'BDX' ORDER BY min_amount LIMIT 1`).Scan(&planID); err != nil {
-		log.Fatal("no active BDX plan found; run backend/seed.sql first: ", err)
+		`SELECT id::text FROM staking_plans WHERE is_active AND asset = 'SOL' ORDER BY min_amount LIMIT 1`).Scan(&planID); err != nil {
+		log.Fatal("no active SOL plan found; run backend/seed.sql first: ", err)
 	}
 	hash, err := security.HashPassword(password)
 	if err != nil {
@@ -109,7 +109,7 @@ func seed(n int) {
 
 	if _, err = pool.Exec(ctx, `
 		INSERT INTO wallets (user_id, asset, balance)
-		SELECT id, 'BDX', 1000000 FROM users WHERE email LIKE $1
+		SELECT id, 'SOL', 1000000 FROM users WHERE email LIKE $1
 		ON CONFLICT (user_id, asset) DO UPDATE SET balance = EXCLUDED.balance`, like); err != nil {
 		log.Fatal(err)
 	}

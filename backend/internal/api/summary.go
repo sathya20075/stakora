@@ -12,6 +12,8 @@ import (
 // there is one (team deposits, referral bonuses), otherwise the platform or
 // staking. Filterable by balance (or the matching bonus alone), direction and
 // date, with totals over everything that matches, not just the page shown.
+// Totals count only the platform coin (SOL); older BDX entries are listed with
+// their own coin, and the 'coin_conversion' pair shows the switch from BDX.
 
 type summaryRow struct {
 	ID            int64     `json:"id"`
@@ -19,6 +21,7 @@ type summaryRow struct {
 	Kind          string    `json:"kind"`
 	Bucket        string    `json:"bucket"`
 	Amount        string    `json:"amount"` // signed: negative = outgoing
+	Asset         string    `json:"asset"`  // coin of this entry: SOL, or BDX for history before the switch
 	Direction     string    `json:"direction"`
 	PartyUsername *string   `json:"party_username"` // the other member, if any
 	PartyLabel    string    `json:"party_label"`    // their name, or e.g. "Make A Deal", "Staking · Gold"
@@ -79,7 +82,7 @@ func (s *Server) handleMySummary(w http.ResponseWriter, r *http.Request) {
 	args := []any{currentUser(r).ID, view, dir, dates[0], dates[1]}
 
 	list, err := queryList[summaryRow](ctx, s.db, `
-		SELECT l.id, l.created_at, l.kind, l.bucket, l.amount::text AS amount, l.note,
+		SELECT l.id, l.created_at, l.kind, l.bucket, l.amount::text AS amount, l.asset, l.note,
 		       CASE WHEN l.amount < 0 THEN 'out' ELSE 'in' END AS direction,
 		       CASE l.kind
 		           WHEN 'deposit' THEN dby.username
@@ -110,9 +113,9 @@ func (s *Server) handleMySummary(w http.ResponseWriter, r *http.Request) {
 	var totalIn, totalOut string
 	if err := s.db.QueryRow(ctx, `
 		SELECT count(*),
-		       COALESCE(SUM(l.amount) FILTER (WHERE l.amount > 0), 0)::text,
-		       COALESCE(-SUM(l.amount) FILTER (WHERE l.amount < 0), 0)::text
-		`+summaryFrom, args...).Scan(&count, &totalIn, &totalOut); err != nil {
+		       COALESCE(SUM(l.amount) FILTER (WHERE l.amount > 0 AND l.asset = $6), 0)::text,
+		       COALESCE(-SUM(l.amount) FILTER (WHERE l.amount < 0 AND l.asset = $6), 0)::text
+		`+summaryFrom, append(args, coinSymbol)...).Scan(&count, &totalIn, &totalOut); err != nil {
 		serverError(w, err, "summary totals")
 		return
 	}

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
-import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
+import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
 import { bucketLabel } from '../components/WalletBalances.jsx';
 import { KIND_LABELS } from '../ledger.js';
-import { addDec } from '../coin.js';
+import { COIN, addDec } from '../coin.js';
 
 const PAGE = 50;
 
@@ -81,7 +81,7 @@ export default function Summary() {
       <Watermark />
       <div className="page-head">
         <div>
-          <h1 className="page-title"><XLogo size={34} /> Summary</h1>
+          <h1 className="page-title"><CoinLogo size={34} /> Summary</h1>
           <p className="muted">Every coin that came into or went out of your balances, and who it came from or went to.</p>
         </div>
         <Link to="/" className="btn ghost small">← Dashboard</Link>
@@ -108,6 +108,9 @@ export default function Summary() {
           <div className="muted">Net</div>
           <div className="big"><CoinAmount value={net} /></div>
           <div className="muted small">{data ? `${data.count} movement${data.count === 1 ? '' : 's'}` : '…'}{dates.from || dates.to ? ' in the dates chosen' : ''}</div>
+          {entries.some((e) => e.asset && e.asset !== COIN.symbol) && (
+            <div className="muted small">Totals count {COIN.symbol} only. Earlier entries in BDX are listed with their own coin.</div>
+          )}
         </div>
       </section>
 
@@ -146,7 +149,7 @@ export default function Summary() {
                     <td className="s-party"><Party e={e} /></td>
                     <td className="s-bal">{bucketLabel(e.bucket)}</td>
                     <td className={`s-amt num ${e.direction === 'out' ? 'neg' : 'pos'}`}>
-                      <CoinAmount value={e.amount} size="1em" sign={e.direction === 'out' ? '' : '+'} />
+                      <CoinAmount value={e.amount} size="1em" sign={e.direction === 'out' ? '' : '+'} asset={e.asset} />
                     </td>
                   </tr>
                 ))}

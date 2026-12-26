@@ -123,14 +123,19 @@ async function features(b) {
   const t4 = await p.evaluate(() => document.documentElement.dataset.theme || 'light');
   check('theme: back to light kept after reload', t3[1] === 'light' && t4 === 'light', JSON.stringify({ toggles, t3, t4 }));
 
-  // Round figures (exchange 1234.56 -> 1,235; earning 0.4 -> <1)
+  // SOL amounts: up to 4 decimals, trailing zeros dropped (exchange 1234.56 -> 1,234.56; earning 0.4 -> 0.4)
   await p.goto(base + '/', { waitUntil: 'networkidle0' });
   await wait(800);
   const cards = await p.$$eval('.bal-card', (els) => els.map((e) => e.querySelector('.big').textContent.replace(/\s+/g, ' ').trim()));
-  check('rounding: Exchange 1234.56 shown as 1,235', /1,235\s*BDX/.test(cards[0]) && !/1,234\.56/.test(cards[0]), cards);
-  check('rounding: Earning 0.4 shown as <1', /<1\s*BDX/.test(cards[1]), cards);
+  check('amounts: Exchange 1234.56 shown as 1,234.56 SOL', /1,234\.56\s*SOL/.test(cards[0]), cards);
+  check('amounts: Earning 0.4 shown as 0.4 SOL', /(^|[^\d.])0\.4\s*SOL/.test(cards[1]), cards);
+  check('amounts: the SOL coin mark is shown, not the old X', await p.$$eval('.bal-card .xlogo circle', (c) => c.length >= 3));
+  // The notice about the switch from BDX (this test database was converted by 036).
+  const notice = await p.$eval('.coin-switch', (e) => e.innerText).catch(() => '');
+  check('coin switch: Dashboard explains the switch to SOL with the rate', /now uses Solana \(SOL\)/.test(notice) && /1 BDX = [\d.]+ SOL/.test(notice), notice.slice(0, 200));
+  await p.screenshot({ path: path.join(out, 'coin-switch-notice-1440.png') });
   const exactTitle = await p.$eval('.bal-card .coin-amt', (e) => e.getAttribute('title'));
-  check('rounding: exact value on hover', /1,234\.56/.test(exactTitle || ''), exactTitle);
+  check('amounts: exact value on hover', /1,234\.56/.test(exactTitle || ''), exactTitle);
 
   // Business summary graph on the dashboard
   const lines = await p.$$eval('.business-card svg path', (ps) => ps.length);
@@ -163,7 +168,7 @@ async function features(b) {
     await wait(1000);
     const before = await p.$eval('.confirm-card .row .btn.primary', (e) => e.disabled).catch(() => null);
     const confirmText = await p.$eval('.confirm-card', (e) => e.textContent).catch(() => '');
-    check('staking: confirmation page shows the BDX quantity', /BDX/.test(confirmText) && /USDT|\$/.test(confirmText), confirmText.slice(0, 120));
+    check('staking: confirmation page shows the SOL quantity', /SOL/.test(confirmText) && /USDT|\$/.test(confirmText), confirmText.slice(0, 120));
     check('staking: confirm disabled until the box is ticked', before === true, before);
     await p.click('.confirm-agree input');
     await p.click('.confirm-card .row .btn.primary');
@@ -176,12 +181,12 @@ async function features(b) {
   await p.goto(base + '/deposit', { waitUntil: 'networkidle0' });
   await wait(1000);
   const depText = await p.$eval('body', (e) => e.textContent);
-  check('deposit: central address and Transaction ID steps shown', /deposit address/i.test(depText) && /bxbq/i.test(depText) && /Transaction ID/i.test(depText), depText.slice(0, 160));
+  check('deposit: central address and Transaction ID steps shown', /deposit address/i.test(depText) && /S7mu3hEPd8BryT8r8qGyrnoKAX9GwhcPGnxx2Nd1Qgp/.test(depText) && /Transaction ID/i.test(depText), depText.slice(0, 160));
   const depLabels = await p.$$eval('.deposit-form label', (ls) => ls.map((l) => l.innerText.split('\n')[0].trim()));
-  check('deposit: no package choice, an Amount (BDX) field instead', !depLabels.some((l) => /package/i.test(l)) && depLabels.includes('Amount (BDX)') && !(await p.$('.deposit-form select')), depLabels.join('|'));
+  check('deposit: no package choice, an Amount (SOL) field instead', !depLabels.some((l) => /package/i.test(l)) && depLabels.includes('Amount (SOL)') && !(await p.$('.deposit-form select')), depLabels.join('|'));
   await p.type('.deposit-form input[inputmode=decimal]', '250');
   await wait(300);
-  check('deposit: USDT estimate shown for the BDX amount', /≈ \$[\d,.]+ at the live KuCoin rate/.test(await p.$eval('.deposit-form', (e) => e.innerText)));
+  check('deposit: USDT estimate shown for the SOL amount', /≈ \$[\d,.]+ at the live KuCoin rate/.test(await p.$eval('.deposit-form', (e) => e.innerText)));
   await p.screenshot({ path: path.join(out, 'deposit-amount-1440.png') });
   const supTab = await p.$$('.method-tabs .tab');
   if (supTab.length > 1) { await supTab[1].click(); await wait(400); }
@@ -284,7 +289,7 @@ const clickText = (p, sel, re) => p.evaluate((s, src) => {
   return Boolean(el);
 }, sel, re.source);
 
-// Coin Transfer (Requirement 15): Asha (lt3) sends 10 BDX to lt4 from the
+// Coin Transfer (Requirement 15): Asha (lt3) sends 10 SOL to lt4 from the
 // Exchange Balance card: set a transaction password, pick the member, emailed
 // code, review, confirm. Then Profile shows the transaction password as set.
 async function transfer(b) {
@@ -342,9 +347,9 @@ async function transfer(b) {
   t = await p.$eval('.transfer-modal', (e) => e.textContent.replace(/\s+/g, ' '));
   // Balance after = balance now - 10 (earlier checks staked some coins, so read "now" from the page).
   const num = (re) => Number((t.match(re) || [, 'NaN'])[1].replace(/,/g, ''));
-  const now = num(/Balance now([\d,.]+) BDX/);
-  const after = num(/Balance after([\d,.]+) BDX/);
-  check('transfer: review shows member, amount and balance after', /Review transfer/.test(t) && /@lt4/.test(t) && /Amount10BDX/.test(t)
+  const now = num(/Balance now([\d,.]+) SOL/);
+  const after = num(/Balance after([\d,.]+) SOL/);
+  check('transfer: review shows member, amount and balance after', /Review transfer/.test(t) && /@lt4/.test(t) && /Amount10SOL/.test(t)
     && Math.abs(now - 10 - after) < 1e-8 && /can't be undone/.test(t), t.slice(0, 300));
   await p.screenshot({ path: path.join(out, 'transfer-4-review-1440.png') });
   await clickText(p, '.transfer-modal button', /Confirm & send/);
@@ -355,7 +360,7 @@ async function transfer(b) {
   await clickText(p, '.transfer-modal button', /^Done$/);
   await wait(800);
   const card = await p.$eval('.bal-card .big', (e) => e.textContent.replace(/\s+/g, ' '));
-  check('transfer: Exchange Balance card updated to the balance after', card.replace(/\D/g, '') === String(Math.round(after)), `${card} vs ${after}`);
+  check('transfer: Exchange Balance card updated to the balance after', Math.abs(Number(card.replace(/[^\d.]/g, '')) - Number(after)) < 0.0001, `${card} vs ${after}`);
   check('transfer: no script or API errors', p.qaErrors.length === 0, p.qaErrors.join(' | '));
 
   await p.goto(base + '/summary?view=exchange', { waitUntil: 'networkidle0' });
@@ -453,7 +458,7 @@ async function assistant(b) {
   await p.$eval('.help-search input', (e) => { e.select(); });
   await p.keyboard.press('Backspace');
   await wait(150);
-  check('guide: "On this page" follows the page (Deposit)', await p.$eval('.help-guide .help-topic', (e) => e.textContent) === 'How do I deposit BDX from an exchange?');
+  check('guide: "On this page" follows the page (Deposit)', await p.$eval('.help-guide .help-topic', (e) => e.textContent) === 'How do I deposit SOL from an exchange?');
 
   // The AI chat is offered only because the test server has a (fake) Claude key.
   check('guide: "Ask the AI assistant" offered when AI is switched on', !!(await p.$('.help-ai-offer button')));
@@ -468,7 +473,7 @@ async function assistant(b) {
   check('assistant: question and reply shown', (await p.$('.help-msg.user')) && /To deposit/.test(reply.text), reply.text.slice(0, 120));
   check('assistant: app link rendered as a link', /<a [^>]*href="\/deposit"/.test(reply.html), reply.html.slice(0, 200));
   check('assistant: outside links are not clickable', !/evil\.example/.test(reply.html), reply.html.slice(0, 300));
-  check('assistant: lists and bold rendered', /<ul>/.test(reply.html) && /<strong>BDX<\/strong>/.test(reply.html));
+  check('assistant: lists and bold rendered', /<ul>/.test(reply.html) && /<strong>SOL<\/strong>/.test(reply.html));
   await p.screenshot({ path: path.join(out, 'assistant-2-reply-1440.png') });
   await p.click('.help-msg.assistant a[href="/deposit"]');
   await wait(800);

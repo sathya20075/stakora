@@ -67,7 +67,7 @@ IST_DAY = lambda day, months_back=0: (f"(date_trunc('month', now() AT TIME ZONE 
 
 def stake_sql(n, usd, day, months_back=0):
     return (f"INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period, tenure_months,"
-            f" monthly_reward, usdt_amount, bdx_price) SELECT u.id, p.id, 'BDX', {usd * 15}, {IST_DAY(day, months_back)}, now() + interval '2 years',"
+            f" monthly_reward, usdt_amount, bdx_price) SELECT u.id, p.id, 'SOL', {usd * 15}, {IST_DAY(day, months_back)}, now() + interval '2 years',"
             f" 'active', 1, 'month', 24, 1, {usd}, 0.0666667 FROM users u, (SELECT id FROM staking_plans ORDER BY name LIMIT 1) p"
             f" WHERE u.email='loadtest-{n}@example.com';")
 
@@ -83,13 +83,13 @@ BUSINESS = (place(2, 1, "L") + place(3, 2, "L") + place(4, 2, "R") + place(5, 1,
 MAILBOX = os.path.join(TEMP, "qa-mailbox.txt")
 SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600"}
 
-# Coin Transfer: lt1 has 1000 BDX, lt2 is Asha Rao, lt4 is blocked, lt5 is an admin.
+# Coin Transfer: lt1 has 1000 SOL, lt2 is Asha Rao, lt4 is blocked, lt5 is an admin.
 TRANSFER = (USERNAMES + ROLE(5)
             + "UPDATE users SET first_name='Asha', last_name='Rao', full_name='Asha Rao' WHERE email='loadtest-2@example.com';"
             + "UPDATE users SET status='blocked' WHERE email='loadtest-4@example.com';"
             + "DELETE FROM coin_transfers; DELETE FROM email_otps;"
             + "UPDATE wallets SET balance = 0 WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');"
-            + "INSERT INTO wallets (user_id, asset, balance) SELECT id, 'BDX', 1000 FROM users WHERE email='loadtest-1@example.com'"
+            + "INSERT INTO wallets (user_id, asset, balance) SELECT id, 'SOL', 1000 FROM users WHERE email='loadtest-1@example.com'"
             + " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000;"
             + "UPDATE wallets SET earning_balance = 0, returns_balance = 0 WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');"
             + "UPDATE wallets SET earning_balance = 200, returns_balance = 50 WHERE user_id = (SELECT id FROM users WHERE email='loadtest-1@example.com');")

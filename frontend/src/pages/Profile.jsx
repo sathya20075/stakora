@@ -1,4 +1,4 @@
-import { Watermark, XLogo } from '../components/Logo.jsx';
+import { Watermark, CoinLogo } from '../components/Logo.jsx';
 import { useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -92,7 +92,7 @@ export default function Profile() {
   return (
     <div className="page">
       <Watermark />
-      <h1 className="page-title"><XLogo size={34} /> Profile</h1>
+      <h1 className="page-title"><CoinLogo size={34} /> Profile</h1>
 
       <section className="card profile-info">
         <div className="profile-head">

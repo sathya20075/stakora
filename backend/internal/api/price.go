@@ -12,17 +12,17 @@ import (
 	"time"
 )
 
-// ---------- Live BDX/USDT price (KuCoin) ----------
+// ---------- Live SOL/USDT price (KuCoin) ----------
 //
 // Packages are priced in USDT. When a user stakes or requests a deposit, the
-// BDX needed is the USDT price divided by the live BDX/USDT price on KuCoin,
+// coins needed are the USDT price divided by the live SOL/USDT price on KuCoin,
 // rounded UP to 8 decimals. The price is cached briefly; if KuCoin cannot be
 // reached and the last good price is too old, staking is refused rather than
 // using a stale rate.
 
 const (
 	quoteCurrency  = "USDT"
-	kucoinPriceURL = "https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=BDX-USDT"
+	kucoinPriceURL = "https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=" + coinSymbol + "-" + quoteCurrency
 	priceFreshFor  = 30 * time.Second // reuse a price this long before asking again
 	priceStaleAt   = 5 * time.Minute  // never use a price older than this
 	// A stake request is refused if the BDX quantity the user confirmed is more
@@ -33,7 +33,7 @@ const (
 var priceRe = regexp.MustCompile(`^\d{1,12}(\.\d{1,12})?$`)
 
 type priceQuote struct {
-	Price     string    `json:"price"` // USDT per BDX
+	Price     string    `json:"price"` // USDT per coin
 	FetchedAt time.Time `json:"fetched_at"`
 	Source    string    `json:"source"`
 	Pair      string    `json:"pair"`
@@ -50,7 +50,7 @@ var bdxPrice = &priceFeed{client: &http.Client{Timeout: 5 * time.Second}, url: k
 
 var errPriceUnavailable = errors.New("the live " + coinSymbol + "/" + quoteCurrency + " price is unavailable right now; please try again in a minute")
 
-// quote returns a recent BDX/USDT price.
+// quote returns a recent coin/USDT price.
 func (p *priceFeed) quote(ctx context.Context) (priceQuote, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -54,6 +54,13 @@ screenshots to `qa/shots/` (both git-ignored).
 | assistant | help assistant against a local fake Claude API: model and settings sent, admin-only guide, page hint, message limits, per-user rate limit, refusals and errors, sign-in required |
 | assistant-off | with no ANTHROPIC_API_KEY the assistant reports itself off and refuses questions |
 
+`coin_switch.py` checks the switch from BDX to SOL (migration 036) on a realistic
+BDX database: it builds the server from git HEAD (before the switch) to create the
+data, then starts the new server on it and checks every converted balance, stake,
+reward and deposit, the history kept in BDX, the member API, that it runs once, and
+that a waiting BDX withdrawal stops it without changing anything. Run it with a
+clean HEAD that is still on BDX: `python qa/coin_switch.py`.
+
 `ui.js` (via `run_ui.py`) checks in the browser: theme toggle and persistence,
 round figures, business chart, profile data, View Summary, the staking
 confirmation flow, deposit page, chat, access control, Sponsor ID prefill, Nexus

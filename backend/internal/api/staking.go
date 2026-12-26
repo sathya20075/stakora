@@ -10,10 +10,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The platform's single coin. All plans, wallets and stakes use it.
+// The platform's single coin. All plans, wallets and stakes use it. Until
+// migration 036 it was BELDEX (BDX); older history rows keep asset 'BDX'.
+// Internal names such as bdx_price / bdx_amount mean "in the platform coin".
 const (
-	coinSymbol = "BDX"
-	coinName   = "BELDEX"
+	coinSymbol = "SOL"
+	coinName   = "Solana"
+	legacyCoin = "BDX"
 )
 
 // monthlyRewardExpr computes the fixed per-month reward for `amt` under a plan/stake row `x`.

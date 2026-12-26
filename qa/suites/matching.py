@@ -75,7 +75,7 @@ RIGHT = "(SELECT id FROM users WHERE email='loadtest-3@example.com')"
 def stake(user, usd, started):
     sql(f"""INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period,
             tenure_months, monthly_reward, usdt_amount, bdx_price)
-            SELECT {user}, id, 'BDX', {usd} * 10, '{started.isoformat()}', now() + interval '1 year', 'active', 1, 'month', 12, 1, {usd}, 0.1
+            SELECT {user}, id, 'SOL', {usd} * 10, '{started.isoformat()}', now() + interval '1 year', 'active', 1, 'month', 12, 1, {usd}, 0.1
             FROM staking_plans ORDER BY name LIMIT 1""")
 
 

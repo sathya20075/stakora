@@ -1,5 +1,7 @@
 // The platform's single coin. Must match coinName/coinSymbol in backend/internal/api/staking.go.
-export const COIN = { name: 'BELDEX', symbol: 'BDX' };
+// Until the switch (migration 036) it was BELDEX (BDX); history rows keep their own asset.
+// places: decimals shown in short amounts (SOL is worth about $60, so 4 places is under a cent).
+export const COIN = { name: 'Solana', symbol: 'SOL', places: 4 };
 
 // ---- exact decimal math (8 dp) using BigInt, so 20 × 24 is 480, never 479.99999 ----
 const SCALE = 100000000n;
@@ -39,16 +41,20 @@ export function fmtCoin(dec) {
   return (i.startsWith('-') ? '-' : '') + grouped + (f ? '.' + f : '');
 }
 
-// A coin amount for members, as a round figure: nearest whole number, halves up
-// (82.4 -> 82, 82.5 -> 83). Non-zero amounts under half a coin show as "<1" so
-// they never look like nothing. Calculations always use the exact value.
+// A coin amount for members, short: at most COIN.places decimals, rounded half
+// up, trailing zeros dropped (8.67374999 -> 8.6737, 2.5 -> 2.5, 3 -> 3).
+// Non-zero amounts too small to show read "<0.0001" so they never look like
+// nothing. Calculations always use the exact value (8 decimals).
 export function fmtBdx(dec) {
   const u = toUnits(dec ?? '0');
   const neg = u < 0n;
   const abs = neg ? -u : u;
-  const whole = (abs + SCALE / 2n) / SCALE;
-  if (whole === 0n) return abs === 0n ? '0' : '<1';
-  return (neg ? '-' : '') + whole.toLocaleString('en-IN');
+  const step = 10n ** BigInt(8 - COIN.places); // units per last shown digit
+  const r = ((abs + step / 2n) / step) * step;
+  if (r === 0n) return abs === 0n ? '0' : `<${(1 / 10 ** COIN.places).toFixed(COIN.places)}`;
+  const whole = (r / SCALE).toLocaleString('en-IN');
+  const frac = (r % SCALE).toString().padStart(8, '0').slice(0, COIN.places).replace(/0+$/, '');
+  return (neg ? '-' : '') + whole + (frac ? '.' + frac : '');
 }
 
 // ---- dates: add months in UTC with month-end clamping, matching Postgres ----

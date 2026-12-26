@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
 import { COIN } from '../coin.js';
-import { XLogo } from './Logo.jsx';
+import { CoinLogo } from './Logo.jsx';
 
 // Shown on the Dashboard to customers who have no active stake.
 export default function StartStaking({ everStaked = false }) {
   return (
     <section className="card start-staking">
-      <XLogo size={44} />
+      <CoinLogo size={44} />
       <div className="start-text">
         <h2>{everStaked ? 'Start a new stake' : 'Start staking today'}</h2>
         <p className="muted">

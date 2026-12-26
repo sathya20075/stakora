@@ -15,4 +15,5 @@ export const KIND_LABELS = {
   earnings_bonus: 'Earnings bonus',
   transfer_out: 'Coins sent to a member',
   transfer_in: 'Coins received from a member',
+  coin_conversion: 'Converted from BDX to SOL',
 };

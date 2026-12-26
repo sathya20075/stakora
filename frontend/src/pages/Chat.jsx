@@ -237,7 +237,7 @@ function ReportBox({ username, onDone }) {
         Reporting lets Make A Deal admins read <strong>this conversation only</strong> to look into it. Tell them what happened:
       </p>
       <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)}
-        placeholder="e.g. Asked me to send BDX to a private address" />
+        placeholder="e.g. Asked me to send SOL to a private address" />
       {error && <div className="alert error small">{error}</div>}
       <div className="row">
         <button className="btn small danger" disabled={busy || reason.trim().length < 3}>Send report</button>

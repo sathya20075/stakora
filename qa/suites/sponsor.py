@@ -119,12 +119,12 @@ new_id = sql("SELECT id FROM users WHERE username='spnew1'")
 stake = sql(f"""INSERT INTO stakes (user_id, plan_id, asset, amount, ends_at, status, rate_percent, rate_period,
                 tenure_months, monthly_reward, usdt_amount, bdx_price)
                 SELECT '{new_id}', plan_id, asset, 1000, now(), 'pending', rate_percent, rate_period,
-                       tenure_months, 10, 100, 0.1 FROM (SELECT id AS plan_id, 'BDX' AS asset, 1 AS rate_percent, 'month' AS rate_period,
+                       tenure_months, 10, 100, 0.1 FROM (SELECT id AS plan_id, 'SOL' AS asset, 1 AS rate_percent, 'month' AS rate_period,
                        24 AS tenure_months FROM staking_plans ORDER BY name LIMIT 1) p RETURNING id""").splitlines()[0]
 s, d = call(f"/admin/stake-requests/{stake}/approve", admin, "POST", {})
 check("approve stake by spnew1", s == 200, (s, d))
 paid = sql(f"""SELECT u.username || '|' || rb.bdx_amount FROM referral_bonuses rb JOIN users u ON u.id=rb.referrer_id
                WHERE rb.stake_id='{stake}'""")
-check("2% referral bonus paid to ravi_k (20 BDX)", paid == "ravi_k|20.00000000", paid)
+check("2% referral bonus paid to ravi_k (20 SOL)", paid == "ravi_k|20.00000000", paid)
 
 print(f"\n{sum(results)}/{len(results)} passed")

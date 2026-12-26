@@ -30,7 +30,7 @@ export default function ChainDepositsAdmin() {
           last check {st.last_scan_at ? fmtDate(st.last_scan_at) : 'not yet'}
           {st.last_error && <span className="neg"> · last error: {st.last_error}</span>}
         </p>
-      ) : <p className="muted small">Not connected: the Beldex node service is not configured (BDX_GATE_URL).</p>)}
+      ) : <p className="muted small">Off: automatic on-chain deposits worked only for Beldex (BDX). SOL deposits are verified by hand under Deposit requests.</p>)}
       <div className="tabs pills">
         {FILTERS.map(([key, label]) => (
           <button key={key} type="button" className={`tab ${status === key ? 'active' : ''}`} onClick={() => setStatus(key)}>{label}</button>

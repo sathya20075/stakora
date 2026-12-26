@@ -107,7 +107,7 @@ psql("UPDATE users SET status='active' WHERE username='lt4'")
 # --- reports ---
 s, d = call("GET", "/admin/chat/reports", tok[3]); check("user can't list reports", s == 403, s)
 s, d = call("POST", U3 + "/report", tok[4], {"reason": "x"}); check("too-short reason refused", s == 400, (s, d))
-s, rep = call("POST", U3 + "/report", tok[4], {"reason": "Asked me to send BDX privately"}); check("lt4 reports lt3", s == 201, (s, rep))
+s, rep = call("POST", U3 + "/report", tok[4], {"reason": "Asked me to send SOL privately"}); check("lt4 reports lt3", s == 201, (s, rep))
 s, d = call("POST", U3 + "/report", tok[4], {"reason": "again please"}); check("duplicate open report 409", s == 409, (s, d))
 s, d = call("GET", U3 + "/messages", tok[4]); check("thread shows reported", d["reported"] is True, d.get("reported"))
 s, d = call("GET", "/admin/chat/reports", tok[2])

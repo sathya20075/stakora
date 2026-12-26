@@ -1,10 +1,16 @@
 """End-to-end check of exchange deposits (Tx ID + screenshot) against the local API."""
-import base64, json, os, struct, urllib.request, urllib.error, zlib
+import base64, json, os, secrets, struct, urllib.request, urllib.error, zlib
 
 BASE = "http://localhost:8092/api"
 PW = "LoadTest-Passw0rd"
 ORIGIN = {"Origin": "http://localhost:5173"}
 results = []
+B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def sig():
+    """A random Solana-style transaction signature (base58, 88 chars)."""
+    return "".join(secrets.choice(B58) for _ in range(88))
 
 
 def call(method, path, token=None, body=None, raw=False):
@@ -50,12 +56,12 @@ other = login("loadtest-2@example.com")
 admin = login("loadtest-1@example.com")
 
 shot = "data:image/png;base64," + base64.b64encode(png()).decode()
-tx = os.urandom(32).hex()
+tx = sig()
 base = {"amount": "1234.5", "note": "sent from KuCoin"}
 
-# No package: the member enters the BDX amount.
+# No package: the member enters the SOL amount.
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "amount": "0", "tx_id": tx, "screenshot": shot})
-check("zero amount refused (400)", s == 400 and "BDX amount" in d.get("error", ""), d)
+check("zero amount refused (400)", s == 400 and "SOL amount" in d.get("error", ""), d)
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "amount": "1.123456789", "tx_id": tx, "screenshot": shot})
 check("more than 8 decimals refused (400)", s == 400, d)
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "amount": "200000000", "tx_id": tx, "screenshot": shot})
@@ -66,6 +72,8 @@ check("old package form refused with 'refresh the page' (400)", s == 400 and "re
 
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": "abc123", "screenshot": shot})
 check("bad Tx ID refused (400)", s == 400, d)
+s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": os.urandom(32).hex(), "screenshot": shot})
+check("old 64-hex Beldex-style Tx ID refused (400)", s == 400, d)
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": tx})
 check("missing screenshot refused (400)", s == 400 and "screenshot" in d.get("error", ""), d)
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": tx, "screenshot": base64.b64encode(b"<html>hi</html>").decode()})
@@ -74,13 +82,13 @@ big = "data:image/png;base64," + base64.b64encode(png() + b"\x00" * (3 * 1024 * 
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": tx, "screenshot": big})
 check("oversized screenshot refused (400/413)", s in (400, 413), (s, d))
 
-s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": tx.upper(), "screenshot": shot})
+s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": "  " + tx + " ", "screenshot": shot})
 check("valid exchange deposit created (201)", s == 201, d)
 dep = d if s == 201 else {}
 check("goes to admins, not a supervisor", dep.get("supervisor") is None, dep.get("supervisor"))
-check("Tx ID stored lowercased", dep.get("tx_hash") == tx, dep.get("tx_hash"))
+check("Tx ID stored exactly as entered (case kept, spaces trimmed)", dep.get("tx_hash") == tx, dep.get("tx_hash"))
 check("has_proof is true", dep.get("has_proof") is True)
-check("amount is the BDX entered, no package", dep.get("amount") in ("1234.5", "1234.50000000") and dep.get("plan_id") is None, (dep.get("amount"), dep.get("plan_id")))
+check("amount is the SOL entered, no package", dep.get("amount") in ("1234.5", "1234.50000000") and dep.get("plan_id") is None, (dep.get("amount"), dep.get("plan_id")))
 check("USDT value recorded for display", dep.get("usdt_amount") and dep.get("bdx_price"), (dep.get("usdt_amount"), dep.get("bdx_price")))
 
 s, d, _ = call("POST", "/deposits/exchange", other, {**base, "tx_id": tx, "screenshot": shot})
@@ -109,7 +117,7 @@ check("Exchange Balance credited by 150.5", abs(float(w1[0]["balance"]) - before
 s, d, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": tx, "screenshot": shot})
 check("approved Tx ID cannot be reused (409)", s == 409, d)
 
-tx2 = os.urandom(32).hex()
+tx2 = sig()
 s, d2, _ = call("POST", "/deposits/exchange", user, {**base, "tx_id": tx2, "screenshot": shot})
 s, d, _ = call("POST", f"/admin/deposits/{d2['id']}/reject", admin, {"reason": "Screenshot does not match"})
 check("admin rejects a second one", s == 200 and d.get("status") == "rejected", d)

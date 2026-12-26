@@ -54,22 +54,22 @@ admin, sara, mohan = login("loadtest-1@example.com"), login("loadtest-3@example.
 s, d = call(f"/admin/users/{sara_id}/balance", admin, "POST", {"amount": "500", "direction": "credit", "bucket": "exchange", "note": "Test credit"})
 check("admin credit 500 to sara", s == 200, (s, d))
 # 2. Mohan asks Sara for a 200 deposit; Sara provides it.
-dep = sql(f"""INSERT INTO deposits (user_id, asset, amount, supervisor_id) VALUES ('{mohan_id}', 'BDX', 200, '{sara_id}') RETURNING id""").splitlines()[0]
+dep = sql(f"""INSERT INTO deposits (user_id, asset, amount, supervisor_id) VALUES ('{mohan_id}', 'SOL', 200, '{sara_id}') RETURNING id""").splitlines()[0]
 s, d = call(f"/team/deposits/{dep}/approve", sara, "POST", {})
 check("sara provides 200 to mohan", s == 200, (s, d))
 # 3. Mohan stakes 1000 (pending, inserted) + lock entry; admin approves -> Sara gets 2% = 20 (Earning).
 stake = sql(f"""INSERT INTO stakes (user_id, plan_id, asset, amount, ends_at, status, rate_percent, rate_period,
                 tenure_months, monthly_reward, usdt_amount, bdx_price)
-                SELECT '{mohan_id}', id, 'BDX', 1000, now(), 'pending', 1, 'month', 12, 10, 100, 0.1
+                SELECT '{mohan_id}', id, 'SOL', 1000, now(), 'pending', 1, 'month', 12, 10, 100, 0.1
                 FROM staking_plans ORDER BY name LIMIT 1 RETURNING id""").splitlines()[0]
 plan = sql(f"SELECT p.name FROM stakes s JOIN staking_plans p ON p.id=s.plan_id WHERE s.id='{stake}'")
 sql(f"""INSERT INTO ledger (user_id, asset, amount, kind, ref_id, note, bucket)
-        VALUES ('{mohan_id}', 'BDX', -150, 'stake_lock', '{stake}', 'Held for stake request', 'exchange')""")
+        VALUES ('{mohan_id}', 'SOL', -150, 'stake_lock', '{stake}', 'Held for stake request', 'exchange')""")
 s, d = call(f"/admin/stake-requests/{stake}/approve", admin, "POST", {})
 check("approve mohan's stake", s == 200, (s, d))
 # 4. A matching bonus of 15 for Sara (Earning).
 sql(f"""INSERT INTO ledger (user_id, asset, amount, kind, note, bucket)
-        VALUES ('{sara_id}', 'BDX', 15, 'matching_bonus', 'Matching bonus 1% for Dec 2026', 'earning')""")
+        VALUES ('{sara_id}', 'SOL', 15, 'matching_bonus', 'Matching bonus 1% for Dec 2026', 'earning')""")
 
 # Sara's summary
 s, d = call("/me/summary", sara)

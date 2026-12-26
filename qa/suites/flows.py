@@ -60,7 +60,7 @@ sql("""UPDATE users SET role='admin', username='qa_admin' WHERE email='loadtest-
 admin, spon, mem, poor = login(1), login(2), login(3), login(4)
 plans = {p["name"]: p for p in call("/plans", mem)[1]}
 s, q = call("/rates/bdx-usdt", mem)
-check("live BDX price available", s == 200 and D(q["price"]) > 0, (s, q))
+check("live SOL price available", s == 200 and D(q["price"]) > 0, (s, q))
 price = D(q["price"])
 bdx10 = (D("10") / price).quantize(Q8, ROUND_HALF_UP)
 

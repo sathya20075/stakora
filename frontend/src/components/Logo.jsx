@@ -2,9 +2,9 @@ import { useId } from 'react';
 import { COIN, fmtCoin, fmtBdx } from '../coin.js';
 import { WORDMARK_W, MAKE_A_PATH, DEAL_PATH } from './brandPaths.js';
 
-// BELDEX coin mark: gold coin with an inset ring and a stylised X. Used for BDX
-// amounts and coin artwork; the brand logo is MakeADealLogo below.
-export function XLogo({ size = 20, className = '', title }) {
+// SOL coin mark: a purple-to-green coin with the ◎ sign commonly used for SOL.
+// Used for coin amounts and coin artwork; the brand logo is MakeADealLogo below.
+export function CoinLogo({ size = 20, className = '', title }) {
   const id = useId().replace(/:/g, '');
   return (
     <svg
@@ -18,18 +18,15 @@ export function XLogo({ size = 20, className = '', title }) {
     >
       <defs>
         <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ffe17a" />
-          <stop offset=".5" stopColor="#f0b90b" />
-          <stop offset="1" stopColor="#b8860b" />
-        </linearGradient>
-        <linearGradient id={`${id}x`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#1a2238" />
-          <stop offset="1" stopColor="#0b0f17" />
+          <stop offset="0" stopColor="#9b5cff" />
+          <stop offset=".55" stopColor="#4f7cff" />
+          <stop offset="1" stopColor="#19d9a0" />
         </linearGradient>
       </defs>
       <circle cx="32" cy="32" r="30" fill={`url(#${id}g)`} />
-      <circle cx="32" cy="32" r="24.5" fill="none" stroke="#0b0f17" strokeOpacity=".35" strokeWidth="1.5" />
-      <path d="M21 19h7.5L32 25l3.5-6H43L35.8 31.5 43.5 45H36l-4-7-4 7h-7.5l7.7-13.5z" fill={`url(#${id}x)`} />
+      <circle cx="32" cy="32" r="24.5" fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="1.5" />
+      <circle cx="32" cy="32" r="13.5" fill="none" stroke="#fff" strokeWidth="4.5" />
+      <circle cx="32" cy="32" r="5" fill="#fff" />
     </svg>
   );
 }
@@ -117,14 +114,18 @@ export function BrandWordmark({ height = 40, className = '', title = 'Make A Dea
   );
 }
 
-// A BDX amount with the coin logo in front, e.g. (X) 1,000 BDX
+// A coin amount with the coin logo in front, e.g. (◎) 1.5 SOL
 // Shown as a round figure (exact value on hover); pass `exact` for full decimals.
-export function CoinAmount({ value, size = '1.1em', className = '', sign = '', exact = false }) {
+// `asset`: the coin of a history row; one from before the switch (BDX) shows
+// its own symbol, without the SOL coin mark.
+export function CoinAmount({ value, size = '1.1em', className = '', sign = '', exact = false, asset }) {
+  const sym = asset || COIN.symbol;
+  const legacy = sym !== COIN.symbol;
   return (
-    <span className={`coin-amt ${className}`} title={exact ? undefined : `${sign}${fmtCoin(value)} ${COIN.symbol}`}>
-      <XLogo size={size} />
-      <span>{sign}{exact ? fmtCoin(value) : fmtBdx(value)}</span>
-      <span className="coin-sym">{COIN.symbol}</span>
+    <span className={`coin-amt ${legacy ? 'legacy' : ''} ${className}`} title={exact ? undefined : `${sign}${fmtCoin(value)} ${sym}`}>
+      {!legacy && <CoinLogo size={size} />}
+      <span>{sign}{exact || legacy ? fmtCoin(value) : fmtBdx(value)}</span>
+      <span className="coin-sym">{sym}</span>
     </span>
   );
 }

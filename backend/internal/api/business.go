@@ -38,14 +38,14 @@ func (s *Server) handleMyBusiness(w http.ResponseWriter, r *http.Request) {
 		SELECT to_char(date_trunc('day', s.started_at AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD') AS day,
 		       COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'L'), 0)::text AS left_usd,
 		       COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'R'), 0)::text AS right_usd,
-		       COALESCE(SUM(s.amount) FILTER (WHERE leg.side = 'L'), 0)::text AS left_bdx,
-		       COALESCE(SUM(s.amount) FILTER (WHERE leg.side = 'R'), 0)::text AS right_bdx,
+		       COALESCE(SUM(s.amount) FILTER (WHERE leg.side = 'L' AND s.asset = $4), 0)::text AS left_bdx, -- coin totals: platform coin only
+		       COALESCE(SUM(s.amount) FILTER (WHERE leg.side = 'R' AND s.asset = $4), 0)::text AS right_bdx,
 		       (count(*) FILTER (WHERE leg.side = 'L'))::int AS left_count,
 		       (count(*) FILTER (WHERE leg.side = 'R'))::int AS right_count
 		FROM leg JOIN stakes s ON s.user_id = leg.id
 		WHERE s.status IN ('active', 'redeemed', 'withdrawn') AND s.usdt_amount IS NOT NULL
 		  AND s.started_at >= $2 AND s.started_at < $3
-		GROUP BY 1 ORDER BY 1`, currentUser(r).ID, from, until)
+		GROUP BY 1 ORDER BY 1`, currentUser(r).ID, from, until, coinSymbol)
 	if err != nil {
 		serverError(w, err, "business summary")
 		return

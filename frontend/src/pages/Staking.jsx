@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import {
   COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx
 } from '../coin.js';
-import { CoinAmount, Watermark, XLogo } from '../components/Logo.jsx';
+import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
 import WalletBalances from '../components/WalletBalances.jsx';
 
@@ -68,7 +68,7 @@ function PlanCard({ plan, wallet, onReview }) {
       </div>
 
       <div className="plan-hero">
-        <XLogo size={44} />
+        <CoinLogo size={44} />
         <div>
           <div className="plan-amount">
             {fixed ? fmtCoin(plan.min_amount) : `${fmtCoin(plan.min_amount)}–${fmtCoin(plan.max_amount)}`}
@@ -199,7 +199,7 @@ function StakeConfirm({ review, onBack, onDone }) {
 
       <div className="card confirm-card">
         <div className="confirm-hero">
-          <XLogo size={44} />
+          <CoinLogo size={44} />
           <div>
             <div className="muted small">{plan.name} · {tenureLabel(plan.tenure_months)}</div>
             <div className="confirm-amount">{fmtCoin(bdx)} <span className="coin-sym">{c}</span></div>
@@ -283,7 +283,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
     <div className="card stake">
       <div className="row spread">
         <div className="plan-hero compact">
-          <XLogo size={34} />
+          <CoinLogo size={34} />
           <div>
             <h3>{fmtBdx(stake.amount)} <span className="coin-sym">{COIN.symbol}</span></h3>
             <div className="muted small">{stake.plan_name} · {stake.tenure_months} months{stake.usdt_amount && ` · ${fmtUsd(stake.usdt_amount)} at ${fmtPrice(stake.bdx_price)} ${USDT}/${COIN.symbol}`}</div>
@@ -432,7 +432,7 @@ export default function Staking() {
   return (
     <div className="page">
       <Watermark />
-      <h1 className="page-title"><XLogo size={34} /> {COIN.name} Staking</h1>
+      <h1 className="page-title"><CoinLogo size={34} /> {COIN.name} Staking</h1>
       <p className="muted">Stake {COIN.symbol} for a fixed tenure and watch your coins accumulate every month.</p>
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert success">{notice}</div>}

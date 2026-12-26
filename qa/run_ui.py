@@ -15,7 +15,7 @@ q.sql(q.USERNAMES + q.ROLE(2) + q.place(3, 1, "L") + q.place(4, 1, "R")
       + "UPDATE users SET first_name='Asha', last_name='Rao', full_name='Asha Rao', phone='+919000000003',"
         " sponsor_id=(SELECT id FROM users WHERE email='loadtest-2@example.com') WHERE email='loadtest-3@example.com';"
         "UPDATE wallets SET balance=1234.56, earning_balance=0.4 WHERE user_id=(SELECT id FROM users WHERE email='loadtest-3@example.com');"
-        "INSERT INTO ledger (user_id, asset, amount, kind, note, bucket) SELECT id, 'BDX', 1234.56, 'admin_credit', 'QA opening balance', 'exchange'"
+        "INSERT INTO ledger (user_id, asset, amount, kind, note, bucket) SELECT id, 'SOL', 1234.56, 'admin_credit', 'QA opening balance', 'exchange'"
         " FROM users WHERE email='loadtest-3@example.com';"
       + q.stake_sql(3, 50, 2) + q.stake_sql(4, 20, 4))
 

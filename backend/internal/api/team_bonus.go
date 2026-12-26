@@ -26,16 +26,16 @@ const (
 )
 
 // grantReferralBonus pays the staker's sponsor 2 % of stake id. Called inside
-// the transaction that approves the stake. Paid in BDX at the staking price,
-// i.e. 2 % of the BDX staked (2 % of the USD price at that price).
+// the transaction that approves the stake. Paid in the stake's coin at the
+// staking price, i.e. 2 % of the coins staked (2 % of the USD price at that price).
 func grantReferralBonus(ctx context.Context, tx pgx.Tx, stakeID string) error {
 	var referrer, staker, asset, bdx, who string
 	var usd, price *string
 	err := tx.QueryRow(ctx, `
-		INSERT INTO referral_bonuses (stake_id, referrer_id, referred_id, rate_percent, usd_amount, bdx_price, bdx_amount)
+		INSERT INTO referral_bonuses (stake_id, referrer_id, referred_id, rate_percent, usd_amount, bdx_price, bdx_amount, asset)
 		SELECT s.id, u.sponsor_id, s.user_id, $2::numeric,
 		       ROUND(s.usdt_amount * $2::numeric / 100, 8), s.bdx_price,
-		       TRUNC(s.amount * $2::numeric / 100, 8)
+		       TRUNC(s.amount * $2::numeric / 100, 8), s.asset
 		FROM stakes s JOIN users u ON u.id = s.user_id
 		WHERE s.id = $1 AND u.sponsor_id IS NOT NULL
 		ON CONFLICT (stake_id) DO NOTHING
@@ -174,19 +174,19 @@ func (s *Server) runMatchingMonth(ctx context.Context, month time.Time, quote pr
 	}
 	// The run row first: a second run of the same month fails here.
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO matching_runs (month, bdx_price, users_paid, total_usd, total_bdx, period_start, period_end)
-		VALUES ($1, $2::numeric, 0, 0, 0, $3, $4)`,
-		month, quote.Price, from, until); err != nil {
+		INSERT INTO matching_runs (month, bdx_price, users_paid, total_usd, total_bdx, period_start, period_end, asset)
+		VALUES ($1, $2::numeric, 0, 0, 0, $3, $4, $5)`,
+		month, quote.Price, from, until, coinSymbol); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO matching_bonuses (user_id, month, left_usd, right_usd, matched_usd, rate_percent, bonus_usd, bdx_price, bdx_amount)
+		INSERT INTO matching_bonuses (user_id, month, left_usd, right_usd, matched_usd, rate_percent, bonus_usd, bdx_price, bdx_amount, asset)
 		SELECT v.user_id, $3, v.left_usd, v.right_usd, LEAST(v.left_usd, v.right_usd), $4::numeric,
 		       ROUND(LEAST(v.left_usd, v.right_usd) * $4::numeric / 100, 8), $5::numeric,
-		       ROUND(ROUND(LEAST(v.left_usd, v.right_usd) * $4::numeric / 100, 8) / $5::numeric, 8)
+		       ROUND(ROUND(LEAST(v.left_usd, v.right_usd) * $4::numeric / 100, 8) / $5::numeric, 8), $6
 		FROM (`+legVolumesSQL+`) v
 		WHERE v.left_usd > 0 AND v.right_usd > 0`,
-		from, until, month, matchingRatePercent, quote.Price); err != nil {
+		from, until, month, matchingRatePercent, quote.Price, coinSymbol); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -200,7 +200,7 @@ func (s *Server) runMatchingMonth(ctx context.Context, month time.Time, quote pr
 		INSERT INTO ledger (user_id, asset, amount, kind, note, bucket)
 		SELECT user_id, $2, bdx_amount, $3,
 		       'Matching bonus ' || $4 || '% for ' || to_char($1::date, 'Mon YYYY') || ': left ' || rtrim(rtrim(left_usd::text, '0'), '.') ||
-		       ' / right ' || rtrim(rtrim(right_usd::text, '0'), '.') || ' USDT at ' || rtrim(rtrim(bdx_price::text, '0'), '.') || ' USDT/BDX',
+		       ' / right ' || rtrim(rtrim(right_usd::text, '0'), '.') || ' USDT at ' || rtrim(rtrim(bdx_price::text, '0'), '.') || ' USDT/' || $2,
 		       'earning'
 		FROM matching_bonuses WHERE month = $1 AND bdx_amount > 0`,
 		month, coinSymbol, matchingBonusKind, matchingRatePercent); err != nil {
@@ -233,6 +233,7 @@ type referralBonusRow struct {
 	USDAmount    *string   `db:"usd_amount" json:"usd_amount"`
 	BDXPrice     *string   `db:"bdx_price" json:"bdx_price"`
 	BDXAmount    string    `db:"bdx_amount" json:"bdx_amount"`
+	Asset        string    `db:"asset" json:"asset"` // coin it was paid in (BDX before the switch to SOL)
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 }
 
@@ -245,6 +246,7 @@ type matchingBonusRow struct {
 	BonusUSD    string    `db:"bonus_usd" json:"bonus_usd"`
 	BDXPrice    string    `db:"bdx_price" json:"bdx_price"`
 	BDXAmount   string    `db:"bdx_amount" json:"bdx_amount"`
+	Asset       string    `db:"asset" json:"asset"`
 	CreatedAt   time.Time `db:"created_at" json:"created_at"`
 }
 
@@ -254,7 +256,7 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 	referrals, err := queryList[referralBonusRow](ctx, s.db, `
 		SELECT r.stake_id::text AS stake_id, u.username AS referred, u.full_name AS referred_name, p.name AS plan_name,
 		       s.usdt_amount::text AS stake_usd, r.rate_percent::text AS rate_percent, r.usd_amount::text AS usd_amount,
-		       r.bdx_price::text AS bdx_price, r.bdx_amount::text AS bdx_amount, r.created_at
+		       r.bdx_price::text AS bdx_price, r.bdx_amount::text AS bdx_amount, r.asset, r.created_at
 		FROM referral_bonuses r
 		JOIN users u ON u.id = r.referred_id
 		JOIN stakes s ON s.id = r.stake_id
@@ -266,16 +268,16 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 	matching, err := queryList[matchingBonusRow](ctx, s.db, `
 		SELECT month, left_usd::text AS left_usd, right_usd::text AS right_usd, matched_usd::text AS matched_usd,
 		       rate_percent::text AS rate_percent, bonus_usd::text AS bonus_usd, bdx_price::text AS bdx_price,
-		       bdx_amount::text AS bdx_amount, created_at
+		       bdx_amount::text AS bdx_amount, asset, created_at
 		FROM matching_bonuses WHERE user_id = $1 ORDER BY month DESC LIMIT 60`, userID)
 	if err != nil {
 		return nil, err
 	}
 	var refTotal, matchTotal string
 	if err := s.db.QueryRow(ctx, `
-		SELECT (SELECT COALESCE(SUM(bdx_amount), 0) FROM referral_bonuses WHERE referrer_id = $1)::text,
-		       (SELECT COALESCE(SUM(bdx_amount), 0) FROM matching_bonuses WHERE user_id = $1)::text`,
-		userID).Scan(&refTotal, &matchTotal); err != nil {
+		SELECT (SELECT COALESCE(SUM(bdx_amount), 0) FROM referral_bonuses WHERE referrer_id = $1 AND asset = $2)::text,
+		       (SELECT COALESCE(SUM(bdx_amount), 0) FROM matching_bonuses WHERE user_id = $1 AND asset = $2)::text`,
+		userID, coinSymbol).Scan(&refTotal, &matchTotal); err != nil {
 		return nil, err
 	}
 	// This month so far, for this user only: walk down each leg.

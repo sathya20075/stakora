@@ -13,7 +13,7 @@ export const HELP_TOPICS = [
     q: 'What are the three balances?',
     tags: 'wallet exchange earning monthly returns money coins difference',
     a: `Your coins are kept in three balances, shown as cards on the [Dashboard](/):
-- **Exchange Balance**: BDX you bought on an exchange and deposited. Used for staking.
+- **Exchange Balance**: SOL you bought on an exchange and deposited. Used for staking.
 - **Earning Balance**: your referral and matching bonuses. It can pay up to 40% of a stake.
 - **Monthly Returns**: your staking rewards.
 
@@ -21,9 +21,15 @@ Each card has **View summary** (the full history) and **Transfer**.`,
   },
   {
     id: 'total', cat: 'Balances', pages: ['/'],
-    q: 'What is the Total Beldex balance?',
+    q: 'What is the Total Solana balance?',
     tags: 'total dashboard usd dollar value price kucoin',
-    a: `It is your three balances added up, with an estimate in US dollars at the live KuCoin BDX price. The live price is also shown at the bottom of the menu.`,
+    a: `It is your three balances added up, with an estimate in US dollars at the live KuCoin SOL price. The live price is also shown at the bottom of the menu.`,
+  },
+  {
+    id: 'coin-switch', cat: 'Balances', pages: ['/', '/summary'],
+    q: 'Why are my coins in SOL now? (BDX to SOL)',
+    tags: 'bdx beldex sol solana switch convert conversion changed rate old coins',
+    a: `Make A Deal switched its coin from BDX (Beldex) to **SOL** (Solana). Your BDX balances and the coins in your open stakes were converted to SOL at one KuCoin rate for everyone, so their USD value stayed the same. Your [Dashboard](/) shows the rate and your amounts, and [View Summary](/summary) shows the conversion entries. Earlier history stays in BDX.`,
   },
   {
     id: 'history', cat: 'Balances', pages: ['/', '/summary'],
@@ -35,21 +41,21 @@ Each card has **View summary** (the full history) and **Transfer**.`,
   // ---------- Deposit ----------
   {
     id: 'deposit', cat: 'Deposit', pages: ['/deposit', '/'],
-    q: 'How do I deposit BDX from an exchange?',
+    q: 'How do I deposit SOL from an exchange?',
     tags: 'add coins buy fund top up send exchange address deposit',
     a: `On the [Deposit](/deposit) page:
-1. Copy Make A Deal's BDX deposit address shown there.
-2. Send BDX to it from your exchange.
-3. Enter the BDX amount you sent, paste the **Transaction ID** and attach a screenshot of the transfer.
+1. Copy Make A Deal's Solana deposit address shown there.
+2. Withdraw SOL to it from your exchange, choosing the **Solana (SOL)** network.
+3. Enter the SOL amount you sent, paste the **Transaction ID** and attach a screenshot of the transfer.
 4. Press **Submit for verification**.
 
-An admin checks it and adds the BDX to your Exchange Balance. Send **only BDX** to that address; other coins can't be recovered.`,
+An admin checks it and adds the SOL to your Exchange Balance. Send **only SOL on the Solana network** to that address; other coins or networks can't be recovered.`,
   },
   {
     id: 'txid', cat: 'Deposit', pages: ['/deposit'],
     q: 'Where do I find the Transaction ID?',
-    tags: 'tx id hash txid transaction hash withdrawal history 64',
-    a: `It is the transaction hash, a 64-character code, shown in your exchange's **withdrawal history** for the BDX you sent. Copy it from there and paste it on the [Deposit](/deposit) page. Each Transaction ID can be used only once.`,
+    tags: 'tx id hash txid transaction hash signature withdrawal history',
+    a: `It is the Solana transaction signature, a code of about 88 letters and digits, shown in your exchange's **withdrawal history** for the SOL you sent. Copy it exactly; capital letters matter. Paste it on the [Deposit](/deposit) page. Each Transaction ID can be used only once.`,
   },
   {
     id: 'deposit-wait', cat: 'Deposit', pages: ['/deposit'],
@@ -63,13 +69,13 @@ If it has been waiting a long time, message an admin in [Chat](/chat). At most 5
     id: 'supervisor', cat: 'Deposit', pages: ['/deposit'],
     q: 'How do I request coins from my supervisor?',
     tags: 'supervisor request upline sponsor provide',
-    a: `If you are placed under a supervisor, choose **Request from my supervisor** on the [Deposit](/deposit) page and enter the BDX amount. Your supervisor provides it from their balance, or an admin approves it.`,
+    a: `If you are placed under a supervisor, choose **Request from my supervisor** on the [Deposit](/deposit) page and enter the SOL amount. Your supervisor provides it from their balance, or an admin approves it.`,
   },
   {
     id: 'wrong-coin', cat: 'Deposit', pages: ['/deposit'],
     q: 'Can I deposit other coins, like USDT?',
-    tags: 'wrong coin usdt bitcoin eth other token lost recover',
-    a: `No. Send **only BDX** to the deposit address. Other coins sent there can't be recovered.`,
+    tags: 'wrong coin usdt bitcoin eth bdx beldex other token network lost recover',
+    a: `No. Send **only SOL**, on the **Solana** network, to the deposit address. Other coins, or SOL sent on another network, can't be recovered.`,
   },
 
   // ---------- Staking ----------
@@ -77,7 +83,7 @@ If it has been waiting a long time, message an admin in [Chat](/chat). At most 5
     id: 'staking', cat: 'Staking', pages: ['/staking', '/'],
     q: 'How does staking work?',
     tags: 'stake invest package plan interest rate returns lock start',
-    a: `On the [Staking](/staking) page, choose a package. Each shows its price in USDT, its monthly rate and number of months. Review the BDX amount at the live rate and request the stake.
+    a: `On the [Staking](/staking) page, choose a package. Each shows its price in USDT, its monthly rate and number of months. Review the SOL amount at the live rate and request the stake.
 
 An admin approves stake requests; the stake starts on approval, and rewards are credited to your **Monthly Returns**.`,
   },
@@ -91,7 +97,7 @@ An admin approves stake requests; the stake starts on approval, and rewards are 
     id: 'emergency', cat: 'Staking', pages: ['/staking'],
     q: 'Can I end a stake early (emergency withdrawal)?',
     tags: 'withdraw withdrawal cancel stake early exit emergency unlock get coins back',
-    a: `Yes, once the stake has been locked for **90 days**. Ask for an emergency withdrawal on the [Staking](/staking) page and give your BDX address. **1%** of the BDX locked is deducted; an admin approves it and sends the coins. Months completed before approval are kept.`,
+    a: `Yes, once the stake has been locked for **90 days**. Ask for an emergency withdrawal on the [Staking](/staking) page and give your Solana address. **1%** of the SOL locked is deducted; an admin approves it and sends the coins. Months completed before approval are kept.`,
   },
 
   // ---------- Transfer ----------
@@ -100,7 +106,7 @@ An admin approves stake requests; the stake starts on approval, and rewards are 
     q: 'How do I transfer coins to another member?',
     tags: 'send give pay move coins member friend transfer',
     a: `Press **Transfer** on any balance card on the [Dashboard](/), then:
-1. Enter the number of coins (at least 1 BDX).
+1. Enter the number of coins (at least 0.01 SOL).
 2. Type the member's name or username and pick them.
 3. Enter your **transaction password**.
 4. Press **Email me a code** and type the 6-digit code from the email.
@@ -242,7 +248,7 @@ A code lasts 10 minutes and works only for that member, amount and balance.`,
     id: 'a-adjust', cat: 'Admin', admin: true, pages: ['/admin'],
     q: "How do I adjust a member's balance?",
     tags: 'adjust credit debit balance top up correct users',
-    a: `In [Users](/admin?tab=Users), search the member, open their details and use **Adjust BDX balance**. A reason is required, and every change is recorded in the audit log.`,
+    a: `In [Users](/admin?tab=Users), search the member, open their details and use **Adjust SOL balance**. A reason is required, and every change is recorded in the audit log.`,
   },
   {
     id: 'a-find', cat: 'Admin', admin: true, pages: ['/admin'],

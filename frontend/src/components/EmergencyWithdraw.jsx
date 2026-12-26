@@ -5,7 +5,7 @@ import { COIN, fmtCoin, fmtUsd, fmtBdx } from '../coin.js';
 const fmtDay = (d) => new Date(d).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 
 // Emergency withdrawal of one stake: disabled for the first 90 days, then the
-// user reviews the amount after the 1% deduction, gives their BDX address and
+// user reviews the amount after the 1% deduction, gives their Solana address and
 // requests it. The stake keeps running until an admin approves (the stake ends
 // then) or declines; after approving, the admin sends the BDX and records the
 // transaction.
@@ -127,7 +127,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
         </p>
         <label>
           Your {COIN.name} ({c}) wallet address
-          <input required className="mono" placeholder={`Your own ${c} address (e.g. your KuCoin ${c} deposit address)`} value={address}
+          <input required className="mono" spellCheck={false} autoComplete="off" placeholder={`Your own ${c} address on the Solana network (e.g. your KuCoin ${c} deposit address)`} value={address}
             onChange={(e) => setAddress(e.target.value)} />
         </label>
         <p className="muted small">Double-check the address: coins sent to a wrong address cannot be recovered.</p>

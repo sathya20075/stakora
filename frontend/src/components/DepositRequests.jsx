@@ -220,7 +220,7 @@ function DepositSettings({ info, onSaved }) {
       </label>
       <label>
         Instructions for users (optional)
-        <textarea rows={2} maxLength={500} placeholder="e.g. Minimum 100 BDX. Requests are reviewed within 24 hours."
+        <textarea rows={2} maxLength={500} placeholder="e.g. Minimum 0.5 SOL. Requests are reviewed within 24 hours."
           value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} />
       </label>
       <div className="row wrap">

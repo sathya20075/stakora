@@ -111,7 +111,7 @@ func (s *Server) handleEmergencyQuote(w http.ResponseWriter, r *http.Request) {
 }
 
 type emergencyReq struct {
-	Address   string `json:"address"`    // the user's BDX address to receive the coins
+	Address   string `json:"address"`    // the user's Solana address to receive the coins
 	NetAmount string `json:"net_amount"` // the amount the user reviewed; must match
 }
 
@@ -126,7 +126,7 @@ func (s *Server) handleEmergencyWithdraw(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	req.Address = strings.TrimSpace(req.Address)
-	if !bdxAddressRe.MatchString(req.Address) {
+	if !solAddressRe.MatchString(req.Address) {
 		writeError(w, http.StatusBadRequest, "enter a valid "+coinSymbol+" address to receive the coins")
 		return
 	}
@@ -442,9 +442,9 @@ func (s *Server) handleAdminWithdrawalPaid(w http.ResponseWriter, r *http.Reques
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	req.TxHash = strings.ToLower(strings.TrimSpace(req.TxHash))
-	if !txidRe.MatchString(req.TxHash) {
-		writeError(w, http.StatusBadRequest, "enter the 64-character transaction hash of the BDX you sent")
+	req.TxHash = strings.TrimSpace(req.TxHash)
+	if !solSignatureRe.MatchString(req.TxHash) {
+		writeError(w, http.StatusBadRequest, "enter the Solana transaction signature of the "+coinSymbol+" you sent (about 88 letters and digits, copied exactly)")
 		return
 	}
 	ctx := r.Context()

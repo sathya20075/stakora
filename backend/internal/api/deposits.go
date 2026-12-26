@@ -44,8 +44,16 @@ const (
 
 var (
 	// Beldex addresses are base58; standard, integrated and sub-addresses are ~95-110 chars.
+	// (Only the old on-chain BDX deposit code uses this now.)
 	bdxAddressRe = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{90,120}$`)
+	// A Solana address is a base58 public key: 32 bytes, 32-44 characters.
+	solAddressRe = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{32,44}$`)
+	// A Solana transaction ID is its base58 signature: 64 bytes, about 88
+	// characters. Case matters, so it is never lower-cased.
+	solSignatureRe = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{80,90}$`)
 )
+
+const solSignatureMsg = "the Transaction ID must be the Solana transaction signature shown by the exchange (about 88 letters and digits, copied exactly)"
 
 type depositSetting struct {
 	Enabled      bool   `json:"enabled"`
@@ -188,9 +196,9 @@ func (s *Server) handleCreateExchangeDeposit(w http.ResponseWriter, r *http.Requ
 	if !decodeJSONLimit(w, r, &req, maxExchangeBodySize) {
 		return
 	}
-	txHash := strings.ToLower(strings.TrimSpace(req.TxID))
-	if !txidRe.MatchString(txHash) {
-		writeError(w, http.StatusBadRequest, "the Transaction ID must be the 64-character transaction hash shown by the exchange (letters a-f and digits)")
+	txHash := strings.TrimSpace(req.TxID)
+	if !solSignatureRe.MatchString(txHash) {
+		writeError(w, http.StatusBadRequest, solSignatureMsg)
 		return
 	}
 	data, ctype, msg := decodeProofImage(req.Screenshot)
@@ -577,7 +585,7 @@ func (s *Server) handleAdminUpdateDepositSettings(w http.ResponseWriter, r *http
 	}
 	if req.Address != nil {
 		a := strings.TrimSpace(*req.Address)
-		if a != "" && !bdxAddressRe.MatchString(a) {
+		if a != "" && !solAddressRe.MatchString(a) {
 			writeError(w, http.StatusBadRequest, "that does not look like a "+coinSymbol+" wallet address")
 			return
 		}

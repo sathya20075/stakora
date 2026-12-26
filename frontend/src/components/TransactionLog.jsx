@@ -54,9 +54,9 @@ export default function TransactionLog() {
     try {
       const all = await api(`/admin/transactions?${params({ limit: 'all' })}`);
       downloadCsv(`makeadeal-transactions-${today()}.csv`,
-        ['Date', 'Type', 'In/Out', `Amount (${c})`, `Fee (${c})`, 'USDT', 'Status', 'Completed', 'Name', 'Username', 'Crypto ID', 'Email',
+        ['Date', 'Type', 'In/Out', 'Amount', 'Fee', 'Coin', 'USDT', 'Status', 'Completed', 'Name', 'Username', 'Crypto ID', 'Email',
           'Balance', 'Via', 'Transaction hash', 'Address', 'Note'],
-        all.transactions.map((t) => [t.created_at, TX_KIND[t.kind] || t.kind, t.direction === 'in' ? 'In' : t.direction === 'transfer' ? 'Transfer' : 'Out', t.amount, t.fee || '',
+        all.transactions.map((t) => [t.created_at, TX_KIND[t.kind] || t.kind, t.direction === 'in' ? 'In' : t.direction === 'transfer' ? 'Transfer' : 'Out', t.amount, t.fee || '', t.asset || c,
           t.usdt_amount || '', STATUS[t.status] || t.status, t.completed_at || '', t.user_name, t.username || '', t.crypto_id || '', t.email,
           BUCKET[t.bucket] || '', via(t), t.reference || '', t.address || '', t.note || '']));
     } catch (e) {
@@ -119,7 +119,8 @@ export default function TransactionLog() {
                     <td>{TX_KIND[t.kind] || t.kind}{t.bucket && t.kind.startsWith('admin_') && <div className="muted small">{BUCKET[t.bucket]} balance</div>}</td>
                     <td className={`num ${t.direction === 'in' ? 'pos' : t.direction === 'out' ? 'neg' : ''}`}>
                       {t.direction === 'in' ? '+' : t.direction === 'out' ? '−' : ''}{fmtCoin(t.amount)}
-                      {t.fee && <div className="muted small">fee {fmtCoin(t.fee)}</div>}
+                      {t.asset && t.asset !== c && <span className="muted small"> {t.asset}</span>}
+                      {t.fee && <div className="muted small">fee {fmtCoin(t.fee)}{t.asset && t.asset !== c ? ` ${t.asset}` : ''}</div>}
                       {t.usdt_amount && <div className="muted small">{fmtUsd(t.usdt_amount)}</div>}
                     </td>
                     <td>

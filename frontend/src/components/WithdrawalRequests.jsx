@@ -87,7 +87,7 @@ export default function WithdrawalRequests() {
                     {(w.status === 'pending' || w.status === 'approved') && (open?.id === w.id ? (
                       <div className="reject-box">
                         <input autoFocus className={open.mode === 'paid' ? 'mono' : ''} value={text} onChange={(e) => setText(e.target.value)}
-                          placeholder={open.mode === 'paid' ? 'Transaction hash (64 characters)' : 'Reason (the user sees it)'} />
+                          placeholder={open.mode === 'paid' ? 'Solana transaction signature (about 88 characters)' : 'Reason (the user sees it)'} />
                         <div className="row">
                           <button type="button" className="btn small primary" disabled={busy || !text.trim()} onClick={() => act(w.id)}>
                             {open.mode === 'paid' ? 'Mark as sent' : 'Decline'}

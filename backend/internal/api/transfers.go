@@ -44,7 +44,7 @@ const (
 	otpMaxPerHour     = 10
 	txnMaxFails       = 5
 	txnLockFor        = 30 * time.Minute
-	transferMinAmount = "1"
+	transferMinAmount = "0.01"
 	otpPurposeTx      = "transfer"
 	otpPurposeTxnPw   = "txn_password"
 	otpBadCodeMsg     = "that code is wrong or has expired; request a new one"

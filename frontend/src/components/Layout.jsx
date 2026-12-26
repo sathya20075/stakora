@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { fmtPrice } from '../coin.js';
+import { COIN, fmtPrice } from '../coin.js';
 import { BrandWordmark } from './Logo.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import HelpAssistant from './HelpAssistant.jsx';
@@ -141,7 +141,7 @@ export default function Layout() {
         <div className="side-foot">
           <div className="price-box">
             <span className={`live-dot ${price ? '' : 'off'}`} />KuCoin live
-            <strong>{price ? `1 BDX = ${fmtPrice(price)} USDT` : 'Price unavailable'}</strong>
+            <strong>{price ? `1 ${COIN.symbol} = ${fmtPrice(price)} USDT` : 'Price unavailable'}</strong>
           </div>
           <div className="user-box">
             <div className="avatar">{name.charAt(0).toUpperCase()}</div>

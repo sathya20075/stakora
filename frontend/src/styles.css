@@ -956,3 +956,9 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
   .help-assistant:has(.help-panel) .help-fab { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .help-fab, .help-msg.typing span { transition: none; animation: none; } }
+/* Notice after the switch from BDX to SOL */
+.coin-switch { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; line-height: 1.5; }
+.coin-switch ul { margin: .4rem 0 .3rem; padding-left: 1.2rem; }
+.coin-switch a { color: var(--accent); font-weight: 600; }
+.coin-amt.legacy { opacity: .85; }
+@media (max-width: 640px) { .coin-switch { flex-direction: column; gap: .5rem; } }
