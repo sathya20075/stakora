@@ -98,6 +98,7 @@ check("add: failed attempts created no user", sql("SELECT count(*) FROM users WH
 s, d = add(1, sponsor_username="Ravi_K ")
 check("add: sponsor ravi_k -> 201", s == 201 and d.get("sponsor") == {"username": "ravi_k", "name": "Ravi Kumar"}, (s, d))
 check("db: sponsor ravi_k, created_by spadmin", user_row("spnew1") == "ravi_k|spadmin", user_row("spnew1"))
+sql("UPDATE users SET email_verified = true WHERE username = 'spnew1'")  # activation: see activation.py
 t = login("spnew1", "Welcome-pass-2026")
 s, me = call("/me", t)
 check("new user's /me shows sponsor ID and name",

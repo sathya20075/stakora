@@ -256,7 +256,7 @@ Profile (/profile): personal information (first and last name, username, contact
 
 The coin: Make A Deal used BDX (Beldex) until it switched to SOL. On the switch, every member's BDX balances and the coins in their open stakes were converted to SOL at one KuCoin rate for everyone; the Dashboard shows the rate and each member's amounts, and View Summary shows the conversion entries. Older history stays in BDX.
 
-Signing in: with username or email and password, or with Google. "Forgot password?" on the sign-in page emails a 6-digit code to set a new login password. The theme button (moon/sun) switches light and dark mode.`
+Signing in: with username or email and password, or with Google. A new account must first be activated with the link emailed to the member (works once, for 48 hours; check spam). If it expired, enter username and password on the sign-in page and press "Send a new activation link", or ask an admin to resend it from Admin → Users. "Forgot password?" on the sign-in page emails a 6-digit code to set a new login password. The theme button (moon/sun) switches light and dark mode.`
 
 const assistantAdminGuide = `
 

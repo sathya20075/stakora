@@ -105,6 +105,18 @@ function Users() {
   const { data, error, reload } = useLoad(`/admin/users?q=${encodeURIComponent(query)}&limit=100`);
   const [selected, setSelected] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [actionInfo, setActionInfo] = useState('');
+
+  const resendActivation = async (u) => {
+    setActionError('');
+    setActionInfo('');
+    try {
+      const d = await api(`/admin/users/${u.id}/activation`, { method: 'POST' });
+      setActionInfo(d.message);
+    } catch (e) {
+      setActionError(e.message);
+    }
+  };
 
   const update = async (id, body) => {
     setActionError('');
@@ -123,6 +135,7 @@ function Users() {
         <button className="btn">Search</button>
       </form>
       {(error || actionError) && <div className="alert error">{error || actionError}</div>}
+      {actionInfo && <div className="alert success">{actionInfo}</div>}
       {data && (
         <div className="card">
           <p className="muted small">{data.total} users</p>
@@ -139,10 +152,16 @@ function Users() {
                     <td className="mono">{u.crypto_id}</td>
                     <td>{u.email}</td>
                     <td>{u.role === 'user' ? roleLabel(u.role) : <span className={`role-chip ${u.role === 'super_admin' ? 'super' : ''}`}>{roleLabel(u.role)}</span>}</td>
-                    <td><span className={`badge ${u.status}`}>{u.status}</span></td>
+                    <td>
+                      <span className={`badge ${u.status}`}>{u.status}</span>
+                      {u.email_verified === false && <span className="badge pending" title="Has not opened the activation email yet">not activated</span>}
+                    </td>
                     <td>{fmtDate(u.created_at)}</td>
                     <td className="actions">
                       <button className="btn small" onClick={() => setSelected(u.id)}>Details</button>
+                      {u.email_verified === false && u.status === 'active' && (
+                        <button className="btn small" onClick={() => resendActivation(u)}>Resend activation</button>
+                      )}
                       {/* Only the Super Admin blocks or unblocks users and grants or revokes
                           admin. The Super Admin account is not editable here. */}
                       {u.id !== me.id && u.role !== 'super_admin' && isSuperAdmin(me) && (

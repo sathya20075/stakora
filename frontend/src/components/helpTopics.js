@@ -189,6 +189,12 @@ A code lasts 10 minutes and works only for that member, amount and balance.`,
     a: `On the sign-in page, press **Forgot password?**. A 6-digit code is emailed to you; use it to set a new login password.`,
   },
   {
+    id: 'activate', cat: 'Account & security', pages: [],
+    q: 'How do I activate my new account?',
+    tags: 'activate activation email link verify new account inactive cannot sign in not activated',
+    a: `A new account must be activated before you can sign in. Open the **activation link** emailed to you when your account was created (check your spam folder too). The link works once, for 48 hours. If it expired or didn't arrive, enter your username and password on the sign-in page and press **Send a new activation link**, or ask your admin to resend it.`,
+  },
+  {
     id: 'ids', cat: 'Account & security', pages: ['/profile', '/'],
     q: 'Where is my Crypto ID and Sponsor ID?',
     tags: 'crypto id sponsor id member id referral code copy',

@@ -136,6 +136,17 @@ export default function AddUser() {
             <strong>@{created.placement.parent_username || created.placement.parent_full_name}</strong>
             {created.sponsor && <>, sponsored by <strong>{created.sponsor.name}{created.sponsor.username && ` (@${created.sponsor.username})`}</strong></>}.
           </div>
+          {created.activation?.email_sent ? (
+            <div className="alert info activation-note">
+              An activation link was emailed to <strong>{created.user.email}</strong>. The user must open it before they can sign in.
+              The link works for {created.activation.expires_in_hours} hours. Ask them to check their spam folder too. If it doesn't arrive,
+              send a new link from Admin → Users.
+            </div>
+          ) : (
+            <div className="alert error activation-note">
+              Email isn't set up on the server, so no activation link could be sent. The user can't sign in until their account is activated.
+            </div>
+          )}
           <p>Share these sign-in details with the user privately (they should change the password after signing in):</p>
           <Credentials username={created.user.username} password={created.password} cryptoId={created.user.crypto_id} />
           <div className="row wrap">

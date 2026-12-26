@@ -205,13 +205,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		id, status  string
-		hash        *string
-		lockedUntil *time.Time
+		id, status, email string
+		hash              *string
+		lockedUntil       *time.Time
+		verified          bool
 	)
 	err := s.db.QueryRow(ctx,
-		`SELECT id::text, password_hash, status, locked_until FROM users WHERE `+column+` = $1`, key).
-		Scan(&id, &hash, &status, &lockedUntil)
+		`SELECT id::text, password_hash, status, locked_until, email, email_verified FROM users WHERE `+column+` = $1`, key).
+		Scan(&id, &hash, &status, &lockedUntil, &email, &verified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		security.BurnPasswordCheck(req.Password)
 		writeError(w, http.StatusUnauthorized, invalidLoginMsg)
@@ -243,6 +244,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = s.db.Exec(ctx, `UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1`, id)
+	if !verified {
+		s.audit(ctx, id, "auth.login_not_activated", id, nil, s.clientIP(r))
+		notActivatedError(w, email)
+		return
+	}
 
 	resp, err := s.issueSession(ctx, s.db, w, r, id, nil)
 	if err != nil {

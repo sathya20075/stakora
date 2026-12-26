@@ -209,6 +209,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/auth/login", limited(s.handleLogin))
 	mux.Handle("POST /api/auth/password/forgot", limited(s.handleForgotPassword)) // emails a 6-digit code
 	mux.Handle("POST /api/auth/password/reset", limited(s.handleResetPassword))
+	mux.Handle("POST /api/auth/activate", limited(s.handleActivate))                    // the link in the activation email
+	mux.Handle("POST /api/auth/activation/resend", limited(s.handleResendActivation))   // emails a new activation link
 	mux.HandleFunc("POST /api/auth/refresh", s.handleRefresh) // 256-bit random token; global limiter suffices
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/oauth/google/start", limited(s.handleGoogleStart))
@@ -276,6 +278,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/bonus/run", admin(s.handleAdminRunBonus))
 	mux.Handle("PATCH /api/admin/users/{id}", admin(s.handleAdminUpdateUser))
 	mux.Handle("POST /api/admin/users/{id}/balance", admin(s.handleAdminAdjustBalance))
+	mux.Handle("POST /api/admin/users/{id}/activation", admin(s.handleAdminResendActivation)) // email a new activation link
 	mux.Handle("GET /api/admin/plans", admin(s.handleAdminListPlans))
 	mux.Handle("POST /api/admin/plans", superAdmin(s.handleAdminCreatePlan))   // admins can view plans; only the Super Admin changes them
 	mux.Handle("PUT /api/admin/plans/{id}", superAdmin(s.handleAdminUpdatePlan))

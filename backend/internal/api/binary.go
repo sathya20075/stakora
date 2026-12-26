@@ -285,16 +285,30 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "create downline user")
 		return
 	}
+	// 7: the new member activates the account from the link in their email.
+	mailOn := s.mail.Enabled()
+	var token string
+	if mailOn {
+		if token, err = s.newActivation(ctx, tx, newID, email, s.clientIP(r)); err != nil {
+			serverError(w, err, "save activation")
+			return
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		serverError(w, err, "commit")
 		return
+	}
+	if mailOn {
+		s.sendActivationEmail(newID, email, firstName, username, token)
+		s.audit(ctx, creator, "admin.activation_sent", newID, nil, s.clientIP(r))
 	}
 	s.audit(ctx, creator, "team.user_created", newID,
 		map[string]string{"username": username, "side": side, "parent_id": place.ParentID, "sponsor": sponsor.Username}, s.clientIP(r))
 	s.PromoteBootstrapAdmins(ctx)
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"user":      map[string]any{"id": newID, "crypto_id": cryptoID, "username": username, "email": email},
+		"user":      map[string]any{"id": newID, "crypto_id": cryptoID, "username": username, "email": email, "email_verified": false},
+		"activation": map[string]any{"email_sent": mailOn, "expires_in_hours": int(activationTTL.Hours())},
 		"placement": place,
 		"sponsor":   sponsor,
 	})

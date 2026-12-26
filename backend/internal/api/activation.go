@@ -1,0 +1,323 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"makeadeal/internal/security"
+)
+
+// Email activation: a member added by an admin can't sign in until they click
+// the link emailed to their address.
+//
+// - The link carries a 256-bit random token; only its SHA-256 is stored.
+// - A link lasts 48 hours and works once. Sending a new link retires the
+//   older ones, and a link only works for the address it was sent to.
+// - "Send me a new link" answers the same whether or not the account exists,
+//   so it can't be used to find out who has an account. At most one link a
+//   minute and 5 an hour per account.
+// - Resetting the password by email also activates the account, since it
+//   proves the member reads that mailbox.
+
+const (
+	activationTTL        = 48 * time.Hour
+	activationMinGap     = time.Minute
+	activationMaxPerHour = 5
+	activationBadLinkMsg = "this activation link is invalid or has expired; ask for a new one on the sign-in page"
+	activationResendMsg  = "If that account is waiting for activation, we've emailed it a new activation link. It works for 48 hours. Please check your spam folder too."
+	notActivatedCode     = "email_not_verified"
+)
+
+// activationLimited reports whether another link for this account would break
+// the sending limits. Call it with the user row locked.
+func activationLimited(ctx context.Context, q dbtx, userID string) (bool, error) {
+	var lastHour int
+	var last *time.Time
+	if err := q.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour'), max(created_at)
+		FROM email_activations WHERE user_id = $1`, userID).Scan(&lastHour, &last); err != nil {
+		return false, err
+	}
+	return lastHour >= activationMaxPerHour || (last != nil && time.Since(*last) < activationMinGap), nil
+}
+
+// newActivation retires the account's older links and stores a new one,
+// returning the raw token for the email.
+func (s *Server) newActivation(ctx context.Context, q dbtx, userID, email, ip string) (string, error) {
+	if _, err := q.Exec(ctx, `UPDATE email_activations SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
+		return "", err
+	}
+	token := security.RandomToken(32)
+	_, err := q.Exec(ctx, `
+		INSERT INTO email_activations (user_id, email, token_hash, expires_at, ip)
+		VALUES ($1, $2, $3, now() + $4::interval, $5)`,
+		userID, email, security.HashToken(token), fmt.Sprintf("%d seconds", int(activationTTL.Seconds())), ip)
+	return token, err
+}
+
+// sendActivationEmail emails the link in the background.
+func (s *Server) sendActivationEmail(userID, to, name, username, token string) {
+	link := s.cfg.FrontendURL + "/activate?token=" + url.QueryEscape(token)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		hello := "Hello"
+		if n := strings.TrimSpace(name); n != "" {
+			hello += " " + n
+		}
+		body := hello + ",\n\n" +
+			"A Make A Deal account has been created for you" + usernameNote(username) + ".\n\n" +
+			"Please activate it by opening this link:\n\n" +
+			link + "\n\n" +
+			"The link works once and expires in 48 hours. You can sign in after the account is activated.\n\n" +
+			"If you weren't expecting this email, you can ignore it and the account stays inactive.\n\n" +
+			"Make A Deal"
+		if err := s.mail.Send(ctx, to, "Activate your Make A Deal account", body); err != nil {
+			log.Printf("activation email failed for user %s: %v", userID, err)
+		}
+	}()
+}
+
+func usernameNote(username string) string {
+	if username == "" {
+		return ""
+	}
+	return " (username: " + username + ")"
+}
+
+// notActivatedError is the sign-in answer for an account that isn't active yet.
+// It is only given after the right password, so it reveals nothing new.
+func notActivatedError(w http.ResponseWriter, email string) {
+	writeJSON(w, http.StatusForbidden, map[string]any{
+		"error": "please activate your account first: open the activation link we emailed to " + maskEmail(email) +
+			" (check your spam folder too), or ask for a new link below",
+		"code": notActivatedCode,
+	})
+}
+
+// ---------- POST /api/auth/activate ----------
+
+type activateReq struct {
+	Token string `json:"token"`
+}
+
+func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
+	var req activateReq
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	token := strings.TrimSpace(req.Token)
+	if len(token) < 20 || len(token) > 100 {
+		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		serverError(w, err, "begin tx")
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	var (
+		actID, userID, sentTo, email, status string
+		username                             *string
+		expired, used, verified              bool
+	)
+	err = tx.QueryRow(ctx, `
+		SELECT a.id::text, a.user_id::text, a.email, u.email, u.status, u.username,
+		       a.expires_at <= now(), a.used_at IS NOT NULL, u.email_verified
+		FROM email_activations a JOIN users u ON u.id = a.user_id
+		WHERE a.token_hash = $1
+		FOR UPDATE OF a, u`, security.HashToken(token)).
+		Scan(&actID, &userID, &sentTo, &email, &status, &username, &expired, &used, &verified)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+		return
+	}
+	if err != nil {
+		serverError(w, err, "load activation")
+		return
+	}
+	name := ""
+	if username != nil {
+		name = *username
+	}
+	// Opening the link twice (or an email scanner opening it first) is fine.
+	if verified && sentTo == email {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_active": true, "username": name})
+		return
+	}
+	if used || expired || sentTo != email {
+		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+		return
+	}
+	if status != "active" {
+		writeError(w, http.StatusForbidden, "this account has been suspended")
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE email_activations SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
+		serverError(w, err, "use activation")
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET email_verified = true, updated_at = now() WHERE id = $1`, userID); err != nil {
+		serverError(w, err, "activate user")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		serverError(w, err, "commit")
+		return
+	}
+	s.audit(ctx, userID, "auth.email_activated", userID, nil, s.clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_active": false, "username": name})
+}
+
+// ---------- POST /api/auth/activation/resend ----------
+
+type resendActivationReq struct {
+	Login string `json:"login"` // username or email
+}
+
+func (s *Server) handleResendActivation(w http.ResponseWriter, r *http.Request) {
+	var req resendActivationReq
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	login := strings.TrimSpace(req.Login)
+	if login == "" || len(login) > 254 {
+		writeError(w, http.StatusBadRequest, "please enter your username or email")
+		return
+	}
+	if !s.mail.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "activation emails aren't available right now; please contact your admin")
+		return
+	}
+	reply := map[string]any{"ok": true, "message": activationResendMsg}
+	column, key := "username", normalizeUsername(login)
+	if strings.Contains(login, "@") {
+		column, key = "email", normalizeEmail(login)
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		serverError(w, err, "begin tx")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var id, email, fullName string
+	var username *string
+	err = tx.QueryRow(ctx, `
+		SELECT id::text, email, full_name, username FROM users
+		WHERE `+column+` = $1 AND status = 'active' AND NOT email_verified
+		FOR NO KEY UPDATE`, key).Scan(&id, &email, &fullName, &username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusOK, reply) // same answer: unknown, blocked or already active
+		return
+	}
+	if err != nil {
+		serverError(w, err, "load user")
+		return
+	}
+	limited, err := activationLimited(ctx, tx, id)
+	if err != nil {
+		serverError(w, err, "activation limits")
+		return
+	}
+	if limited {
+		_ = tx.Rollback(ctx)
+		s.audit(ctx, id, "auth.activation_limited", id, nil, s.clientIP(r))
+		writeJSON(w, http.StatusOK, reply)
+		return
+	}
+	token, err := s.newActivation(ctx, tx, id, email, s.clientIP(r))
+	if err != nil {
+		serverError(w, err, "save activation")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		serverError(w, err, "commit")
+		return
+	}
+	s.audit(ctx, id, "auth.activation_sent", id, map[string]string{"by": "member"}, s.clientIP(r))
+	name := ""
+	if username != nil {
+		name = *username
+	}
+	s.sendActivationEmail(id, email, fullName, name, token)
+	writeJSON(w, http.StatusOK, reply)
+}
+
+// ---------- POST /api/admin/users/{id}/activation ----------
+
+// handleAdminResendActivation emails a member a new activation link.
+func (s *Server) handleAdminResendActivation(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if !s.mail.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "email isn't set up on the server, so activation links can't be sent")
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		serverError(w, err, "begin tx")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var email, fullName, status string
+	var username *string
+	var verified bool
+	err = tx.QueryRow(ctx, `SELECT email, full_name, username, status, email_verified FROM users WHERE id = $1 FOR NO KEY UPDATE`, id).
+		Scan(&email, &fullName, &username, &status, &verified)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err != nil {
+		serverError(w, err, "load user")
+		return
+	}
+	if verified {
+		writeError(w, http.StatusBadRequest, "this account is already activated")
+		return
+	}
+	if status != "active" {
+		writeError(w, http.StatusBadRequest, "this account is blocked; unblock it first")
+		return
+	}
+	limited, err := activationLimited(ctx, tx, id)
+	if err != nil {
+		serverError(w, err, "activation limits")
+		return
+	}
+	if limited {
+		writeError(w, http.StatusTooManyRequests, "an activation link was sent very recently; please wait a minute and try again")
+		return
+	}
+	token, err := s.newActivation(ctx, tx, id, email, s.clientIP(r))
+	if err != nil {
+		serverError(w, err, "save activation")
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		serverError(w, err, "commit")
+		return
+	}
+	s.audit(ctx, currentUser(r).ID, "admin.activation_sent", id, nil, s.clientIP(r))
+	name := ""
+	if username != nil {
+		name = *username
+	}
+	s.sendActivationEmail(id, email, fullName, name, token)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "A new activation link was emailed to " + email + "."})
+}

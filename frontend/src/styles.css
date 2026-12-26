@@ -962,3 +962,8 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 .coin-switch a { color: var(--accent); font-weight: 600; }
 .coin-amt.legacy { opacity: .85; }
 @media (max-width: 640px) { .coin-switch { flex-direction: column; gap: .5rem; } }
+
+/* Email activation */
+.activation-help { margin: -4px 0 12px; }
+.activation-note { margin-bottom: 12px; }
+td .badge + .badge { margin-left: 6px; }

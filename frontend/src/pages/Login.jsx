@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { api } from '../api.js';
 import GoogleButton from '../components/GoogleButton.jsx';
 import { isNativeApp } from '../platform.js';
 import ThemeToggle from '../components/ThemeToggle.jsx';
@@ -15,6 +16,8 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(params.get('error') || '');
   const [busy, setBusy] = useState(false);
+  const [notActive, setNotActive] = useState(false); // right password, account not activated yet
+  const [resend, setResend] = useState({ busy: false, msg: '' });
 
   useEffect(() => {
     if (params.get('error')) setError(params.get('error'));
@@ -25,14 +28,27 @@ export default function Login() {
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotActive(false);
+    setResend({ busy: false, msg: '' });
     setBusy(true);
     try {
       await login(identifier, password);
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
       setError(err.message);
+      setNotActive(err.data?.code === 'email_not_verified');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const resendLink = async () => {
+    setResend({ busy: true, msg: '' });
+    try {
+      const d = await api('/auth/activation/resend', { method: 'POST', body: { login: identifier.trim() } });
+      setResend({ busy: false, msg: d.message });
+    } catch (err) {
+      setResend({ busy: false, msg: err.message });
     }
   };
 
@@ -45,7 +61,18 @@ export default function Login() {
         {!isNativeApp && <p className="small"><Link to="/welcome">← About Make A Deal</Link></p>}
         <h1>Welcome back</h1>
         <p className="muted">Sign in to your Make A Deal account</p>
-        {error && <div className="alert error">{error}</div>}
+        {error && <div className="alert error">{error.charAt(0).toUpperCase() + error.slice(1)}</div>}
+        {notActive && (
+          <div className="activation-help">
+            {resend.msg
+              ? <div className="alert info">{resend.msg}</div>
+              : (
+                <button type="button" className="btn block" disabled={resend.busy} onClick={resendLink}>
+                  {resend.busy ? 'Sending…' : 'Send a new activation link'}
+                </button>
+              )}
+          </div>
+        )}
 
         <label>
           Username or email

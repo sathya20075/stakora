@@ -264,6 +264,69 @@ async function features(b) {
   const err = await p.$eval('.alert.error', (e) => e.textContent).catch(() => '');
   check('login: wrong password shows an error and stays on Login', err && p.url().includes('/login'), err);
   await ctx.close();
+
+  // Email activation: lt1 adds a member; the member can't sign in until they open the emailed link.
+  const apiCall = async (apiPath, token, body) => {
+    const r = await fetch(base + '/api' + apiPath, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Origin: base, ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return [r.status, await r.json().catch(() => ({}))];
+  };
+  const [, adm] = await apiCall('/auth/login', null, { login: 'loadtest-1@example.com', password: 'LoadTest-Passw0rd' });
+  const [, plc] = await apiCall('/me/placement?side=L', adm.access_token);
+  const actEmail = 'loadtest-81@example.com';
+  const actBefore = mailCount(actEmail);
+  const [actS] = await apiCall('/me/downline', adm.access_token, {
+    username: 'uiactive1', first_name: 'Meera', last_name: 'Iyer', email: actEmail, password: 'Welcome-pass-2026',
+    confirm_password: 'Welcome-pass-2026', date_of_birth: '1994-06-01', phone: '+919000081001', side: 'L',
+    confirm_placement: true, expected_parent_id: plc.parent_id,
+  });
+  check('activation: admin adds a member (201)', actS === 201, actS);
+  ({ ctx, p } = await newSession(b, null, 1440, 900, 'light'));
+  await p.goto(base + '/login', { waitUntil: 'networkidle0' });
+  let ai = await p.$$('form input');
+  await ai[0].type('uiactive1');
+  await ai[1].type('Welcome-pass-2026');
+  await p.click('form button.btn.primary');
+  await wait(1200);
+  let at = await bodyText(p);
+  check('activation: sign-in before activating explains why and stays on Login', /activate your account first/.test(at) && /lo\*\*\*@example\.com/.test(at) && p.url().includes('/login'), at.slice(0, 300));
+  check('activation: "Send a new activation link" button shown', await clickText(p, '.activation-help button', /Send a new activation link/));
+  await wait(1000);
+  at = await bodyText(p);
+  check('activation: resend shows the generic confirmation', /If that account is waiting for activation/.test(at), at.slice(0, 300));
+  await p.screenshot({ path: path.join(out, 'activation-1-login-1440.png') });
+  let actMail = null;
+  for (let i = 0; i < 40 && !actMail; i++) {
+    const txt = fs.existsSync(process.env.QA_MAILBOX) ? fs.readFileSync(process.env.QA_MAILBOX, 'utf8') : '';
+    const msgs = txt.split('=== MESSAGE to ').slice(1).filter((m) => m.startsWith('<' + actEmail + '>'));
+    if (msgs.length > actBefore) actMail = msgs[msgs.length - 1];
+    else await wait(250);
+  }
+  const actLink = actMail && (actMail.match(/http:\/\/localhost:5173\/activate\?token=[A-Za-z0-9_-]+/) || [])[0];
+  check('activation: email with the activation link arrived', Boolean(actLink), (actMail || '').slice(0, 200));
+  await p.goto(base + '/activate?token=not-a-real-token-1234567890', { waitUntil: 'networkidle0' });
+  await wait(800);
+  at = await bodyText(p);
+  check('activation: a bad link shows "not valid" with a way back to sign in', /Activation link not valid/.test(at) && /Go to sign in/.test(at), at.slice(0, 200));
+  if (actLink) {
+    await p.goto(actLink, { waitUntil: 'networkidle0' });
+    await wait(1000);
+    at = await bodyText(p);
+    check('activation: opening the link activates the account', /Account activated/.test(at) && /uiactive1/.test(at), at.slice(0, 200));
+    await p.screenshot({ path: path.join(out, 'activation-2-done-1440.png') });
+    await clickText(p, '.activate-card a', /Sign in/);
+    await wait(800);
+    ai = await p.$$('form input');
+    await ai[0].type('uiactive1');
+    await ai[1].type('Welcome-pass-2026');
+    await p.click('form button.btn.primary');
+    await wait(2000);
+    check('activation: member signs in after activating', !p.url().includes('/login'), p.url());
+  }
+  await ctx.close();
 }
 
 // The newest 6-digit code emailed to addr (fake mailbox from run_ui.py).

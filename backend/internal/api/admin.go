@@ -58,6 +58,7 @@ type adminUserRow struct {
 	Role         string    `db:"role" json:"role"`
 	Status       string    `db:"status" json:"status"`
 	GoogleLinked bool      `db:"google_linked" json:"google_linked"`
+	Activated    bool      `db:"email_verified" json:"email_verified"`
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 }
 
@@ -75,7 +76,7 @@ func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 	pattern := "%" + escapeLike(q) + "%"
 
 	list, err := queryList[adminUserRow](ctx, s.db, `
-		SELECT id::text AS id, crypto_id, username, email, full_name, role, status, google_sub IS NOT NULL AS google_linked, created_at
+		SELECT id::text AS id, crypto_id, username, email, full_name, role, status, google_sub IS NOT NULL AS google_linked, email_verified, created_at
 		FROM users WHERE ($1 = '' OR email ILIKE $2 OR full_name ILIKE $2 OR username ILIKE $2 OR crypto_id ILIKE $2)
 		ORDER BY created_at DESC LIMIT $3 OFFSET $4`, q, pattern, limit, offset)
 	if err != nil {

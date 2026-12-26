@@ -1,5 +1,5 @@
 """First and last name: Add user, Profile update, /me."""
-import json, urllib.request, urllib.error
+import json, os, subprocess, urllib.request, urllib.error
 
 BASE = "http://localhost:8092/api"
 results = []
@@ -57,6 +57,11 @@ check("must contain a letter", s == 400 and "letter" in d.get("error", ""), (s, 
 
 s, d = add(first_name="  Priya  ", last_name="D'Souza-Rao")
 check("add user with names -> 201/200", s in (200, 201), (s, d))
+# Activation is tested in activation.py; here the new member is activated directly.
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+subprocess.run(["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "xcrypto", "-d", "xcrypto", "-tAc",
+                "UPDATE users SET email_verified = true WHERE username = 'priya007'"], cwd=REPO, capture_output=True,
+               stdin=subprocess.DEVNULL, check=True)
 t = login("priya007", "Welcome-pass-2026")
 s, me2 = call("/me", t)
 check("new user's names saved (trimmed)", me2.get("first_name") == "Priya" and me2.get("last_name") == "D'Souza-Rao", me2)

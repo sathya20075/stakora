@@ -105,6 +105,7 @@ SUITES = {
     "roles": (5, ROLE(2) + ROLE(3), SA1, ["main", REPO], "roles.py"),
     "roles-handover": (None, "", {"SUPER_ADMIN_EMAIL": "loadtest-5@example.com"}, ["handover", REPO], "roles.py"),
     "forgot": (2, USERNAMES, SMTP, [MAILBOX], "forgot.py"),
+    "activation": (2, ROLE(1), SMTP, [MAILBOX], "activation.py"),
     "no-govid": (2, ROLE(2), {}, [], "no_govid.py"),
     "names": (2, ROLE(1) + "UPDATE users SET first_name='Load', last_name='Tester', full_name='Load Tester' WHERE email='loadtest-1@example.com';"
                  "UPDATE users SET username='david' WHERE email='loadtest-2@example.com';", {}, [], "names.py"),
@@ -131,7 +132,7 @@ def run(name):
         reset(users)
     if setup:
         sql(setup)
-    if name in ("forgot", "transfer"):
+    if name in ("forgot", "transfer", "activation"):
         if os.path.exists(MAILBOX):
             os.remove(MAILBOX)
         extra = subprocess.Popen([PY, os.path.join(HERE, "fake_smtp.py"), "2526", MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
