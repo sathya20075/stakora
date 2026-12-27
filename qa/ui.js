@@ -20,7 +20,7 @@ const check = (name, ok, extra = '') => {
 const ADMIN_TABS = ['Operations', 'Transactions', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
 const PAGES = {
   public: ['/welcome', '/login', '/forgot-password'],
-  member: ['/', '/deposit', '/staking', '/team', '/chat', '/chat?with=lt2', '/profile', '/summary', '/summary?view=matching'],
+  member: ['/', '/deposit', '/staking', '/team', '/chat', '/chat?with=lt2', '/chat?with=~trades', '/profile', '/summary', '/summary?view=matching'],
   admin: ['/', ...ADMIN_TABS.map((t) => `/admin?tab=${encodeURIComponent(t)}`), '/team/add'],
   superadmin: ['/admin?tab=Operations', '/admin?tab=Deposits', '/admin?tab=Users', '/chat'],
 };
@@ -651,6 +651,71 @@ async function passwordEye(b) {
 
 // Awaiting approval: lt4 places stakes, lt2 (admin) approves and rejects them;
 // the count and the list follow the number actually waiting.
+// Buy & Sell inside Chat: lt3 posts, lt4 and lt1 accept in their own private
+// chats, lt2 ignores.
+async function trades(b) {
+  const buyer = await newSession(b, 'member', 1440, 900, 'light');
+  const p = buyer.p;
+  const go = async (page) => { await page.goto(base + '/chat', { waitUntil: 'networkidle0' }); await wait(500); };
+  const text = (page) => page.$eval('.chat-thread', (e) => e.textContent);
+  const badge = (page) => page.evaluate(() => [...document.querySelectorAll('.chat-item.channel')].find((e) => /Buy & Sell/.test(e.textContent))?.querySelector('.unread-badge')?.textContent || '');
+  const openTrades = async (page) => { await clickText(page, '.chat-item.channel', /Buy & Sell/); await wait(800); };
+  await go(p);
+  await openTrades(p);
+  await clickText(p, '.trades button', /^I want to buy$/);
+  await wait(200);
+  const inputs = await p.$$('.trade-form input');
+  await inputs[0].type('5');
+  await inputs[1].type('59.5');
+  check('trades: the form shows the total', /\$297\.50/.test(await p.$eval('.trade-form', (e) => e.textContent)));
+  await clickText(p, '.trade-form button', /^Post request$/);
+  await wait(900);
+  let t = await text(p);
+  check('trades: the request is posted under My requests', /My requests/.test(t) && /5 SOL at \$59\.50 each/.test(t) && /Nobody has accepted yet/.test(t), t);
+
+  const seller = await newSession(b, 'waiting', 390, 844, 'dark');
+  await go(seller.p);
+  check('trades: another member gets a notification badge', (await badge(seller.p)) === '1', await badge(seller.p));
+  await openTrades(seller.p);
+  t = await text(seller.p);
+  check('trades: the member sees the request with Accept and Ignore', /Buying/.test(t) && /@lt3/.test(t) && /Accept/.test(t) && /Ignore/.test(t), t);
+  const issues = await layoutIssues(seller.p);
+  const wide = await seller.p.$$eval('.trades *', (els) => els.filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length);
+  check('trades: fits a phone', !issues.length && !wide, JSON.stringify([issues, wide]));
+  await seller.p.screenshot({ path: path.join(out, 'trades-phone.png') });
+  await clickText(seller.p, '.trades button', /^Accept$/);
+  await wait(1200);
+  t = await text(seller.p);
+  check('trades: accepting opens the private chat', /with=lt3/.test(seller.p.url()) && /I accept your buy request: 5 SOL at 59\.5 USDT/.test(t), seller.p.url() + t);
+
+  const second = await newSession(b, 'superadmin', 1440, 900, 'light');
+  await go(second.p);
+  await openTrades(second.p);
+  await clickText(second.p, '.trades button', /^Accept$/);
+  await wait(1200);
+  const third = await newSession(b, 'admin', 1440, 900, 'light');
+  await go(third.p);
+  await openTrades(third.p);
+  await clickText(third.p, '.trades button', /^Ignore$/);
+  await wait(900);
+  check('trades: ignoring hides the request', /No open requests right now/.test(await text(third.p)));
+
+  await go(p);
+  const list = await p.$eval('.chat-list', (e) => e.textContent);
+  check('trades: the buyer has a separate chat with each member', /@lt4/.test(list) && /@lt1/.test(list), list);
+  await openTrades(p);
+  t = await text(p);
+  check('trades: the buyer sees who accepted', /Accepted by 2/.test(t) && /Chat @lt4/.test(t) && /Chat @lt1/.test(t), t);
+  await p.screenshot({ path: path.join(out, 'trades-desktop.png') });
+  await clickText(p, '.trades button', /^Close request$/);
+  await wait(900);
+  t = await text(p);
+  check('trades: the buyer can close the request', /closed/.test(t) && !/Close request/.test(t), t);
+  const errors = [buyer, seller, second, third].flatMap((x) => x.p.qaErrors);
+  check('trades: no script or API errors', !errors.length, errors.join(' | '));
+  for (const x of [buyer, seller, second, third]) await x.ctx.close();
+}
+
 async function awaiting(b) {
   const call = async (apiPath, token, body) => {
     const r = await fetch(base + '/api' + apiPath, {
@@ -766,7 +831,7 @@ async function withdrawalRules(b) {
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, assistant, logoutButton, sweep]) {
+    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, trades, assistant, logoutButton, sweep]) {
       if (!only.length || only.includes(part.name)) await part(b);
     }
   } finally {

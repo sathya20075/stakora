@@ -220,6 +220,18 @@ Each payout covers what was newly matched since the last one. Business that isn'
     a: `**Never share** your password, transaction password, email codes, recovery phrase or private keys, with anyone. Admins will never ask for them. If someone does, report the message in [Chat](/chat).`,
   },
   {
+    id: 'buy-sell', cat: 'Account & security', pages: ['/chat'],
+    q: 'How do I buy or sell coins with other members?',
+    tags: 'buy sell trade offer request price accept ignore deal market',
+    a: `Open [Chat](/chat) and choose **Buy & Sell**. Post a request with the number of coins and your price; every member is notified.
+
+- **Accept** opens a private chat with the member who posted. Several members can accept, each in a separate chat.
+- **Ignore** hides the request from your list.
+- **Close request** when you're done. It closes by itself after 7 days.
+
+Make A Deal doesn't hold coins or payments for these deals, and a coin transfer can't be undone. Only deal with someone you trust.`,
+  },
+  {
     id: 'chat', cat: 'Account & security', pages: ['/chat'],
     q: 'How do I contact an admin?',
     tags: 'contact support help admin message chat talk report',

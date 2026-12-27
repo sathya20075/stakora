@@ -4,9 +4,11 @@ import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import ChatImage from '../components/ChatImage.jsx';
 import { prepareScreenshot } from '../components/DepositProof.jsx';
+import Trades from '../components/Trades.jsx';
 import { isSuperAdmin, roleLabel } from '../roles.js';
 
 const CHANNEL = 'announcements';
+const TRADES = '~trades'; // not a possible username
 const THREAD_POLL_MS = 5000;
 const LIST_POLL_MS = 15000;
 const MAX_CHARS = 1000;
@@ -69,7 +71,7 @@ export default function Chat() {
       <div className="page-head">
         <div>
           <h1>Chat</h1>
-          <p className="muted">Message other members by username, and read Make A Deal announcements.</p>
+          <p className="muted">Message other members by username, buy and sell coins, and read Make A Deal announcements.</p>
         </div>
       </div>
       {!user.username && <div className="alert error">Set a username in your profile to use chat.</div>}
@@ -90,6 +92,15 @@ export default function Chat() {
               <span className="chat-item-last">Official news for all members</span>
             </span>
             {summary.unread_announcements > 0 && <span className="unread-badge">{summary.unread_announcements}</span>}
+          </button>
+
+          <button type="button" className={`chat-item channel ${active === TRADES ? 'active' : ''}`} onClick={() => open(TRADES)}>
+            <span className="chat-avatar channel" aria-hidden="true">🤝</span>
+            <span className="chat-item-main">
+              <span className="chat-item-name">Buy &amp; Sell</span>
+              <span className="chat-item-last">Offers from members</span>
+            </span>
+            {summary.new_trades > 0 && <span className="unread-badge">{summary.new_trades}</span>}
           </button>
 
           {conversations.length === 0 && <p className="muted small chat-empty">No conversations yet. Type a username above to start one.</p>}
@@ -115,7 +126,8 @@ export default function Chat() {
         <section className="card chat-thread" aria-label="Conversation">
           {!active && <div className="chat-placeholder muted">Choose a conversation, or type a username to start one.</div>}
           {active === CHANNEL && <Announcements canPost={isSuperAdmin(user)} onBack={() => open('')} onSeen={loadList} />}
-          {active && active !== CHANNEL && <Thread key={active} username={active} onBack={() => open('')} onSeen={loadList} />}
+          {active === TRADES && <Trades onBack={() => open('')} onSeen={loadList} onOpenChat={open} />}
+          {active && active !== CHANNEL && active !== TRADES && <Thread key={active} username={active} onBack={() => open('')} onSeen={loadList} />}
         </section>
       </div>
     </div>

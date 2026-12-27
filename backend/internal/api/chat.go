@@ -96,16 +96,20 @@ func beforeParam(w http.ResponseWriter, r *http.Request) (*time.Time, bool) {
 // handleChatSummary: unread counts for the sidebar badge.
 func (s *Server) handleChatSummary(w http.ResponseWriter, r *http.Request) {
 	me := currentUser(r).ID
-	var msgs, ann int
+	var msgs, ann, trades int
 	err := s.db.QueryRow(r.Context(), `
 		SELECT (SELECT count(*) FROM chat_messages WHERE recipient_id = $1 AND read_at IS NULL)::int,
 		       (SELECT count(*) FROM announcements a WHERE a.created_at >
-		            COALESCE((SELECT last_read_at FROM announcement_reads WHERE user_id = $1), '-infinity'))::int`, me).Scan(&msgs, &ann)
+		            COALESCE((SELECT last_read_at FROM announcement_reads WHERE user_id = $1), '-infinity'))::int,
+		       (SELECT count(*) FROM trade_requests t JOIN users u ON u.id = t.user_id AND u.status = 'active'
+		        WHERE t.user_id <> $1 AND `+tradeOpenSQL+`
+		          AND t.created_at > COALESCE((SELECT last_read_at FROM trade_reads WHERE user_id = $1), '-infinity')
+		          AND NOT EXISTS (SELECT 1 FROM trade_responses tr WHERE tr.trade_id = t.id AND tr.user_id = $1))::int`, me).Scan(&msgs, &ann, &trades)
 	if err != nil {
 		serverError(w, err, "chat summary")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"unread_messages": msgs, "unread_announcements": ann})
+	writeJSON(w, http.StatusOK, map[string]int{"unread_messages": msgs, "unread_announcements": ann, "new_trades": trades})
 }
 
 type conversationRow struct {

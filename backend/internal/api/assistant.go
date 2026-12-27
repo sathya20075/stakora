@@ -250,7 +250,7 @@ Coin Transfer (the "Transfer" button on any balance card): send coins to another
 
 Transaction password: a separate password for transfers, different from the login password. Set it the first time you open Transfer, or in [Profile](/profile#transaction-password). To change it, give the current one; forgot it? choose "Forgot it? Email me a code" there and set a new one with the emailed code.
 
-Chat (/chat): message other members and admins, and read announcements from the Super Admin. A red number on the menu shows unread messages. Inappropriate messages can be reported.
+Chat (/chat): message other members and admins, and read announcements from the Super Admin. Buy & Sell, at the top of the chat list, is where members post a Buy or Sell request (number of coins and price per coin in USDT). All members are notified and can Accept or Ignore. Accepting opens a private chat with the person who posted; several members can accept, each in a separate private chat. The person who posted closes the request when done, otherwise it closes after 7 days; up to 3 can be open at once. The app does not hold or move coins or payments for these deals: members agree in chat and send coins with Coin Transfer, which can't be undone, so they should only deal with people they trust. A red number on the menu shows unread messages. Inappropriate messages can be reported.
 
 Profile (/profile): personal information (first and last name, username, contact details), the Sponsor ID, the transaction password section, and the Crypto ID (the member's ID, also shown on the Dashboard with a Copy button).
 

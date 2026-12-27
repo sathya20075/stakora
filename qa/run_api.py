@@ -32,7 +32,7 @@ def reset(users):
         subprocess.run([LOADTEST, *mode], cwd=BACKEND, capture_output=True, stdin=subprocess.DEVNULL, check=True)
     # Seeded stakes are hundreds of days old; drop them so startup jobs don't pay rewards on them.
     sql("""DELETE FROM stakes WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');
-           DELETE FROM chat_messages; DELETE FROM chat_reports; DELETE FROM announcements;
+           DELETE FROM trade_requests; DELETE FROM trade_reads; DELETE FROM chat_messages; DELETE FROM chat_reports; DELETE FROM announcements;
            DELETE FROM matching_bonuses; DELETE FROM matching_runs; DELETE FROM matching_day_bonuses; DELETE FROM matching_day_runs;
            UPDATE app_settings SET value = jsonb_build_object('start_month',
                   to_char(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD'))
@@ -103,6 +103,7 @@ CLAUDE = {"ANTHROPIC_API_KEY": "test-key", "ANTHROPIC_BASE_URL": "http://127.0.0
 SUITES = {
     "deposits": (4, ROLE(1), {}, [], "deposits.py"),
     "chat": (4, USERNAMES + ROLE(2), SA1, [REPO], "chat.py"),
+    "trades": (5, USERNAMES + "UPDATE users SET username=NULL WHERE email='loadtest-5@example.com';", {}, [REPO], "trades.py"),
     "roles": (5, ROLE(2) + ROLE(3), SA1, ["main", REPO], "roles.py"),
     "roles-handover": (None, "", {"SUPER_ADMIN_EMAIL": "loadtest-5@example.com"}, ["handover", REPO], "roles.py"),
     "forgot": (2, USERNAMES, SMTP, [MAILBOX], "forgot.py"),

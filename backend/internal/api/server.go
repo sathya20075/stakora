@@ -300,6 +300,11 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("PUT /api/admin/deposits/settings", superAdmin(s.handleAdminUpdateDepositSettings)) // the central address
 	mux.Handle("GET /api/admin/audit-logs", admin(s.handleAdminAuditLogs))
 	// Internal chat: direct messages, reports, and the announcements channel.
+	mux.Handle("GET /api/trades", authed(s.handleTrades)) // Buy & Sell inside Chat
+	mux.Handle("POST /api/trades", authed(s.handleCreateTrade))
+	mux.Handle("POST /api/trades/{id}/accept", authed(s.handleAcceptTrade))
+	mux.Handle("POST /api/trades/{id}/ignore", authed(s.handleIgnoreTrade))
+	mux.Handle("POST /api/trades/{id}/close", authed(s.handleCloseTrade))
 	mux.Handle("GET /api/chat/summary", authed(s.handleChatSummary))
 	mux.Handle("GET /api/chat/conversations", authed(s.handleChatConversations))
 	mux.Handle("GET /api/chat/users/{username}/messages", authed(s.handleChatMessages))

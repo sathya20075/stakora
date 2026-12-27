@@ -84,11 +84,11 @@ export default function Layout() {
     return () => { live = false; clearInterval(t); };
   }, []);
 
-  // Unread chat messages and announcements, for the Chat badge.
+  // Unread chat messages, announcements and new Buy & Sell requests, for the Chat badge.
   useEffect(() => {
     let live = true;
     const load = () => api('/chat/summary')
-      .then((s) => live && setUnread(s.unread_messages + s.unread_announcements)).catch(() => {});
+      .then((s) => live && setUnread(s.unread_messages + s.unread_announcements + s.new_trades)).catch(() => {});
     load();
     const t = setInterval(load, 30000);
     return () => { live = false; clearInterval(t); };
