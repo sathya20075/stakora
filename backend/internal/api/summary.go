@@ -97,6 +97,8 @@ func (s *Server) handleMySummary(w http.ResponseWriter, r *http.Request) {
 		           WHEN l.kind = 'deposit_provided' THEN COALESCE(du.full_name, 'A team member')
 		           WHEN l.kind = 'referral_bonus' THEN COALESCE(ru.full_name, 'A team member')
 		           WHEN l.kind IN ('transfer_out', 'transfer_in') THEN COALESCE(NULLIF(btrim(COALESCE(tu.first_name, '') || ' ' || COALESCE(tu.last_name, '')), ''), tu.full_name, 'A member')
+		           WHEN l.kind = 'convert_out' THEN 'Earning Balance'
+		           WHEN l.kind = 'convert_in' THEN 'Exchange Balance'
 		           WHEN l.kind = 'chain_deposit' THEN 'Exchange (on-chain)'
 		           WHEN l.kind IN ('stake_lock', 'stake_refund', 'stake_release') THEN 'Staking' || COALESCE(' · ' || sp.name, '')
 		           WHEN l.kind = 'stake_reward' THEN 'Staking reward' || COALESCE(' · ' || sp.name, '')

@@ -116,6 +116,10 @@ SUITES = {
     "summary": (4, "", {}, [], "summary.py"),
     "business": (7, BUSINESS, {}, [], "business.py"),
     "flows": (4, "", {}, [], "flows.py"),
+    "convert": (3, ROLE(2) + "INSERT INTO wallets (user_id, asset, balance, earning_balance, returns_balance)"
+                   " SELECT id, 'SOL', 1000, 200, 50 FROM users WHERE email LIKE 'loadtest-%'"
+                   " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000, earning_balance = 200, returns_balance = 50;",
+                SA1, [REPO], "convert.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
     "transfer-nomail": (3, USERNAMES, {}, ["nomail"], "transfer.py"),
     "transfer-badmail": (3, TRANSFER, dict(SMTP, SMTP_PORT="2599"), ["badmail"], "transfer.py"),

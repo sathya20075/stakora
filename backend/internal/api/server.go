@@ -238,6 +238,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/transfers/recipients", authed(s.handleTransferRecipients))     // auto-suggest members by name
 	mux.Handle("POST /api/transfers/otp", limited(authed(s.handleTransferOTP).ServeHTTP)) // emails a code for this transfer
 	mux.Handle("POST /api/transfers", limited(authed(s.handleCreateTransfer).ServeHTTP))
+	mux.Handle("POST /api/me/convert-to-earning", superAdmin(s.handleConvertToEarning)) // own Exchange -> Earning Balance
 	mux.Handle("POST /api/me/txn-password", limited(authed(s.handleSetTxnPassword).ServeHTTP))
 	mux.Handle("POST /api/me/txn-password/otp", limited(authed(s.handleTxnPasswordOTP).ServeHTTP))
 

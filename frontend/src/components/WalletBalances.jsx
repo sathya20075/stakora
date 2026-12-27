@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CoinAmount } from './Logo.jsx';
 import TransferDialog from './TransferDialog.jsx';
+import ConvertDialog from './ConvertDialog.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { isSuperAdmin } from '../roles.js';
 
 // The three balances of a wallet.
 export const BUCKETS = {
@@ -12,8 +15,10 @@ export const BUCKETS = {
 
 export const bucketLabel = (b) => BUCKETS[b]?.label || BUCKETS.exchange.label;
 
-// onTransferred: called after a Coin Transfer, to reload the balances.
+// onTransferred: called after a Coin Transfer or a conversion, to reload the balances.
 export default function WalletBalances({ wallet, showDeposit = true, onTransferred }) {
+  const { user } = useAuth();
+  const [converting, setConverting] = useState(false); // Exchange -> Earning, Super Admin only
   const [transferFrom, setTransferFrom] = useState(null); // the balance a transfer is opened from
   const values = {
     exchange: wallet.exchange_balance ?? wallet.balance ?? '0',
@@ -35,11 +40,13 @@ export default function WalletBalances({ wallet, showDeposit = true, onTransferr
             <span className="row bal-actions">
               <Link to={`/summary?view=${key}`} className="btn small ghost">View summary</Link>
               <button type="button" className="btn small" aria-label={`Transfer from ${b.label}`} onClick={() => setTransferFrom(key)}>Transfer</button>
+              {key === 'exchange' && isSuperAdmin(user) && <button type="button" className="btn small" onClick={() => setConverting(true)}>Convert to Earning</button>}
               {key === 'exchange' && showDeposit && <Link to="/deposit" className="btn small primary">Deposit</Link>}
             </span>
           </div>
         </div>
       ))}
+      {converting && <ConvertDialog exchange={values.exchange} earning={values.earning} onClose={() => setConverting(false)} onDone={onTransferred} />}
       {transferFrom && <TransferDialog bucket={transferFrom} onClose={() => setTransferFrom(null)} onDone={onTransferred} />}
     </section>
   );
