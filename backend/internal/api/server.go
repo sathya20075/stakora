@@ -287,6 +287,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/withdrawals/{id}/paid", admin(s.handleAdminWithdrawalPaid))
 	mux.Handle("POST /api/admin/withdrawals/{id}/reject", admin(s.handleAdminWithdrawalReject))
 	// Operations dashboard: stake requests waiting for approval.
+	mux.Handle("GET /api/admin/approvals", admin(s.handleAdminApprovals)) // live badge: what waits for approval
 	mux.Handle("GET /api/admin/operations/summary", admin(s.handleAdminOpsSummary))
 	mux.Handle("GET /api/admin/stake-requests", admin(s.handleAdminListStakeRequests))
 	mux.Handle("POST /api/admin/stake-requests/{id}/approve", admin(s.handleAdminApproveStake))

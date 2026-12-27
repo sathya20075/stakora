@@ -267,9 +267,9 @@ Make A Deal doesn't hold coins or payments for these deals, and a coin transfer 
   },
   {
     id: 'a-ops', cat: 'Admin', admin: true, pages: ['/admin'],
-    q: 'Where do I approve stakes and early withdrawals?',
-    tags: 'approve stake request emergency principal early withdrawal operations',
-    a: `In [Operations](/admin?tab=Operations): stake requests to approve or reject, and early withdrawals.`,
+    q: 'Where do I approve deposits, stakes and early withdrawals?',
+    tags: 'pending badge number count notification approve deposit stake request emergency principal early withdrawal operations',
+    a: `In [Operations](/admin?tab=Operations): deposit requests, stake requests and early withdrawals to approve or reject. The number next to **Operations** in the menu shows how many are waiting, and updates by itself every few seconds.`,
   },
   {
     id: 'a-adduser', cat: 'Admin', admin: true, pages: ['/team/add', '/admin'],

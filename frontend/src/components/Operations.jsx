@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin, fmtDay, rateLabel } from '../coin.js';
+import { refreshApprovals, useApprovals } from '../approvals.js';
+import PendingBadge from './PendingBadge.jsx';
 
 const FILTERS = [
   ['pending', 'Pending'],
@@ -19,7 +21,7 @@ function ago(date) {
 }
 
 // Operational dashboard for admins: the queue of stake requests from users,
-// with approve / reject. Refreshes every 30 seconds.
+// with approve / reject. Refreshes as soon as a request arrives or is decided.
 export default function Operations() {
   const [filter, setFilter] = useState('pending');
   const [q, setQ] = useState('');
@@ -31,6 +33,7 @@ export default function Operations() {
   const [busyId, setBusyId] = useState('');
   const [rejecting, setRejecting] = useState({ id: '', reason: '' });
   const [lastLoaded, setLastLoaded] = useState(null);
+  const waiting = useApprovals();
 
   const load = useCallback(() => {
     setError('');
@@ -50,7 +53,7 @@ export default function Operations() {
     load();
     const t = setInterval(load, REFRESH_MS);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, waiting.keys.stakes]);
 
   const who = (r) => `@${r.username || r.email}`;
 
@@ -66,6 +69,7 @@ export default function Operations() {
     } finally {
       setBusyId('');
       load();
+      refreshApprovals();
     }
   };
 
@@ -81,6 +85,7 @@ export default function Operations() {
     } finally {
       setBusyId('');
       load();
+      refreshApprovals();
     }
   };
 
@@ -100,7 +105,7 @@ export default function Operations() {
 
       <section className="card ops">
         <div className="row spread wrap">
-          <h2>Stake requests</h2>
+          <h2>Stake requests <PendingBadge n={waiting.stakes} /></h2>
           <div className="row wrap">
             <span className="muted small">{lastLoaded ? `Updated ${lastLoaded.toLocaleTimeString()}` : ''}</span>
             <button className="btn small" onClick={load}>Refresh</button>

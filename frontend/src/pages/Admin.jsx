@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
+import { useApprovals } from '../approvals.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import PendingBadge from '../components/PendingBadge.jsx';
 import Operations from '../components/Operations.jsx';
 import DepositRequests from '../components/DepositRequests.jsx';
 import WithdrawalRequests from '../components/WithdrawalRequests.jsx';
@@ -26,6 +28,7 @@ export default function Admin() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.includes(params.get('tab')) ? params.get('tab') : TABS[0];
   const setTab = (t) => setParams({ tab: t });
+  const waiting = useApprovals();
   return (
     <>
       <div className="page-head">
@@ -36,7 +39,7 @@ export default function Admin() {
       </div>
       <div className="tabs admin-tabs">
         {TABS.map((t) => (
-          <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{t}</button>
+          <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{t}{t === 'Operations' && <> <PendingBadge n={waiting.total} /></>}</button>
         ))}
       </div>
       {tab === 'Operations' && <><DepositRequests /><WithdrawalRequests /><Operations /></>}

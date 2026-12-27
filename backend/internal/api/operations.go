@@ -49,6 +49,29 @@ func (s *Server) handleAdminOpsSummary(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleAdminApprovals: GET /api/admin/approvals
+// How many deposits, stakes and early withdrawals wait for an admin's decision,
+// for the live badge (polled every few seconds). A queue's key changes whenever
+// a request arrives in it or leaves it.
+func (s *Server) handleAdminApprovals(w http.ResponseWriter, r *http.Request) {
+	var n [3]int
+	var keys [3]string
+	err := s.db.QueryRow(r.Context(), `
+		SELECT d.n, d.k, s.n, s.k, w.n, w.k
+		FROM (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) AS k FROM deposits WHERE status = 'pending' AND asset = $1) d,
+		     (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) AS k FROM stakes WHERE status = 'pending' AND asset = $1) s,
+		     (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) AS k FROM stake_withdrawals WHERE status = 'pending') w`, coinSymbol).
+		Scan(&n[0], &keys[0], &n[1], &keys[1], &n[2], &keys[2])
+	if err != nil {
+		serverError(w, err, "pending approvals")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deposits": n[0], "stakes": n[1], "withdrawals": n[2], "total": n[0] + n[1] + n[2],
+		"keys": map[string]string{"deposits": keys[0], "stakes": keys[1], "withdrawals": keys[2]},
+	})
+}
+
 type stakeRequestRow struct {
 	ID              string     `db:"id" json:"id"`
 	Status          string     `db:"status" json:"status"`

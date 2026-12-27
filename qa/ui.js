@@ -662,6 +662,78 @@ async function passwordEye(b) {
 
 // Awaiting approval: lt4 places stakes, lt2 (admin) approves and rejects them;
 // the count and the list follow the number actually waiting.
+// Live approvals badge: requests arrive and are decided while the admin's page
+// stays open; the numbers change without reloading.
+async function approvals(b) {
+  const call = async (apiPath, token, body) => {
+    const r = await fetch(base + '/api' + apiPath, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Origin: base, ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return r.json().catch(() => ({}));
+  };
+  const token = async (n) => (await call('/auth/login', null, { login: `loadtest-${n}@example.com`, password: PW })).access_token;
+  const [admin, member] = [await token(2), await token(4)];
+  const me = await call('/me', member);
+  await call(`/admin/users/${me.id}/balance`, admin, { amount: '1000', direction: 'credit', note: 'QA approvals badge' });
+  const plan = (await call('/plans', member)).find((x) => x.name === 'Plan A');
+  const stake = () => call('/stakes', member, { plan_id: plan.id, amount: '10' });
+  const start = (await call('/admin/approvals', admin)).total;
+
+  const { ctx, p } = await newSession(b, 'admin', 1440, 900, 'light');
+  p.on('dialog', (d) => d.accept());
+  await p.goto(base + '/admin?tab=Operations', { waitUntil: 'networkidle0' });
+  await wait(700);
+  const read = () => p.evaluate(() => {
+    const num = (e) => Number(e?.textContent || 0);
+    const card = [...document.querySelectorAll('.card.ops')].find((c) => /^Stake requests/.test(c.querySelector('h2').textContent));
+    return {
+      menu: num([...document.querySelectorAll('.side-nav a')].find((a) => /^Operations/.test(a.textContent))?.querySelector('.nav-badge')),
+      stakes: num(card.querySelector('h2 .pending-badge')),
+      rows: [...card.querySelectorAll('tbody button')].filter((x) => x.textContent === 'Approve').length,
+    };
+  });
+  const until = async (total) => {
+    const t0 = Date.now();
+    let s = await read();
+    while (Date.now() - t0 < 9000 && (s.menu !== total || s.rows !== s.stakes)) { await wait(200); s = await read(); }
+    return { ...s, ms: Date.now() - t0 };
+  };
+  let s = await read();
+  check('approvals: badge starts at the number waiting (none at 0)', s.menu === start && s.stakes === s.rows, JSON.stringify([start, s]));
+  await stake();
+  s = await until(start + 1);
+  check('approvals: a new request adds 1 without reloading, and appears in the table', s.menu === start + 1 && s.rows === s.stakes, JSON.stringify([start, s]));
+  await stake();
+  await stake();
+  s = await until(start + 3);
+  check('approvals: three requests add 3', s.menu === start + 3 && s.rows === s.stakes, JSON.stringify([start, s]));
+  await p.screenshot({ path: path.join(out, 'approvals-1440.png'), fullPage: true });
+  await clickText(p, '.card.ops tbody button', /^Approve$/);
+  s = await until(start + 2);
+  check('approvals: approving takes 1 off right away', s.menu === start + 2 && s.ms < 3000, JSON.stringify([start, s]));
+  await clickText(p, '.card.ops tbody button', /^Reject$/);
+  await p.type('.reject-box input', 'QA reject');
+  await clickText(p, '.reject-box button', /^Confirm reject$/);
+  s = await until(start + 1);
+  check('approvals: rejecting takes 1 off right away', s.menu === start + 1 && s.ms < 3000, JSON.stringify([start, s]));
+  await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await wait(500);
+  const issues = [...(await layoutIssues(p)), ...p.qaErrors];
+  check('approvals: no layout, script or API problems', !issues.length, issues.join(' | '));
+  await p.screenshot({ path: path.join(out, 'approvals-390.png') });
+  await ctx.close();
+
+  const m = await newSession(b, 'member', 1440, 900, 'light');
+  let asked = false;
+  m.p.on('request', (r) => { if (/admin\/approvals/.test(r.url())) asked = true; });
+  await m.p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(500);
+  check('approvals: members have no approvals badge or request', !asked && !m.p.qaErrors.length, m.p.qaErrors.join(' | '));
+  await m.ctx.close();
+}
+
 // Reports (admin) and history downloads (member): the files are really saved
 // and read back.
 async function reports(b) {
@@ -695,11 +767,15 @@ async function reports(b) {
     const { ctx, p } = await newSession(b, 'admin', w, h, theme);
     await p.goto(base + '/admin?tab=Reports', { waitUntil: 'networkidle0' });
     await wait(600);
-    for (const [name, re] of [['Day-wise', /\d\d \w{3,4} \d{4}/], ['Month-wise', /[A-Z][a-z]+ \d{4}/], ['Year-wise', /^\d{4}$/]]) {
+    for (const [name, re] of [['Day-wise', /\d\d \w{3,4} \d{4}/], ['Month-wise', /^[A-Z][a-z]+ \d{4}$/], ['Year-wise', /^\d{4}$/]]) {
       await clickText(p, '.tabs.pills button', new RegExp(`^${name}$`));
-      await wait(700);
-      const cell = await p.$eval('.report-table tbody td', (e) => e.textContent).catch(() => '');
-      check(`reports ${w}px: ${name} report`, re.test(cell), cell);
+      const t0 = Date.now();
+      let cell = '';
+      while (Date.now() - t0 < 8000 && !re.test(cell)) {
+        await wait(100);
+        cell = await p.$eval('.report-table tbody td', (e) => e.textContent).catch(() => '');
+      }
+      check(`reports ${w}px: ${name} report (${Date.now() - t0} ms)`, re.test(cell), cell);
     }
     const head = await p.$eval('.report-table thead', (e) => e.textContent);
     check(`reports ${w}px: all three balances`, /Exchange Balance/.test(head) && /Earning Balance/.test(head) && /Monthly Returns/.test(head), head);
@@ -935,7 +1011,7 @@ async function withdrawalRules(b) {
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, reports, businessUsd, trades, assistant, logoutButton, sweep]) {
+    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, reports, businessUsd, trades, approvals, assistant, logoutButton, sweep]) {
       if (!only.length || only.includes(part.name)) await part(b);
     }
   } finally {

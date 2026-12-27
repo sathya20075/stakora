@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useApprovals } from '../approvals.js';
+import PendingBadge from './PendingBadge.jsx';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, fmtPrice } from '../coin.js';
@@ -72,6 +74,7 @@ export default function Layout() {
   const [price, setPrice] = useState(null);
   const [unread, setUnread] = useState(0);
   const isAdmin = hasAdmin(user);
+  const waiting = useApprovals(isAdmin); // deposits, stakes and withdrawals to approve
 
   // Close the mobile menu after navigating.
   useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
@@ -132,6 +135,7 @@ export default function Layout() {
                 <Link key={t.tab} to={`/admin?tab=${encodeURIComponent(t.tab)}`}
                   className={currentTab === t.tab ? 'active' : ''} aria-current={currentTab === t.tab ? 'page' : undefined}>
                   <Icon name={t.icon} />{t.tab}
+                  {t.tab === 'Operations' && <PendingBadge n={waiting.total} className="nav-badge" />}
                 </Link>
               ))}
               <NavLink to="/team/add"><Icon name="add" />Add user</NavLink>

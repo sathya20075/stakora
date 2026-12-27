@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin } from '../coin.js';
+import { refreshApprovals, useApprovals } from '../approvals.js';
+import PendingBadge from './PendingBadge.jsx';
 import { ProofButton } from './DepositProof.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { isSuperAdmin } from '../roles.js';
@@ -31,6 +33,7 @@ export default function DepositRequests() {
   const [approving, setApproving] = useState({ id: '', amount: '' });
   const [rejecting, setRejecting] = useState({ id: '', reason: '' });
   const [showSettings, setShowSettings] = useState(false);
+  const waiting = useApprovals();
   const { user } = useAuth();
   const canEditSettings = isSuperAdmin(user); // the central address: Super Admin only
   const c = COIN.symbol;
@@ -49,7 +52,7 @@ export default function DepositRequests() {
     load();
     const t = setInterval(load, REFRESH_MS);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, waiting.keys.deposits]);
 
   const who = (r) => `@${r.username || r.email}`;
 
@@ -66,6 +69,7 @@ export default function DepositRequests() {
     } finally {
       setBusyId('');
       load();
+      refreshApprovals();
     }
   };
 
@@ -78,7 +82,7 @@ export default function DepositRequests() {
   return (
     <section className="card ops">
       <div className="row spread wrap">
-        <h2>Deposit requests</h2>
+        <h2>Deposit requests <PendingBadge n={waiting.deposits} /></h2>
         <div className="row wrap">
           {info && <span className="muted small">{info.pending_count} pending · {fmtCoin(info.pending_amount)} {c} · {fmtCoin(info.approved_total)} {c} credited all time</span>}
           {canEditSettings && <button className="btn small" onClick={() => setShowSettings((v) => !v)}>{showSettings ? 'Hide settings' : 'Deposit settings'}</button>}

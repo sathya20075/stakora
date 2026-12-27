@@ -117,6 +117,7 @@ SUITES = {
                    "UPDATE users SET username='david009' WHERE email='loadtest-4@example.com';", {}, [], "suggest.py"),
     "sponsor": (4, "", {}, [], "sponsor.py"),
     "summary": (4, "", {}, [], "summary.py"),
+    "approvals": (4, USERNAMES + ROLE(2) + "DELETE FROM deposits; DELETE FROM stake_withdrawals;", SA1, [REPO], "approvals.py"),
     "reports": (4, USERNAMES + ROLE(2), SA1, [REPO], "reports.py"),
     "business": (7, BUSINESS, {}, [REPO], "business.py"),
     "flows": (4, "", {}, [], "flows.py"),

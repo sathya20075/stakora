@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, fmtCoin, fmtUsd } from '../coin.js';
+import { refreshApprovals, useApprovals } from '../approvals.js';
+import PendingBadge from './PendingBadge.jsx';
 
 const FILTERS = [['pending', 'To approve'], ['approved', 'To send'], ['paid', 'Sent'], ['rejected', 'Declined'], ['all', 'All']];
 const STATUS = { pending: 'To approve', approved: 'Approved · to send', paid: 'Sent', rejected: 'Declined', cancelled: 'Cancelled by user' };
@@ -26,7 +28,8 @@ export default function WithdrawalRequests() {
     const p = new URLSearchParams({ status: filter, q: query });
     api(`/admin/withdrawals?${p}`).then((l) => { setList(l); setError(''); }).catch((e) => setError(e.message));
   }, [filter, query]);
-  useEffect(() => { load(); }, [load]);
+  const waiting = useApprovals();
+  useEffect(() => { load(); }, [load, waiting.keys.withdrawals]);
 
   const act = async (id, mode = open?.mode) => {
     setBusy(true);
@@ -41,6 +44,7 @@ export default function WithdrawalRequests() {
       setError(e.message);
     } finally {
       setBusy(false);
+      refreshApprovals();
     }
   };
 
@@ -49,7 +53,7 @@ export default function WithdrawalRequests() {
   return (
     <section className="card">
       <div className="row spread">
-        <h2>Early withdrawals</h2>
+        <h2>Early withdrawals <PendingBadge n={waiting.withdrawals} /></h2>
         <div className="tabs pills">
           {FILTERS.map(([key, label]) => (
             <button key={key} type="button" className={`tab ${filter === key ? 'active' : ''}`} onClick={() => setFilter(key)}>{label}</button>
