@@ -167,7 +167,7 @@ export default function TransferDialog({ bucket = 'exchange', onClose, onDone })
                   : `Available in ${from}: ${fmtCoin(balance)} ${c}`}
           </span>
         </label>
-        <RecipientPicker value={recipient} onChange={setRecipient} />
+        <RecipientPicker bucket={bucket} value={recipient} onChange={setRecipient} />
         <label>
           Transaction password
           <PasswordInput autoComplete="off" value={txnPw} onChange={(e) => setTxnPw(e.target.value)} />

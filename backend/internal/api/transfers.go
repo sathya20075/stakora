@@ -20,7 +20,8 @@ import (
 //
 // A member sends BDX from one of their three balances (Exchange, Earning or
 // Monthly Returns) to another active member; the coins arrive in the same
-// balance of the receiver.
+// balance of the receiver. Exchange and Monthly Returns coins can go to anyone;
+// Earning coins only to the sender's own downline (either leg, any level).
 // Two checks guard every transfer:
 //
 //   - the transaction password: separate from the login password, set by the
@@ -47,6 +48,7 @@ const (
 	transferMinAmount = "0.01"
 	otpPurposeTx      = "transfer"
 	otpPurposeTxnPw   = "txn_password"
+	notDownlineMsg    = "Earning Balance coins can only be sent to members in your own team, below you on the left or right"
 	otpBadCodeMsg     = "that code is wrong or has expired; request a new one"
 	otpEmailOffMsg    = "email codes aren't available yet, so transfers are switched off; please contact your admin"
 	txnNotSetMsg      = "set your transaction password first (Profile → Transaction password)"
@@ -225,8 +227,9 @@ type transferRecipient struct {
 	Name     string `json:"name"`
 }
 
-// handleTransferRecipients: GET /api/transfers/recipients?q=  (2+ characters)
+// handleTransferRecipients: GET /api/transfers/recipients?q=&bucket=  (2+ characters)
 // Active members (not the caller) whose username or name matches; at most 8.
+// For the Earning Balance, only members of the caller's downline.
 func (s *Server) handleTransferRecipients(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r.URL.Query().Get("q")), "@")))
 	if utf8.RuneCountInString(q) < 2 {
@@ -237,10 +240,19 @@ func (s *Server) handleTransferRecipients(w http.ResponseWriter, r *http.Request
 		q = q[:50]
 	}
 	like := escapeLike(q)
-	list, err := queryList[transferRecipient](r.Context(), s.db, `
+	with, only := "", ""
+	if r.URL.Query().Get("bucket") == bucketEarning {
+		with = `WITH RECURSIVE down AS (
+			SELECT id FROM users WHERE placement_parent_id = $1
+			UNION ALL
+			SELECT u.id FROM users u JOIN down ON u.placement_parent_id = down.id
+		)`
+		only = ` AND u.id IN (SELECT id FROM down)`
+	}
+	list, err := queryList[transferRecipient](r.Context(), s.db, with+`
 		SELECT u.username, `+memberName("u")+` AS name
 		FROM users u
-		WHERE u.status = 'active' AND u.username IS NOT NULL AND u.id <> $1
+		WHERE u.status = 'active' AND u.username IS NOT NULL AND u.id <> $1`+only+`
 		  AND (u.username LIKE $2 || '%'
 		       OR lower(COALESCE(u.first_name, '')) LIKE $2 || '%'
 		       OR lower(COALESCE(u.last_name, '')) LIKE $2 || '%'
@@ -301,6 +313,15 @@ func (s *Server) prepareTransfer(ctx context.Context, q dbtx, senderID string, r
 	}
 	if rc.ID == senderID {
 		return nil, "", "you can't transfer coins to yourself", nil
+	}
+	if req.Bucket == bucketEarning {
+		below, err := inBinarySubtree(ctx, q, senderID, rc.ID)
+		if err != nil {
+			return nil, "", "", err
+		}
+		if !below {
+			return nil, "", notDownlineMsg, nil
+		}
 	}
 	var norm string
 	if err := q.QueryRow(ctx, `SELECT $1::numeric::text`, amount).Scan(&norm); err != nil {

@@ -120,6 +120,14 @@ Older stakes keep the terms they started with, shown on the stake's card.`,
 A transfer can't be undone, so check the member before you confirm.`,
   },
   {
+    id: 'transfer-who', cat: 'Transfer', pages: ['/'],
+    q: 'Who can I send coins to?',
+    tags: 'anyone team downline cross-team earning exchange left right upline not found member missing allowed',
+    a: `It depends on the balance:
+- **Exchange Balance** and **Monthly Returns**: any active member, in any team.
+- **Earning Balance**: only your own team, meaning members below you on the left or right, at any level. You can't send Earning coins to your upline or to other teams.`,
+  },
+  {
     id: 'transfer-bucket', cat: 'Transfer', pages: ['/'],
     q: 'Which balance does the receiver get the coins in?',
     tags: 'receiver destination wallet same balance arrives',

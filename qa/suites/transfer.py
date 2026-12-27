@@ -380,6 +380,38 @@ check("wallets: receiver's history shows which balance", [t["bucket"] for t in d
 s, d = call("/me/summary?view=earning", token=t2)
 check("wallets: receiver's Earning summary lists the transfer", s == 200 and "transfer_in" in json.dumps(d), (s, str(d)[:200]))
 
+# ---- Earning coins go only to the downline; Exchange and Monthly Returns to anyone ----
+def names_for(token, bucket):
+    return sorted(r["username"] for r in call(f"/transfers/recipients?q=lt&bucket={bucket}", token=token)[1]["recipients"])
+
+
+def ask(token, user, to, bucket):
+    sql(f"UPDATE email_otps SET created_at = created_at - interval '2 hours' WHERE user_id = (SELECT id FROM users WHERE username = '{user}')")
+    return call("/transfers/otp", {"to_username": to, "amount": "1", "bucket": bucket}, token)
+
+
+sql("UPDATE wallets SET balance = balance + 5, earning_balance = earning_balance + 5, returns_balance = returns_balance + 5"
+    " WHERE user_id IN (SELECT id FROM users WHERE username IN ('lt1', 'lt2'))")
+sql("UPDATE users SET txn_password_hash = (SELECT txn_password_hash FROM users WHERE username = 'lt1'), txn_failed = 0, txn_locked_until = NULL WHERE username = 'lt2'")
+check("downline: Earning search lists the whole team below, both levels, not blocked or outside", names_for(t1, "earning") == ["lt2", "lt3"], names_for(t1, "earning"))
+check("downline: Exchange and Returns searches list everyone active", names_for(t1, "exchange") == names_for(t1, "returns") == ["lt2", "lt3", "lt5"], names_for(t1, "exchange"))
+check("downline: lt2's Earning search leaves out the upline", names_for(t2, "earning") == ["lt3"], names_for(t2, "earning"))
+s, d = ask(t1, "lt1", "lt3", "earning"); check("downline: Earning to the second level allowed", s == 200, (s, d))
+s, d = ask(t1, "lt1", "lt5", "earning"); check("downline: Earning to another team refused", s == 400 and "own team" in err(d), (s, d))
+s, d = ask(t2, "lt2", "lt1", "earning"); check("downline: Earning to the upline refused", s == 400 and "own team" in err(d), (s, d))
+s, d = ask(t2, "lt2", "lt1", "exchange"); check("cross-team: Exchange to the upline allowed", s == 200, (s, d))
+s, d = ask(t1, "lt1", "lt5", "returns"); check("cross-team: Monthly Returns to another team allowed", s == 200, (s, d))
+# The rule holds on the final step too, even with a valid code.
+before = bkt("lt1", "earning_balance")
+sql("UPDATE email_otps SET created_at = created_at - interval '2 hours' WHERE user_id = (SELECT id FROM users WHERE username = 'lt1')")
+c, _ = get_code(t1, "lt1", E1, "lt3", "1", "earning")
+sql("UPDATE users SET placement_parent_id = NULL, placement_side = NULL WHERE username = 'lt3'")
+s, d = call("/transfers", {"to_username": "lt3", "amount": "1", "bucket": "earning", "txn_password": PIN, "code": c}, t1)
+check("downline: submitting is refused too, nothing moves", s == 400 and "own team" in err(d) and bkt("lt1", "earning_balance") == before, (s, d))
+sql("UPDATE users SET placement_parent_id = (SELECT id FROM users WHERE username = 'lt2'), placement_side = 'R' WHERE username = 'lt3'")
+s, d = call("/transfers", {"to_username": "lt3", "amount": "1", "bucket": "earning", "txn_password": PIN, "code": c}, t1)
+check("downline: the same code works for a team member", s == 201 and bkt("lt3", "earning_balance") == "1", (s, d))
+
 check("coins conserved overall (no coins created or lost by transfers)",
       sql("SELECT COALESCE(sum(amount), 0) = 0 FROM ledger WHERE kind LIKE 'transfer_%'") == "t")
 

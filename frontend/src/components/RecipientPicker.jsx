@@ -3,7 +3,9 @@ import { api } from '../api.js';
 
 // "User to transfer": type 2+ letters of a name or username and pick a member
 // from the list. value is { username, name } once picked, else null.
-export default function RecipientPicker({ value, onChange }) {
+// Earning coins can go only to the member's own team, so only they are listed.
+export default function RecipientPicker({ bucket, value, onChange }) {
+  const teamOnly = bucket === 'earning';
   const id = useId();
   const [q, setQ] = useState('');
   const [list, setList] = useState([]);
@@ -21,13 +23,13 @@ export default function RecipientPicker({ value, onChange }) {
     let live = true;
     setLoading(true);
     const t = setTimeout(() => {
-      api(`/transfers/recipients?q=${encodeURIComponent(term)}`)
+      api(`/transfers/recipients?q=${encodeURIComponent(term)}&bucket=${bucket}`)
         .then((d) => { if (live) { setList(d.recipients); setActive(0); setOpen(true); } })
         .catch(() => { if (live) setList([]); })
         .finally(() => { if (live) setLoading(false); });
     }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [q, value]);
+  }, [q, value, bucket]);
 
   const pick = (r) => {
     onChange(r);
@@ -93,10 +95,11 @@ export default function RecipientPicker({ value, onChange }) {
               <span><strong>{r.name}</strong> <span className="muted">@{r.username}</span></span>
             </li>
           ))}
-          {!loading && list.length === 0 && <li className="muted empty">No member matches “{term}”</li>}
+          {!loading && list.length === 0 && <li className="muted empty">{teamOnly ? 'No member of your team' : 'No member'} matches “{term}”</li>}
           {loading && list.length === 0 && <li className="muted empty">Searching…</li>}
         </ul>
       )}
+      {teamOnly && <span className="muted small">Earning Balance coins can only be sent to your own team: members below you on the left or right.</span>}
       {term.length < 2 && <span className="muted small">Type at least 2 letters, then pick the member from the list.</span>}
     </label>
   );

@@ -85,7 +85,8 @@ MAILBOX = os.path.join(TEMP, "qa-mailbox.txt")
 SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600"}
 
 # Coin Transfer: lt1 has 1000 SOL, lt2 is Asha Rao, lt4 is blocked, lt5 is an admin.
-TRANSFER = (USERNAMES + ROLE(5)
+# Team: lt1 > lt2 (left) > lt3 (right); lt4 is right of lt1; lt5 is outside it.
+TRANSFER = (USERNAMES + ROLE(5) + place(2, 1, "L") + place(3, 2, "R") + place(4, 1, "R")
             + "UPDATE users SET first_name='Asha', last_name='Rao', full_name='Asha Rao' WHERE email='loadtest-2@example.com';"
             + "UPDATE users SET status='blocked' WHERE email='loadtest-4@example.com';"
             + "DELETE FROM coin_transfers; DELETE FROM email_otps;"

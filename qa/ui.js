@@ -424,6 +424,17 @@ async function transfer(b) {
   await wait(800);
   const card = await p.$eval('.bal-card .big', (e) => e.textContent.replace(/\s+/g, ' '));
   check('transfer: Exchange Balance card updated to the balance after', Math.abs(Number(card.replace(/[^\d.]/g, '')) - Number(after)) < 0.0001, `${card} vs ${after}`);
+  // Earning coins: only the member's own team is offered. Asha has nobody below her.
+  await p.click('.bal-card button[aria-label="Transfer from Earning Balance"]');
+  await wait(800);
+  await p.type('.recipient-picker input', 'lt');
+  await wait(900);
+  const team = await p.$eval('.recipient-picker', (e) => e.textContent);
+  check('transfer: from Earning, members outside the team are not offered', /only be sent to your own team/.test(team) && /No member of your team matches/.test(team) && !/@lt/.test(team), team);
+  await p.screenshot({ path: path.join(out, 'transfer-7-earning-team-1440.png') });
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+  await wait(300);
   check('transfer: no script or API errors', p.qaErrors.length === 0, p.qaErrors.join(' | '));
 
   await p.goto(base + '/summary?view=exchange', { waitUntil: 'networkidle0' });
