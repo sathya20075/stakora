@@ -11,7 +11,7 @@ import (
 // came from (incoming) or went to (outgoing): another member's username where
 // there is one (team deposits, referral bonuses), otherwise the platform or
 // staking. Filterable by balance (or the matching bonus alone), direction and
-// date, with totals over everything that matches, not just the page shown.
+// date (India time), with totals over everything that matches, not just the page shown.
 // Totals count only the platform coin (SOL); older BDX entries are listed with
 // their own coin, and the 'coin_conversion' pair shows the switch from BDX.
 
@@ -32,57 +32,7 @@ type summaryRow struct {
 // (part of the Earning Balance) on its own.
 var summaryViews = map[string]bool{"all": true, bucketExchange: true, bucketEarning: true, bucketReturns: true, "matching": true}
 
-const summaryFrom = `
-	FROM ledger l
-	LEFT JOIN deposits d ON d.id = l.ref_id AND l.kind IN ('deposit', 'deposit_provided')
-	LEFT JOIN users dby ON dby.id = d.decided_by AND d.source = 'supervisor'
-	LEFT JOIN users du ON du.id = d.user_id
-	LEFT JOIN referral_bonuses rb ON rb.stake_id = l.ref_id AND l.kind = 'referral_bonus'
-	LEFT JOIN users ru ON ru.id = rb.referred_id
-	LEFT JOIN stakes st ON st.id = l.ref_id AND l.kind IN ('stake_lock', 'stake_refund', 'stake_release', 'stake_reward')
-	LEFT JOIN staking_plans sp ON sp.id = st.plan_id
-	LEFT JOIN coin_transfers ct ON ct.id = l.ref_id AND l.kind IN ('transfer_out', 'transfer_in')
-	LEFT JOIN users tu ON tu.id = CASE WHEN l.kind = 'transfer_out' THEN ct.receiver_id ELSE ct.sender_id END
-	WHERE l.user_id = $1
-	  AND ($2 = 'all' OR ($2 = 'matching' AND l.kind = 'matching_bonus') OR l.bucket = $2)
-	  AND ($3 = 'all' OR ($3 = 'in' AND l.amount > 0) OR ($3 = 'out' AND l.amount < 0))
-	  AND ($4::date IS NULL OR l.created_at >= $4::date)
-	  AND ($5::date IS NULL OR l.created_at < $5::date + 1)`
-
-func (s *Server) handleMySummary(w http.ResponseWriter, r *http.Request) {
-	qs := r.URL.Query()
-	view := qs.Get("view")
-	if view == "" {
-		view = "all"
-	}
-	if !summaryViews[view] {
-		writeError(w, http.StatusBadRequest, "view must be all, exchange, earning, returns or matching")
-		return
-	}
-	dir := qs.Get("direction")
-	if dir == "" {
-		dir = "all"
-	}
-	if dir != "all" && dir != "in" && dir != "out" {
-		writeError(w, http.StatusBadRequest, "direction must be all, in or out")
-		return
-	}
-	var dates [2]*string
-	for i, k := range []string{"from", "to"} {
-		if v := qs.Get(k); v != "" {
-			if _, err := time.Parse("2006-01-02", v); err != nil {
-				writeError(w, http.StatusBadRequest, k+" must be a date like 2026-12-31")
-				return
-			}
-			dates[i] = &v
-		}
-	}
-	limit, offset := pagination(r)
-	ctx := r.Context()
-	args := []any{currentUser(r).ID, view, dir, dates[0], dates[1]}
-
-	list, err := queryList[summaryRow](ctx, s.db, `
-		SELECT l.id, l.created_at, l.kind, l.bucket, l.amount::text AS amount, l.asset, l.note,
+const summaryCols = `l.id, l.created_at, l.kind, l.bucket, l.amount::text AS amount, l.asset, l.note,
 		       CASE WHEN l.amount < 0 THEN 'out' ELSE 'in' END AS direction,
 		       CASE l.kind
 		           WHEN 'deposit' THEN dby.username
@@ -103,7 +53,55 @@ func (s *Server) handleMySummary(w http.ResponseWriter, r *http.Request) {
 		           WHEN l.kind IN ('stake_lock', 'stake_refund', 'stake_release') THEN 'Staking' || COALESCE(' · ' || sp.name, '')
 		           WHEN l.kind = 'stake_reward' THEN 'Staking reward' || COALESCE(' · ' || sp.name, '')
 		           ELSE 'Make A Deal'
-		       END AS party_label
+		       END AS party_label`
+
+const summaryJoins = `
+	FROM ledger l
+	LEFT JOIN deposits d ON d.id = l.ref_id AND l.kind IN ('deposit', 'deposit_provided')
+	LEFT JOIN users dby ON dby.id = d.decided_by AND d.source = 'supervisor'
+	LEFT JOIN users du ON du.id = d.user_id
+	LEFT JOIN referral_bonuses rb ON rb.stake_id = l.ref_id AND l.kind = 'referral_bonus'
+	LEFT JOIN users ru ON ru.id = rb.referred_id
+	LEFT JOIN stakes st ON st.id = l.ref_id AND l.kind IN ('stake_lock', 'stake_refund', 'stake_release', 'stake_reward')
+	LEFT JOIN staking_plans sp ON sp.id = st.plan_id
+	LEFT JOIN coin_transfers ct ON ct.id = l.ref_id AND l.kind IN ('transfer_out', 'transfer_in')
+	LEFT JOIN users tu ON tu.id = CASE WHEN l.kind = 'transfer_out' THEN ct.receiver_id ELSE ct.sender_id END`
+
+const summaryFrom = summaryJoins + `
+	WHERE l.user_id = $1
+	  AND ($2 = 'all' OR ($2 = 'matching' AND l.kind = 'matching_bonus') OR l.bucket = $2)
+	  AND ($3 = 'all' OR ($3 = 'in' AND l.amount > 0) OR ($3 = 'out' AND l.amount < 0))
+	  AND ($4::date IS NULL OR l.created_at >= $4::date::timestamp AT TIME ZONE 'Asia/Kolkata')
+	  AND ($5::date IS NULL OR l.created_at < ($5::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')`
+
+func (s *Server) handleMySummary(w http.ResponseWriter, r *http.Request) {
+	qs := r.URL.Query()
+	view := qs.Get("view")
+	if view == "" {
+		view = "all"
+	}
+	if !summaryViews[view] {
+		writeError(w, http.StatusBadRequest, "view must be all, exchange, earning, returns or matching")
+		return
+	}
+	dir := qs.Get("direction")
+	if dir == "" {
+		dir = "all"
+	}
+	if dir != "all" && dir != "in" && dir != "out" {
+		writeError(w, http.StatusBadRequest, "direction must be all, in or out")
+		return
+	}
+	dates, ok := dateRange(w, r)
+	if !ok {
+		return
+	}
+	limit, offset := exportPagination(r)
+	ctx := r.Context()
+	args := []any{currentUser(r).ID, view, dir, dates[0], dates[1]}
+
+	list, err := queryList[summaryRow](ctx, s.db, `
+		SELECT `+summaryCols+`
 		`+summaryFrom+`
 		ORDER BY l.id DESC LIMIT $6 OFFSET $7`, append(args, limit, offset)...)
 	if err != nil {

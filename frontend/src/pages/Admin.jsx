@@ -8,6 +8,7 @@ import WithdrawalRequests from '../components/WithdrawalRequests.jsx';
 import DepositRegister from '../components/DepositRegister.jsx';
 import ChainDepositsAdmin from '../components/ChainDepositsAdmin.jsx';
 import TransactionLog from '../components/TransactionLog.jsx';
+import Reports from '../components/Reports.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import TeamBonus from '../components/TeamBonus.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
@@ -40,6 +41,7 @@ export default function Admin() {
       </div>
       {tab === 'Operations' && <><DepositRequests /><WithdrawalRequests /><Operations /></>}
       {tab === 'Transactions' && <TransactionLog />}
+      {tab === 'Reports' && <Reports />}
       {tab === 'Deposits' && <><ChainDepositsAdmin /><DepositRegister /></>}
       {tab === 'Overview' && <Overview />}
       {tab === 'Earnings bonus' && <EarningsBonusAdmin />}

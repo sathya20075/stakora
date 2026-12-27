@@ -34,8 +34,8 @@ Each card has **View summary** (the full history) and **Transfer**.`,
   {
     id: 'history', cat: 'Balances', pages: ['/', '/summary'],
     q: 'Where can I see all my transactions?',
-    tags: 'history statement summary ledger record movements view summary',
-    a: `Open [View Summary](/summary), or press **View summary** on any balance card. It lists every movement, who it came from or went to, with filters and totals. You can also jump straight to the [Exchange](/summary?view=exchange), [Earning](/summary?view=earning) or [Monthly Returns](/summary?view=returns) history.`,
+    tags: 'download csv excel export report history statement summary ledger record movements view summary',
+    a: `Open [View Summary](/summary), or press **View summary** on any balance card. It lists every movement, who it came from or went to, with filters and totals. **Download CSV** or **Download Excel** saves everything that matches your filters. You can also jump straight to the [Exchange](/summary?view=exchange), [Earning](/summary?view=earning) or [Monthly Returns](/summary?view=returns) history.`,
   },
 
   // ---------- Deposit ----------
@@ -288,6 +288,12 @@ Make A Deal doesn't hold coins or payments for these deals, and a coin transfer 
     q: 'How do I find a transaction?',
     tags: 'find search transaction export filter log',
     a: `[Transactions](/admin?tab=Transactions) lists every deposit, credit, withdrawal and member transfer, with filters and export.`,
+  },
+  {
+    id: 'a-reports', cat: 'Admin', admin: true, pages: ['/admin'],
+    q: 'How do I get a daily, monthly or yearly report?',
+    tags: 'report day month year wise download csv excel export totals exchange earning monthly returns',
+    a: `Open [Reports](/admin?tab=Reports) and choose **Day-wise**, **Month-wise** or **Year-wise**. It adds up the coins in and out of the Exchange Balance, Earning Balance and Monthly Returns. Filter by balance, dates or one member, and press **View** on a line to see its transactions. Both the report and the transactions can be downloaded as CSV or Excel. Days are India time.`,
   },
   {
     id: 'a-super', cat: 'Admin', admin: true, pages: ['/admin'],

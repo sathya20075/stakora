@@ -53,6 +53,7 @@ const USER_LINKS = [
 export const ADMIN_TABS = [
   { tab: 'Operations', icon: 'ops' },
   { tab: 'Transactions', icon: 'tx' },
+  { tab: 'Reports', icon: 'chart' },
   { tab: 'Deposits', icon: 'inbox' },
   { tab: 'Overview', icon: 'chart' },
   { tab: 'Earnings bonus', icon: 'gift' },

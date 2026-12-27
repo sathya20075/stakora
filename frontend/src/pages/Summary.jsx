@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, fmtDate } from '../api.js';
 import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
 import { bucketLabel } from '../components/WalletBalances.jsx';
+import DownloadButtons from '../components/DownloadButtons.jsx';
+import { istStamp } from '../csv.js';
 import { KIND_LABELS } from '../ledger.js';
 import { COIN, addDec } from '../coin.js';
 
@@ -41,8 +43,8 @@ export default function Summary() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const query = (offset) => {
-    const q = new URLSearchParams({ view, direction, limit: String(PAGE), offset: String(offset) });
+  const query = (offset, limit = PAGE) => {
+    const q = new URLSearchParams({ view, direction, limit: String(limit), offset: String(offset) });
     if (dates.from) q.set('from', dates.from);
     if (dates.to) q.set('to', dates.to);
     return `/me/summary?${q}`;
@@ -66,6 +68,19 @@ export default function Summary() {
       .then((d) => setEntries([...entries, ...d.entries]))
       .catch((e) => setError(e.message))
       .finally(() => setBusy(false));
+  };
+
+  // Everything that matches the filters, not just the rows on screen.
+  const table = async () => {
+    const d = await api(query(0, 'all'));
+    if (d.count > d.entries.length) throw new Error(`There are ${d.count} movements here, too many for one file. Choose fewer dates.`);
+    return {
+      name: `makeadeal-${view === 'all' ? 'all-balances' : view}-history-${istStamp(new Date()).slice(0, 10)}`,
+      header: ['Date (India time)', 'Type', 'In / Out', 'From / To', 'Name', 'Balance', 'Amount', 'Coin', 'Note'],
+      rows: d.entries.map((e) => [istStamp(e.created_at), KIND_LABELS[e.kind] || e.kind, e.direction === 'out' ? 'Out' : 'In',
+        e.party_username ? `@${e.party_username}` : e.party_label, e.party_username ? e.party_label : '', bucketLabel(e.bucket), e.amount, e.asset, e.note]),
+      numeric: [6],
+    };
   };
 
   const pick = (k, v) => {
@@ -126,6 +141,7 @@ export default function Summary() {
           <label className="inline">From <input type="date" value={dates.from} max={dates.to || undefined} onChange={(e) => setDates({ ...dates, from: e.target.value })} /></label>
           <label className="inline">To <input type="date" value={dates.to} min={dates.from || undefined} onChange={(e) => setDates({ ...dates, to: e.target.value })} /></label>
           {(dates.from || dates.to) && <button type="button" className="btn ghost small" onClick={() => setDates({ from: '', to: '' })}>Clear dates</button>}
+          <DownloadButtons disabled={!data?.count} getTable={table} onError={setError} />
         </div>
 
         {error && <div className="alert error">{error}</div>}

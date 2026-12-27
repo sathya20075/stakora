@@ -17,7 +17,7 @@ const check = (name, ok, extra = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !extra ? '' : `  [${String(extra).slice(0, 300)}]`}`);
 };
 
-const ADMIN_TABS = ['Operations', 'Transactions', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
+const ADMIN_TABS = ['Operations', 'Transactions', 'Reports', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
 const PAGES = {
   public: ['/welcome', '/login', '/forgot-password'],
   member: ['/', '/deposit', '/staking', '/team', '/chat', '/chat?with=lt2', '/chat?with=~trades', '/profile', '/summary', '/summary?view=matching'],
@@ -662,6 +662,65 @@ async function passwordEye(b) {
 
 // Awaiting approval: lt4 places stakes, lt2 (admin) approves and rejects them;
 // the count and the list follow the number actually waiting.
+// Reports (admin) and history downloads (member): the files are really saved
+// and read back.
+async function reports(b) {
+  const dir = path.join(out, 'downloads');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const saved = async (ctx, p, sel, re, name) => {
+    const cdp = await b.target().createCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', browserContextId: ctx.id, downloadPath: dir });
+    await clickText(p, sel, re);
+    for (let i = 0; i < 40; i += 1) {
+      const f = fs.readdirSync(dir).find((x) => name.test(x));
+      if (f) return fs.readFileSync(path.join(dir, f));
+      await wait(150);
+    }
+    return Buffer.alloc(0);
+  };
+  const isXlsx = (buf) => buf.readUInt32LE?.(0) === 0x04034b50 && buf.includes('xl/worksheets/sheet1.xml');
+
+  const m = await newSession(b, 'member', 1440, 900, 'light');
+  await m.p.goto(base + '/summary', { waitUntil: 'networkidle0' });
+  await wait(600);
+  let csv = (await saved(m.ctx, m.p, '.download-btns button', /^Download CSV$/, /all-balances-history.*\.csv$/)).toString('utf8');
+  check('reports: member downloads their history as CSV', /"Date \(India time\)","Type"/.test(csv) && /1234\.56/.test(csv), csv.slice(0, 300));
+  let x = await saved(m.ctx, m.p, '.download-btns button', /^Download Excel$/, /all-balances-history.*\.xlsx$/);
+  check('reports: member downloads their history as Excel', isXlsx(x) && x.includes('<v>1234.56</v>'), x.length);
+  check('reports: member page has no errors', !m.p.qaErrors.length, m.p.qaErrors.join(' | '));
+  await m.ctx.close();
+
+  for (const [w, h, theme] of [[1440, 900, 'light'], [390, 844, 'dark']]) {
+    const { ctx, p } = await newSession(b, 'admin', w, h, theme);
+    await p.goto(base + '/admin?tab=Reports', { waitUntil: 'networkidle0' });
+    await wait(600);
+    for (const [name, re] of [['Day-wise', /\d\d \w{3,4} \d{4}/], ['Month-wise', /[A-Z][a-z]+ \d{4}/], ['Year-wise', /^\d{4}$/]]) {
+      await clickText(p, '.tabs.pills button', new RegExp(`^${name}$`));
+      await wait(700);
+      const cell = await p.$eval('.report-table tbody td', (e) => e.textContent).catch(() => '');
+      check(`reports ${w}px: ${name} report`, re.test(cell), cell);
+    }
+    const head = await p.$eval('.report-table thead', (e) => e.textContent);
+    check(`reports ${w}px: all three balances`, /Exchange Balance/.test(head) && /Earning Balance/.test(head) && /Monthly Returns/.test(head), head);
+    await p.screenshot({ path: path.join(out, `reports-${w}.png`), fullPage: true });
+    await clickText(p, '.report-table button', /^View \d+$/);
+    await wait(1200);
+    const rows = await p.$$eval('.report-entries tbody tr', (els) => els.length);
+    check(`reports ${w}px: View lists the transactions`, rows > 0, rows);
+    const issues = [...(await layoutIssues(p)), ...p.qaErrors];
+    check(`reports ${w}px: no layout, script or API problems`, !issues.length, issues.join(' | '));
+    await p.screenshot({ path: path.join(out, `reports-entries-${w}.png`) });
+    if (w > 600) {
+      csv = (await saved(ctx, p, '.card:not(.report-entries) .download-btns button', /^Download CSV$/, /report-year-wise\.csv$/)).toString('utf8');
+      check('reports: admin downloads the report as CSV', /"Year","Coin","Exchange Balance in"/.test(csv), csv.slice(0, 300));
+      x = await saved(ctx, p, '.report-entries .download-btns button', /^Download Excel$/, /transactions-.*\.xlsx$/);
+      check('reports: admin downloads the transactions as Excel', isXlsx(x) && x.includes('Asha Rao'), x.length);
+    }
+    await ctx.close();
+  }
+}
+
 // Left / Right business is shown in USD, never in coins. lt1 has lt3 on the
 // Left ($50 staked) and lt4 on the Right ($20).
 async function businessUsd(b) {
@@ -876,7 +935,7 @@ async function withdrawalRules(b) {
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, businessUsd, trades, assistant, logoutButton, sweep]) {
+    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, reports, businessUsd, trades, assistant, logoutButton, sweep]) {
       if (!only.length || only.includes(part.name)) await part(b);
     }
   } finally {

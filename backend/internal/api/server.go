@@ -28,7 +28,7 @@ type Server struct {
 	apiLimiter  *RateLimiter
 	wallet      *walletRPC // nil = on-chain deposits off
 	chain       chainState
-	mail        *mail.Sender // forgot-password emails; not Enabled() = off
+	mail        *mail.Sender   // forgot-password emails; not Enabled() = off
 	assistant   *helpAssistant // help chat; nil = off (no ANTHROPIC_API_KEY)
 }
 
@@ -204,9 +204,9 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/auth/login", limited(s.handleLogin))
 	mux.Handle("POST /api/auth/password/forgot", limited(s.handleForgotPassword)) // emails a 6-digit code
 	mux.Handle("POST /api/auth/password/reset", limited(s.handleResetPassword))
-	mux.Handle("POST /api/auth/activate", limited(s.handleActivate))                    // the link in the activation email
-	mux.Handle("POST /api/auth/activation/resend", limited(s.handleResendActivation))   // emails a new activation link
-	mux.HandleFunc("POST /api/auth/refresh", s.handleRefresh) // 256-bit random token; global limiter suffices
+	mux.Handle("POST /api/auth/activate", limited(s.handleActivate))                  // the link in the activation email
+	mux.Handle("POST /api/auth/activation/resend", limited(s.handleResendActivation)) // emails a new activation link
+	mux.HandleFunc("POST /api/auth/refresh", s.handleRefresh)                         // 256-bit random token; global limiter suffices
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/oauth/google/start", limited(s.handleGoogleStart))
 	mux.Handle("GET /api/auth/oauth/google/callback", limited(s.handleGoogleCallback))
@@ -225,12 +225,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/me/wallets", authed(s.handleMyWallets))
 	mux.Handle("GET /api/me/bonus", authed(s.handleMyBonus))
 	mux.Handle("GET /api/me/ledger", authed(s.handleMyLedger))
-	mux.Handle("GET /api/me/summary", authed(s.handleMySummary)) // View Summary: full history with From / To
-	mux.Handle("GET /api/me/coin-switch", authed(s.handleMyCoinSwitch)) // what the switch from BDX to SOL did to my coins
-	mux.Handle("GET /api/assistant", authed(s.handleAssistantStatus)) // help chat: is it switched on?
-	mux.Handle("POST /api/assistant", authed(s.handleAssistant))      // help chat: answer a question
-	mux.Handle("GET /api/transfers", authed(s.handleMyTransfers))                       // Coin Transfer: history + settings
-	mux.Handle("GET /api/transfers/recipients", authed(s.handleTransferRecipients))     // auto-suggest members by name
+	mux.Handle("GET /api/me/summary", authed(s.handleMySummary))                          // View Summary: full history with From / To
+	mux.Handle("GET /api/me/coin-switch", authed(s.handleMyCoinSwitch))                   // what the switch from BDX to SOL did to my coins
+	mux.Handle("GET /api/assistant", authed(s.handleAssistantStatus))                     // help chat: is it switched on?
+	mux.Handle("POST /api/assistant", authed(s.handleAssistant))                          // help chat: answer a question
+	mux.Handle("GET /api/transfers", authed(s.handleMyTransfers))                         // Coin Transfer: history + settings
+	mux.Handle("GET /api/transfers/recipients", authed(s.handleTransferRecipients))       // auto-suggest members by name
 	mux.Handle("POST /api/transfers/otp", limited(authed(s.handleTransferOTP).ServeHTTP)) // emails a code for this transfer
 	mux.Handle("POST /api/transfers", limited(authed(s.handleCreateTransfer).ServeHTTP))
 	mux.Handle("POST /api/me/convert-to-earning", superAdmin(s.handleConvertToEarning)) // own Exchange -> Earning Balance
@@ -276,10 +276,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/users/{id}/balance", admin(s.handleAdminAdjustBalance))
 	mux.Handle("POST /api/admin/users/{id}/activation", admin(s.handleAdminResendActivation)) // email a new activation link
 	mux.Handle("GET /api/admin/plans", admin(s.handleAdminListPlans))
-	mux.Handle("POST /api/admin/plans", superAdmin(s.handleAdminCreatePlan))   // admins can view plans; only the Super Admin changes them
+	mux.Handle("POST /api/admin/plans", superAdmin(s.handleAdminCreatePlan)) // admins can view plans; only the Super Admin changes them
 	mux.Handle("PUT /api/admin/plans/{id}", superAdmin(s.handleAdminUpdatePlan))
 	mux.Handle("GET /api/admin/stakes", admin(s.handleAdminListStakes))
 	mux.Handle("GET /api/admin/withdrawals", admin(s.handleAdminWithdrawals))
+	mux.Handle("GET /api/admin/reports", admin(s.handleAdminReport)) // per day, month or year and balance
+	mux.Handle("GET /api/admin/reports/entries", admin(s.handleAdminReportEntries))
 	mux.Handle("GET /api/admin/transactions", admin(s.handleAdminTransactions)) // every deposit and withdrawal
 	mux.Handle("POST /api/admin/withdrawals/{id}/approve", admin(s.handleAdminWithdrawalApprove))
 	mux.Handle("POST /api/admin/withdrawals/{id}/paid", admin(s.handleAdminWithdrawalPaid))
