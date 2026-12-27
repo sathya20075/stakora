@@ -78,7 +78,9 @@ type stakeRow struct {
 	RequestedAt       time.Time  `db:"requested_at" json:"requested_at"`
 	DecidedAt         *time.Time `db:"decided_at" json:"decided_at"`
 	RejectReason      *string    `db:"reject_reason" json:"reject_reason"`
-	// Emergency withdrawal (after the lock-in, before maturity).
+	WithdrawalTerms int       `db:"withdrawal_terms" json:"withdrawal_terms"` // 1 or 2, see withdrawals.go
+	MaturesAt       time.Time `db:"matures_at" json:"matures_at"`             // full principal from here (terms 2: before ends_at)
+	// Early withdrawal (after the lock-in, before maturity).
 	EmergencyFrom          time.Time  `db:"emergency_from" json:"emergency_from"`
 	EmergencyAvailable     bool       `db:"emergency_available" json:"emergency_available"`
 	WithdrawalStatus       *string    `db:"withdrawal_status" json:"withdrawal_status"` // pending | paid | rejected
@@ -105,10 +107,11 @@ const stakeCols = `s.id::text AS id, p.name AS plan_name, s.asset, s.amount::tex
 	CASE WHEN s.status = 'active' AND m.months < s.tenure_months
 	     THEN s.started_at + make_interval(months => m.months + 1) END AS next_credit_at,
 	s.redeemed_at,
-	(s.status = 'active' AND s.ends_at <= now()) AS redeemable,
+	s.withdrawal_terms, ` + stakeMaturesSQL + ` AS matures_at,
+	(s.status = 'active' AND ` + stakeMaturesSQL + ` <= now()) AS redeemable,
 	s.requested_at, s.decided_at, s.reject_reason,
-	s.started_at + interval '` + emergencyLockInDaysSQL + ` days' AS emergency_from,
-	(s.status = 'active' AND now() >= s.started_at + interval '` + emergencyLockInDaysSQL + ` days' AND now() < s.ends_at
+	` + stakeEarlyFromSQL + ` AS emergency_from,
+	(s.status = 'active' AND now() >= ` + stakeEarlyFromSQL + ` AND now() < ` + stakeMaturesSQL + `
 	 AND wd.status IS DISTINCT FROM 'pending') AS emergency_available,
 	wd.status AS withdrawal_status, wd.net_amount::text AS withdrawal_net, wd.fee::text AS withdrawal_fee,
 	wd.tx_hash AS withdrawal_tx, wd.requested_at AS withdrawal_requested_at, wd.reject_reason AS withdrawal_reject_reason, wd.to_address AS withdrawal_address`
@@ -357,14 +360,15 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 	var stakeID string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO stakes (user_id, plan_id, asset, amount, rate_percent, rate_period, tenure_months,
-		                    monthly_reward, started_at, ends_at, status, requested_at, from_earning, usdt_amount, bdx_price, monthly_usd)
+		                    monthly_reward, started_at, ends_at, status, requested_at, from_earning, usdt_amount, bdx_price, monthly_usd, withdrawal_terms)
 		SELECT $1, p.id, p.asset, $3::numeric, p.rate_percent, p.rate_period, p.tenure_months,
 		       `+monthlyRewardExpr("$3::numeric", "p")+`,
 		       now(), now() + make_interval(months => p.tenure_months), -- provisional; reset on approval
 		       'pending', now(), $4::numeric, $5::numeric, $6::numeric,
-		       `+monthlyRewardExpr("$5::numeric", "p")+` -- the monthly reward in USD
+		       `+monthlyRewardExpr("$5::numeric", "p")+`, -- the monthly reward in USD
+		       $7
 		FROM staking_plans p WHERE p.id = $2
-		RETURNING id::text`, userID, req.PlanID, bdx, fromEarning, usdt, quote.Price).Scan(&stakeID)
+		RETURNING id::text`, userID, req.PlanID, bdx, fromEarning, usdt, quote.Price, termsCurrent).Scan(&stakeID)
 	if err != nil {
 		serverError(w, err, "insert stake")
 		return
@@ -391,8 +395,10 @@ func (s *Server) handleCreateStake(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, list[0])
 }
 
-// handleRedeemStake releases principal + every accumulated monthly reward once
-// the fixed end date has passed.
+// handleRedeemStake is the Maturity Withdrawal: the full principal goes back to
+// the Exchange Balance (every reward earned is in Monthly Returns already). It
+// is possible once the stake matures: after 12 months, or at the plan's end for
+// older stakes. A stake left alone keeps earning until its end date.
 func (s *Server) handleRedeemStake(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -409,14 +415,14 @@ func (s *Server) handleRedeemStake(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 
 	var asset, amount string
-	var endsAt time.Time
+	var maturesAt time.Time
 	var usdPriced bool
 	err = tx.QueryRow(ctx, `
-		SELECT asset, amount::text, ends_at, monthly_usd IS NOT NULL
-		FROM stakes
-		WHERE id = $1 AND user_id = $2 AND status = 'active'
+		SELECT s.asset, s.amount::text, `+stakeMaturesSQL+`, s.monthly_usd IS NOT NULL
+		FROM stakes s
+		WHERE s.id = $1 AND s.user_id = $2 AND s.status = 'active'
 		FOR UPDATE`, id, userID).
-		Scan(&asset, &amount, &endsAt, &usdPriced)
+		Scan(&asset, &amount, &maturesAt, &usdPriced)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "active stake not found")
 		return
@@ -425,8 +431,8 @@ func (s *Server) handleRedeemStake(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "load stake")
 		return
 	}
-	if time.Now().Before(endsAt) {
-		writeError(w, http.StatusBadRequest, "stake matures on "+endsAt.Format("02 Jan 2006")+"; it cannot be redeemed early")
+	if time.Now().Before(maturesAt) {
+		writeError(w, http.StatusBadRequest, "stake matures on "+maturesAt.Format("02 Jan 2006")+"; the full principal can't be withdrawn before that")
 		return
 	}
 

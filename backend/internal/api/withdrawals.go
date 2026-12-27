@@ -11,24 +11,43 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ---------- Emergency withdrawal ----------
+// ---------- Early withdrawal of a stake ----------
 //
-//  1. A stake is locked when approved.
-//  2. For the first 90 days (from approval) emergency withdrawal is disabled.
-//  3. After that the user can withdraw early.
-//  4. 1% of the BDX locked is deducted.
-//  5. The user reviews the amount and requests it, giving their BDX address.
+// The rules depend on the terms the stake was requested under (migration 038):
+//
+//	terms 2 (new stakes): "Principal Withdrawal". Not possible for the first 3
+//	months; from 3 to 12 months every monthly reward earned so far is deducted
+//	from the principal. From 12 months the full principal can be redeemed
+//	("Maturity Withdrawal", handleRedeemStake).
+//	terms 1 (older stakes): "emergency withdrawal". Not possible for 90 days,
+//	then 1% of the principal is deducted; full principal at the plan's end.
+//
+//  1. A stake is locked when approved; the periods count from approval.
+//  2. The user reviews the amount and requests it, giving their BDX address.
 //     The stake keeps running (and earning) while the request waits.
-//  6. An admin approves it: the stake ends there (months completed by then are
-//     paid and kept; no further months), or declines it (nothing changes).
-//  7. The admin sends the BDX from Make A Deal's offline wallet (the server's
+//  3. An admin approves it: the stake ends there (months completed by then are
+//     paid, and under terms 2 deducted too; no further months), or declines it
+//     (nothing changes).
+//  4. The admin sends the BDX from Make A Deal's offline wallet (the server's
 //     wallet is view-only and cannot send) and records the transaction hash.
 
 const (
-	emergencyLockInDays    = 90
-	emergencyLockInDaysSQL = "90" // same, for SQL text
-	emergencyFeePercent    = "1"
+	emergencyFeePercent = "1" // terms 1
+
+	termsCurrent = 2 // recorded on every new stake
+
+	// When a stake s can first be ended early, and when its full principal is free.
+	stakeEarlyFromSQL = `CASE WHEN s.withdrawal_terms = 2 THEN s.started_at + interval '3 months' ELSE s.started_at + interval '90 days' END`
+	stakeMaturesSQL   = `CASE WHEN s.withdrawal_terms = 2 THEN s.started_at + make_interval(months => LEAST(12, s.tenure_months)) ELSE s.ends_at END`
 )
+
+// earlyName is what an early withdrawal is called under the stake's terms.
+func earlyName(terms int) string {
+	if terms == 2 {
+		return "principal withdrawal"
+	}
+	return "emergency withdrawal"
+}
 
 // emergencyQuote is what an early withdrawal of a stake would return.
 type emergencyQuote struct {
@@ -37,6 +56,7 @@ type emergencyQuote struct {
 	Reason        string    `json:"reason,omitempty"` // why not eligible
 	AvailableFrom time.Time `json:"available_from"`   // end of the lock-in
 	EndsAt        time.Time `json:"ends_at"`          // maturity (normal redeem after this)
+	Terms         int       `json:"terms"`            // withdrawal rules of the stake: 1 or 2
 	Principal     string    `json:"principal"`        // BDX locked
 	FeePercent    string    `json:"fee_percent"`
 	Fee           string    `json:"fee"`        // BDX deducted
@@ -44,7 +64,7 @@ type emergencyQuote struct {
 	USDTAmount    *string   `json:"usdt_amount"`
 	FeeUSD        *string   `json:"fee_usd"`
 	NetUSD        *string   `json:"net_usd"`
-	RewardsPaid   string    `json:"rewards_paid"` // BDX already credited; kept by the user
+	RewardsPaid   string    `json:"rewards_paid"` // coins already credited; the user keeps them (terms 2: deducted from the principal)
 }
 
 // loadEmergencyQuote computes the quote for one of the user's stakes, locking it when q is a transaction.
@@ -55,42 +75,50 @@ func loadEmergencyQuote(ctx context.Context, q dbtx, stakeID, userID string, loc
 	}
 	var eq emergencyQuote
 	var status string
-	var startedAt time.Time
-	var requested bool
+	var requested, nothingLeft bool
 	err := q.QueryRow(ctx, `
-		SELECT s.id::text, s.status, s.started_at, s.ends_at, s.amount::text,
-		       ROUND(s.amount * $3::numeric / 100, 8)::text,
-		       (s.amount - ROUND(s.amount * $3::numeric / 100, 8))::text,
+		SELECT s.id::text, s.status, s.withdrawal_terms, `+stakeEarlyFromSQL+`, `+stakeMaturesSQL+`, s.amount::text,
+		       CASE WHEN s.withdrawal_terms = 2 THEN '0' ELSE $3::text END, f.fee::text, (s.amount - f.fee)::text, f.fee >= s.amount,
 		       s.usdt_amount::text,
-		       ROUND(s.usdt_amount * $3::numeric / 100, 2)::text,
-		       ROUND(s.usdt_amount - ROUND(s.usdt_amount * $3::numeric / 100, 2), 2)::text,
-		       COALESCE((SELECT SUM(r.bdx_amount) FROM stake_rewards r WHERE r.stake_id = s.id), 0)::text,
+		       -- The rewards were paid at different prices, so terms 2 are shown in coins only.
+		       CASE WHEN s.withdrawal_terms = 1 THEN ROUND(s.usdt_amount * $3::numeric / 100, 2) END::text,
+		       CASE WHEN s.withdrawal_terms = 1 THEN ROUND(s.usdt_amount - ROUND(s.usdt_amount * $3::numeric / 100, 2), 2) END::text,
+		       rw.paid::text,
 		       EXISTS (SELECT 1 FROM stake_withdrawals w WHERE w.stake_id = s.id AND w.status = 'pending')
-		FROM stakes s WHERE s.id = $1 AND s.user_id = $2`+forUpdate,
+		FROM stakes s
+		CROSS JOIN LATERAL (SELECT COALESCE(SUM(r.bdx_amount), 0) AS paid FROM stake_rewards r WHERE r.stake_id = s.id) rw
+		CROSS JOIN LATERAL (SELECT CASE WHEN s.withdrawal_terms = 2 THEN rw.paid ELSE ROUND(s.amount * $3::numeric / 100, 8) END AS fee) f
+		WHERE s.id = $1 AND s.user_id = $2`+forUpdate,
 		stakeID, userID, emergencyFeePercent).
-		Scan(&eq.StakeID, &status, &startedAt, &eq.EndsAt, &eq.Principal, &eq.Fee, &eq.NetAmount,
+		Scan(&eq.StakeID, &status, &eq.Terms, &eq.AvailableFrom, &eq.EndsAt, &eq.Principal, &eq.FeePercent, &eq.Fee, &eq.NetAmount, &nothingLeft,
 			&eq.USDTAmount, &eq.FeeUSD, &eq.NetUSD, &eq.RewardsPaid, &requested)
 	if err != nil {
 		return nil, "", err
 	}
-	eq.FeePercent = emergencyFeePercent
-	eq.AvailableFrom = startedAt.AddDate(0, 0, emergencyLockInDays)
 	now := time.Now()
+	name, lockIn := earlyName(eq.Terms), "90-day lock-in"
+	if eq.Terms == 2 {
+		lockIn = "first 3 months"
+	}
 	switch {
 	case status != "active":
 		eq.Reason = "only an active stake can be withdrawn"
 	case now.Before(eq.AvailableFrom):
-		eq.Reason = "emergency withdrawal is available from " + eq.AvailableFrom.Format("02 Jan 2006") +
-			" (after the 90-day lock-in)"
+		eq.Reason = name + " is available from " + eq.AvailableFrom.Format("02 Jan 2006") +
+			" (after the " + lockIn + ")"
 	case !now.Before(eq.EndsAt):
 		eq.Reason = "this stake has matured; redeem it instead (no deduction)"
 	case requested:
-		eq.Reason = "you have already requested an emergency withdrawal for this stake; it is waiting for an admin's approval"
+		eq.Reason = "you have already requested a withdrawal of this stake; it is waiting for an admin's approval"
+	case nothingLeft:
+		eq.Reason = nothingLeftMsg
 	default:
 		eq.Eligible = true
 	}
 	return &eq, status, nil
 }
+
+const nothingLeftMsg = "the rewards earned so far are as much as the principal, so nothing would be left to withdraw early; wait for maturity instead"
 
 // handleEmergencyQuote: GET /stakes/{id}/emergency-withdrawal.
 func (s *Server) handleEmergencyQuote(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +209,7 @@ func (s *Server) handleEmergencyWithdraw(w http.ResponseWriter, r *http.Request)
 		FROM stakes s WHERE s.id = $1
 		RETURNING id::text`, id, eq.Principal, eq.FeePercent, eq.Fee, eq.NetAmount, req.Address).Scan(&wid)
 	if isUniqueViolationOn(err, "stake_withdrawals_one_per_stake") {
-		writeError(w, http.StatusConflict, "this stake already has an emergency withdrawal request")
+		writeError(w, http.StatusConflict, "this stake already has a withdrawal request")
 		return
 	}
 	if err != nil {
@@ -208,7 +236,7 @@ func (s *Server) handleCancelEmergency(w http.ResponseWriter, r *http.Request) {
 		WHERE stake_id = $1 AND user_id = $2 AND status = 'pending'
 		RETURNING id::text`, id, currentUser(r).ID).Scan(&wid)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "no emergency withdrawal request is waiting for this stake")
+		writeError(w, http.StatusNotFound, "no withdrawal request is waiting for this stake")
 		return
 	}
 	if err != nil {
@@ -220,17 +248,20 @@ func (s *Server) handleCancelEmergency(w http.ResponseWriter, r *http.Request) {
 }
 
 // endStakeEarly pays the months completed so far and ends the stake as withdrawn.
+// Under terms 2 the deduction of withdrawal wid is worked out again, so a month
+// completed since the request is paid to the user and deducted as well.
 // It returns a user-facing reason (and no error) when the stake can't be ended.
-func endStakeEarly(ctx context.Context, tx pgx.Tx, stakeID string) (reason string, err error) {
+func endStakeEarly(ctx context.Context, tx pgx.Tx, stakeID, wid string) (reason string, err error) {
 	var status string
-	var endsAt time.Time
-	if err := tx.QueryRow(ctx, `SELECT status, ends_at FROM stakes WHERE id = $1 FOR UPDATE`, stakeID).Scan(&status, &endsAt); err != nil {
+	var terms int
+	var maturesAt time.Time
+	if err := tx.QueryRow(ctx, `SELECT s.status, s.withdrawal_terms, `+stakeMaturesSQL+` FROM stakes s WHERE s.id = $1 FOR UPDATE`, stakeID).Scan(&status, &terms, &maturesAt); err != nil {
 		return "", err
 	}
 	if status != "active" {
 		return "the stake is no longer active (" + status + ")", nil
 	}
-	if !time.Now().Before(endsAt) {
+	if !time.Now().Before(maturesAt) {
 		return "the stake has matured; decline this request so the user can redeem it without the deduction", nil
 	}
 	var quote *priceQuote
@@ -239,6 +270,18 @@ func endStakeEarly(ctx context.Context, tx pgx.Tx, stakeID string) (reason strin
 	}
 	if _, err := payStakeRewards(ctx, tx, stakeID, quote); err != nil {
 		return "", err
+	}
+	if terms == 2 {
+		tag, err := tx.Exec(ctx, `
+			UPDATE stake_withdrawals w SET fee = rw.paid, net_amount = w.principal - rw.paid
+			FROM (SELECT COALESCE(SUM(bdx_amount), 0) AS paid FROM stake_rewards WHERE stake_id = $2) rw
+			WHERE w.id = $1 AND rw.paid < w.principal`, wid, stakeID)
+		if err != nil {
+			return "", err
+		}
+		if tag.RowsAffected() == 0 {
+			return nothingLeftMsg, nil
+		}
 	}
 	_, err = tx.Exec(ctx, `
 		UPDATE stakes SET status = 'withdrawn', redeemed_at = now(),
@@ -274,7 +317,8 @@ type withdrawalRow struct {
 	StakeID      string     `db:"stake_id" json:"stake_id"`
 	PlanName     string     `db:"plan_name" json:"plan_name"`
 	Principal    string     `db:"principal" json:"principal"`
-	FeePercent   string     `db:"fee_percent" json:"fee_percent"`
+	FeePercent   string     `db:"fee_percent" json:"fee_percent"` // 0 under terms 2: the fee is the rewards earned
+	Terms        int        `db:"terms" json:"terms"`
 	Fee          string     `db:"fee" json:"fee"`
 	NetAmount    string     `db:"net_amount" json:"net_amount"`
 	USDTAmount   *string    `db:"usdt_amount" json:"usdt_amount"`
@@ -288,7 +332,7 @@ type withdrawalRow struct {
 }
 
 const withdrawalCols = `w.id::text AS id, w.stake_id::text AS stake_id, p.name AS plan_name, w.principal::text AS principal,
-	w.fee_percent::text AS fee_percent, w.fee::text AS fee, w.net_amount::text AS net_amount, w.usdt_amount::text AS usdt_amount,
+	w.fee_percent::text AS fee_percent, s.withdrawal_terms AS terms, w.fee::text AS fee, w.net_amount::text AS net_amount, w.usdt_amount::text AS usdt_amount,
 	w.to_address, w.status, w.requested_at, w.approved_at, w.decided_at, w.tx_hash, w.reject_reason`
 
 const withdrawalFrom = `FROM stake_withdrawals w JOIN stakes s ON s.id = w.stake_id JOIN staking_plans p ON p.id = s.plan_id`
@@ -404,7 +448,7 @@ func (s *Server) handleAdminWithdrawalApprove(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	reason, err := endStakeEarly(ctx, tx, stakeID)
+	reason, err := endStakeEarly(ctx, tx, stakeID, id)
 	if errors.Is(err, errPriceUnavailable) {
 		writePriceError(w, err)
 		return

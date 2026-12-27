@@ -715,12 +715,58 @@ async function awaiting(b) {
   await ctx.close();
 }
 
+// Withdrawal rules on the stake cards of lt2 (stakes seeded by run_ui.py).
+async function withdrawalRules(b) {
+  const { ctx, p } = await newSession(b, 'admin', 1440, 900, 'light');
+  p.on('dialog', (d) => d.accept());
+  const card = (amt) => p.evaluateHandle((a) => [...document.querySelectorAll('.card.stake')].find((e) => e.querySelector('h3').textContent.startsWith(a)), amt);
+  const text = async (amt) => (await card(amt)).evaluate((e) => e.textContent.replace(/\s+/g, ' '));
+  const press = async (amt, re) => (await card(amt)).evaluate((e, s) => { const x = [...e.querySelectorAll('button')].find((y) => new RegExp(s).test(y.textContent)); if (x) x.click(); return !!x; }, re.source);
+  await p.goto(base + '/staking', { waitUntil: 'networkidle0' });
+  await wait(600);
+  let t = await text('101');
+  check('rules: under 3 months, no withdrawal, both dates shown', /Principal withdrawal: available from .*first 3 months.*Full principal from/.test(t) && !/Withdraw 101/.test(t), t);
+  t = await text('103');
+  check('rules: past 12 months, full withdrawal offered and still earning', /Matured, still earning/.test(t) && /Withdraw 103 SOL/.test(t) && !/Principal withdrawal/.test(t), t);
+  check('rules: an older stake keeps "Emergency withdrawal"', await press('104', /Emergency withdrawal…/));
+  await wait(800);
+  t = await text('104');
+  check('rules: older stake shows the 1% deduction', /deduction \(1%\)− 1\.04 SOL/.test(t) && /102\.96 SOL/.test(t), t);
+  check('rules: 3 to 12 months offers a principal withdrawal', await press('102', /Principal withdrawal…/));
+  await wait(800);
+  t = await text('102');
+  check('rules: it deducts the 5 rewards earned (102 - 10)', /Monthly rewards earned so far \(deducted\)− 10 SOL/.test(t) && /92 SOL/.test(t) && !/%/.test(t.split('Principal withdrawal')[1]), t);
+  for (const w of [1440, 390]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(400);
+    const issues = await layoutIssues(p);
+    check(`rules: the review form fits at ${w}px`, !issues.length, issues.join('; '));
+    await (await card('102')).screenshot({ path: path.join(out, `withdrawal-principal-${w}.png`) });
+  }
+  await p.setViewport({ width: 1440, height: 900 });
+  await (await card('102')).evaluate((e) => e.querySelector('input[type=checkbox]').click());
+  await (await (await card('102')).$('input.mono')).type('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU');
+  await press('102', /Request withdrawal/);
+  await wait(1200);
+  t = await text('102');
+  check('rules: requested, waiting for an admin', /Principal withdrawal requested on/.test(t) && /92 SOL/.test(t), t);
+  await press('103', /Withdraw 103 SOL/);
+  await wait(1200);
+  check('rules: maturity withdrawal returns the principal', /Withdrawn: 103 SOL staked is back in your Exchange Balance/.test(await bodyText(p)));
+  await p.goto(base + '/admin?tab=Operations', { waitUntil: 'networkidle0' });
+  await wait(600);
+  t = await bodyText(p);
+  check('rules: the admin queue shows the deduction', /Early withdrawals/.test(t) && /rewards earned = 10/.test(t), t.slice(0, 200));
+  check('rules: no script or API errors', p.qaErrors.length === 0, p.qaErrors.join(' | '));
+  await ctx.close();
+}
+
 (async () => {
   const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, assistant, logoutButton, sweep]) {
+    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, assistant, logoutButton, sweep]) {
       if (!only.length || only.includes(part.name)) await part(b);
     }
   } finally {

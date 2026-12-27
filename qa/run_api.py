@@ -120,6 +120,7 @@ SUITES = {
                    " SELECT id, 'SOL', 1000, 200, 50 FROM users WHERE email LIKE 'loadtest-%'"
                    " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000, earning_balance = 200, returns_balance = 50;",
                 SA1, [REPO], "convert.py"),
+    "withdrawals": (3, ROLE(1), {}, [REPO], "withdrawals.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
     "transfer-nomail": (3, USERNAMES, {}, ["nomail"], "transfer.py"),
     "transfer-badmail": (3, TRANSFER, dict(SMTP, SMTP_PORT="2599"), ["badmail"], "transfer.py"),

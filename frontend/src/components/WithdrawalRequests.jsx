@@ -5,7 +5,8 @@ import { COIN, fmtCoin, fmtUsd } from '../coin.js';
 const FILTERS = [['pending', 'To approve'], ['approved', 'To send'], ['paid', 'Sent'], ['rejected', 'Declined'], ['all', 'All']];
 const STATUS = { pending: 'To approve', approved: 'Approved · to send', paid: 'Sent', rejected: 'Declined', cancelled: 'Cancelled by user' };
 
-// Admin queue of emergency withdrawals. A request first needs approval: the
+// Admin queue of early withdrawals: principal withdrawals (rewards earned are
+// deducted) and, for older stakes, emergency withdrawals (1% deducted). A request first needs approval: the
 // stake keeps running until then and ends when approved. The server cannot send
 // BDX (its wallet is view-only): after approving, send the net amount from the
 // offline wallet to the address shown and record the transaction hash here.
@@ -48,7 +49,7 @@ export default function WithdrawalRequests() {
   return (
     <section className="card">
       <div className="row spread">
-        <h2>Emergency withdrawals</h2>
+        <h2>Early withdrawals</h2>
         <div className="tabs pills">
           {FILTERS.map(([key, label]) => (
             <button key={key} type="button" className={`tab ${filter === key ? 'active' : ''}`} onClick={() => setFilter(key)}>{label}</button>
@@ -59,7 +60,7 @@ export default function WithdrawalRequests() {
           <button className="btn">Search</button>
         </form>
       </div>
-      <p className="muted small"><strong>Approve</strong> ends the stake (it keeps earning until then). Then send the <strong>net amount</strong> from Make A Deal&apos;s wallet to the user&apos;s address and record the transaction hash. Declining keeps the stake running.</p>
+      <p className="muted small"><strong>Approve</strong> ends the stake (it keeps earning until then). Then send the <strong>net amount</strong> from Make A Deal&apos;s wallet to the user&apos;s address and record the transaction hash. Declining keeps the stake running. For a principal withdrawal the net amount is worked out again when you approve, in case another monthly reward was earned.</p>
       {error && <div className="alert error">{error}</div>}
       {list && (list.length === 0 ? <p className="muted">Nothing here.</p> : (
         <div className="table-wrap">
@@ -70,7 +71,7 @@ export default function WithdrawalRequests() {
                 <tr key={w.id}>
                   <td>{fmtDate(w.requested_at)}</td>
                   <td>{w.user_name}<div className="muted small">{w.username ? `@${w.username}` : w.email}</div></td>
-                  <td>{w.plan_name}<div className="muted small">{fmtCoin(w.principal)} {c}{w.usdt_amount && ` · ${fmtUsd(w.usdt_amount)}`} · −{Number(w.fee_percent)}% = {fmtCoin(w.fee)}</div></td>
+                  <td>{w.plan_name}<div className="muted small">{fmtCoin(w.principal)} {c}{w.usdt_amount && ` · ${fmtUsd(w.usdt_amount)}`} · −{w.terms === 2 ? 'rewards earned' : `${Number(w.fee_percent)}%`} = {fmtCoin(w.fee)}</div></td>
                   <td className="num"><strong>{fmtCoin(w.net_amount)}</strong></td>
                   <td className="mono small" style={{ maxWidth: 220, wordBreak: 'break-all' }}>
                     {w.to_address}{' '}

@@ -4,8 +4,10 @@ import { COIN, fmtCoin, fmtUsd, fmtBdx } from '../coin.js';
 
 const fmtDay = (d) => new Date(d).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 
-// Emergency withdrawal of one stake: disabled for the first 90 days, then the
-// user reviews the amount after the 1% deduction, gives their Solana address and
+// Early withdrawal of one stake. New stakes (withdrawal_terms 2): "Principal
+// withdrawal" from 3 to 12 months, all rewards earned deducted. Older stakes:
+// "Emergency withdrawal" after 90 days, 1% deducted. The
+// user reviews the amount after the deduction, gives their Solana address and
 // requests it. The stake keeps running until an admin approves (the stake ends
 // then) or declines; after approving, the admin sends the BDX and records the
 // transaction.
@@ -17,13 +19,15 @@ export default function EmergencyWithdraw({ stake, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const c = COIN.symbol;
+  const byRewards = stake.withdrawal_terms === 2;
+  const name = byRewards ? 'Principal withdrawal' : 'Emergency withdrawal';
 
   // After the request: show where it stands.
   if (stake.status === 'withdrawn' && stake.withdrawal_status) {
     const paid = stake.withdrawal_status === 'paid';
     return (
       <div className={`alert ${paid ? 'success' : 'pending-note'}`}>
-        Emergency withdrawal approved on {fmtDay(stake.redeemed_at)}: <strong>{fmtBdx(stake.withdrawal_net)} {c}</strong> (after the
+        {name} approved on {fmtDay(stake.redeemed_at)}: <strong>{fmtBdx(stake.withdrawal_net)} {c}</strong> (after the
         {' '}{fmtBdx(stake.withdrawal_fee)} {c} deduction) {paid ? 'was sent' : 'will be sent by Make A Deal'} to
         <span className="mono small"> {stake.withdrawal_address}</span>.
         {paid && <> Transaction: <span className="mono small">{stake.withdrawal_tx}</span>.</>}
@@ -39,7 +43,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
     setError('');
     try {
       await api(`/stakes/${stake.id}/emergency-withdrawal/cancel`, { method: 'POST' });
-      onDone?.('Your emergency withdrawal request was cancelled. Your stake continues as before.');
+      onDone?.('Your withdrawal request was cancelled. Your stake continues as before.');
     } catch (e) {
       setError(e.message);
     } finally {
@@ -51,9 +55,10 @@ export default function EmergencyWithdraw({ stake, onDone }) {
   if (stake.withdrawal_status === 'pending') {
     return (
       <div className="alert pending-note">
-        Emergency withdrawal requested on {fmtDay(stake.withdrawal_requested_at)}: <strong>{fmtBdx(stake.withdrawal_net)} {c}</strong>
+        {name} requested on {fmtDay(stake.withdrawal_requested_at)}: <strong>{fmtBdx(stake.withdrawal_net)} {c}</strong>
         {' '}(after the {fmtBdx(stake.withdrawal_fee)} {c} deduction) to <span className="mono small">{stake.withdrawal_address}</span>.
         {' '}Waiting for an admin&apos;s approval; your stake keeps running and earning until then.
+        {byRewards && ' If another monthly reward is paid before approval, it is deducted too.'}
         {error && <div className="neg small">{error}</div>}
         <div><button type="button" className="btn small ghost" disabled={busy} onClick={cancel}>{busy ? 'Cancelling…' : 'Cancel request'}</button></div>
       </div>
@@ -63,7 +68,8 @@ export default function EmergencyWithdraw({ stake, onDone }) {
   if (!stake.emergency_available) {
     return (
       <p className="muted small">
-        Emergency withdrawal: available from <strong>{fmtDay(stake.emergency_from)}</strong> (after the 90-day lock-in).
+        {name}: available from <strong>{fmtDay(stake.emergency_from)}</strong> (after the {byRewards ? 'first 3 months' : '90-day lock-in'}).
+        {byRewards && <> Full principal from <strong>{fmtDay(stake.matures_at)}</strong>.</>}
         {stake.withdrawal_status === 'rejected' && <span className="neg"> Your last request was declined: {stake.withdrawal_reject_reason}</span>}
       </p>
     );
@@ -88,7 +94,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
         method: 'POST', body: { address: address.trim(), net_amount: quote.net_amount },
       });
       setOpen(false);
-      onDone?.(`Emergency withdrawal requested: ${fmtBdx(w.net_amount)} ${c}. An admin will review it; your stake keeps running until it is approved.`);
+      onDone?.(`${name} requested: ${fmtBdx(w.net_amount)} ${c}. An admin will review it; your stake keeps running until it is approved.`);
     } catch (err) {
       if (err.data?.quote) setQuote(err.data.quote);
       setError(err.message);
@@ -100,8 +106,8 @@ export default function EmergencyWithdraw({ stake, onDone }) {
   if (!open) {
     return (
       <div>
-        {stake.withdrawal_status === 'rejected' && <p className="neg small">Your last emergency withdrawal was declined: {stake.withdrawal_reject_reason}</p>}
-        <button type="button" className="btn small ghost" onClick={start}>Emergency withdrawal…</button>
+        {stake.withdrawal_status === 'rejected' && <p className="neg small">Your last withdrawal request was declined: {stake.withdrawal_reject_reason}</p>}
+        <button type="button" className="btn small ghost" onClick={start}>{name}…</button>
       </div>
     );
   }
@@ -109,7 +115,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
   const usd = quote?.usdt_amount;
   return (
     <form className="card emergency" onSubmit={confirm}>
-      <h4>Emergency withdrawal</h4>
+      <h4>{name}</h4>
       {error && <div className="alert error">{error}</div>}
       {!quote && !error && <p className="muted">Calculating…</p>}
       {quote && !quote.eligible && <div className="alert error">{quote.reason}</div>}
@@ -117,13 +123,16 @@ export default function EmergencyWithdraw({ stake, onDone }) {
         <table>
           <tbody>
             <tr><td>Initial investment</td><td className="num">{usd && `${fmtUsd(usd)} · `}{fmtCoin(quote.principal)} {c}</td></tr>
-            <tr><td>Early withdrawal deduction ({Number(quote.fee_percent)}%)</td><td className="num neg">− {usd && `${fmtUsd(quote.fee_usd)} · `}{fmtCoin(quote.fee)} {c}</td></tr>
-            <tr><td><strong>Net investment returned</strong></td><td className="num"><strong>{usd && `${fmtUsd(quote.net_usd)} · `}{fmtCoin(quote.net_amount)} {c}</strong></td></tr>
+            <tr><td>{byRewards ? 'Monthly rewards earned so far (deducted)' : `Early withdrawal deduction (${Number(quote.fee_percent)}%)`}</td><td className="num neg">− {quote.fee_usd && `${fmtUsd(quote.fee_usd)} · `}{fmtCoin(quote.fee)} {c}</td></tr>
+            <tr><td><strong>Net investment returned</strong></td><td className="num"><strong>{quote.net_usd && `${fmtUsd(quote.net_usd)} · `}{fmtCoin(quote.net_amount)} {c}</strong></td></tr>
           </tbody>
         </table>
         <p className="muted small">
-          You receive {fmtCoin(quote.net_amount)} {c}, 99% of the {c} you locked. Rewards already paid
-          ({fmtCoin(quote.rewards_paid)} {c}) stay in your Monthly Returns; after an admin approves, no further monthly rewards are paid for this stake.
+          {byRewards
+            ? <>The rewards you were paid ({fmtCoin(quote.rewards_paid)} {c}) stay in your Monthly Returns, so the same amount is taken off your principal.
+              If another monthly reward is paid before an admin approves, it is deducted too. From {fmtDay(quote.ends_at)} you could withdraw the full principal instead.</>
+            : <>You receive {fmtCoin(quote.net_amount)} {c}, 99% of the {c} you locked. Rewards already paid
+              ({fmtCoin(quote.rewards_paid)} {c}) stay in your Monthly Returns; after an admin approves, no further monthly rewards are paid for this stake.</>}
         </p>
         <label>
           Your {COIN.name} ({c}) wallet address
@@ -133,7 +142,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
         <p className="muted small">Double-check the address: coins sent to a wrong address cannot be recovered.</p>
         <label className="checkbox">
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          {' '}I want to end this stake early (once approved) and receive {fmtCoin(quote.net_amount)} {c} at this address.
+          {' '}I want to end this stake early (once approved) and receive {byRewards ? 'the net amount' : `${fmtCoin(quote.net_amount)} ${c}`} at this address.
         </label>
       </>)}
       <div className="row">

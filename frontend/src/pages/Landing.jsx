@@ -142,7 +142,7 @@ export default function Landing() {
                       <dt>Monthly reward</dt><dd className="pos">{Number(p.rate_percent)}% per {p.rate_period}</dd>
                       <dt>Per month{fixed ? '' : ' (from)'}</dt><dd>+{fmtUsd(monthly)}</dd>
                       <dt>Total rewards{fixed ? '' : ' (from)'}</dt><dd className="pos">+{fmtUsd(total)}</dd>
-                      <dt>Value at maturity</dt><dd><strong>{fmtUsd(addDec(p.min_amount, total))}</strong></dd>
+                      <dt>Value after {p.tenure_months} months</dt><dd><strong>{fmtUsd(addDec(p.min_amount, total))}</strong></dd>
                     </dl>
                   </article>
                 );

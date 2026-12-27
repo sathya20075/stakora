@@ -10,7 +10,7 @@ export const TX_KIND = {
   chain_deposit: 'Deposit (on-chain)',
   admin_credit: 'Admin credit',
   admin_debit: 'Admin debit',
-  emergency_withdrawal: 'Emergency withdrawal',
+  emergency_withdrawal: 'Early withdrawal',
   member_transfer: 'Transfer to member',
 };
 const STATUS = {
@@ -86,7 +86,7 @@ export default function TransactionLog() {
           <h2>Transaction log</h2>
           <button type="button" className="btn small" disabled={busy || !data?.count} onClick={exportCsv}>{busy ? 'Preparing…' : 'Download CSV'}</button>
         </div>
-        <p className="muted small">Every user&apos;s deposits and withdrawals: deposit requests, on-chain deposits, admin balance changes and emergency withdrawals, plus coin transfers between members (not counted in the totals).</p>
+        <p className="muted small">Every user&apos;s deposits and withdrawals: deposit requests, on-chain deposits, admin balance changes and early withdrawals, plus coin transfers between members (not counted in the totals).</p>
         <form className="tx-filters" onSubmit={apply}>
           <select value={form.direction} onChange={set('direction')}>
             <option value="all">Deposits and withdrawals</option><option value="in">Deposits (in)</option><option value="out">Withdrawals (out)</option><option value="transfer">Member transfers</option>

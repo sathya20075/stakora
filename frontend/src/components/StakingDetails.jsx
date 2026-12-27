@@ -1,4 +1,5 @@
 import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, mulInt, rateLabel, toUnits, usdtToBdx, fmtBdx } from '../coin.js';
+import { STILL_EARNING, maturityMonths } from '../withdrawalRules.js';
 import { PENDING_LABEL } from './PendingStakes.jsx';
 
 // Staking status as the user sees it.
@@ -7,6 +8,7 @@ export function stakeStatus(s) {
   if (s.status === 'rejected') return { label: 'Rejected', cls: 'rejected' };
   if (s.status === 'redeemed') return { label: 'Withdrawn', cls: 'redeemed' };
   if (s.status === 'withdrawn') return { label: s.withdrawal_status === 'paid' ? 'Withdrawn early' : 'Early withdrawal processing', cls: 'redeemed' };
+  if (s.redeemable && s.next_credit_at) return { label: STILL_EARNING, cls: 'active' };
   return s.redeemable ? { label: 'Matured', cls: 'pending' } : { label: 'Active', cls: 'active' };
 }
 
@@ -63,6 +65,9 @@ function StakeDetailCard({ s, livePrice }) {
         <dd>{approved ? fmtDay(s.started_at) : 'Starts when approved'}</dd>
 
         <dt>Maturity date</dt>
+        <dd>{approved ? fmtDay(s.matures_at) : `${maturityMonths(s)} months after approval`}</dd>
+
+        <dt>Plan end date</dt>
         <dd>{approved ? fmtDay(s.ends_at) : `${s.tenure_months} months after approval`}</dd>
 
         <dt>Total rewards</dt>

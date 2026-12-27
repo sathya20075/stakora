@@ -5,6 +5,7 @@ import {
 } from '../coin.js';
 import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
+import { STILL_EARNING, maturityMonths } from '../withdrawalRules.js';
 import WalletBalances from '../components/WalletBalances.jsx';
 import PendingStakes, { PENDING_LABEL, waitingLabel } from '../components/PendingStakes.jsx';
 
@@ -92,12 +93,12 @@ function PlanCard({ plan, wallet, onReview }) {
         <dd>{plan.tenure_months} months</dd>
         <dt>Total rewards</dt>
         <dd className="pos">+{fmtUsd(totalUsd)}</dd>
-        <dt>Total maturity value</dt>
+        <dt>Total value after {plan.tenure_months} months</dt>
         <dd><strong>{fmtUsd(addDec(usdBase, totalUsd))}</strong></dd>
       </dl>
       <p className="muted small">
         Rewards are credited every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.
-        The {c} you stake stays locked for {plan.tenure_months} months and is returned at maturity.
+        You can withdraw the full {c} you staked from month {maturityMonths(plan)}, or leave it earning for all {plan.tenure_months} months.
       </p>
       {plan.description && <p className="muted small">{plan.description}</p>}
 
@@ -230,13 +231,14 @@ function StakeConfirm({ review, onBack, onDone }) {
         <dl className="plan-terms confirm-terms">
           <dt>Monthly earnings ({rateLabel(plan.rate_percent, plan.rate_period)})</dt><dd className="pos">+{fmtUsd(monthlyUsd)}</dd>
           <dt>Total rewards</dt><dd className="pos">+{fmtUsd(totalUsd)}</dd>
-          <dt>Total maturity value</dt><dd><strong>{fmtUsd(addDec(usdt, totalUsd))}</strong></dd>
+          <dt>Total value after {plan.tenure_months} months</dt><dd><strong>{fmtUsd(addDec(usdt, totalUsd))}</strong></dd>
         </dl>
 
         <ul className="confirm-notes muted small">
           <li>Rewards are paid every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.</li>
-          <li>Your {fmtCoin(bdx)} {c} stays locked for {plan.tenure_months} months and goes back to your Exchange Balance at maturity.</li>
-          <li>Leaving early is only possible as an emergency withdrawal after the 90-day lock-in, with admin approval.</li>
+          <li><strong>First 3 months:</strong> no withdrawal is possible.</li>
+          {maturityMonths(plan) > 3 && <li><strong>3 to {maturityMonths(plan)} months:</strong> you can ask for a principal withdrawal. All monthly rewards earned so far are deducted from your {fmtCoin(bdx)} {c}, and an admin must approve it.</li>}
+          <li><strong>From {maturityMonths(plan)} months:</strong> you can withdraw the full {fmtCoin(bdx)} {c} to your Exchange Balance and keep all rewards earned.{plan.tenure_months > maturityMonths(plan) && ` If you leave it, it keeps earning until month ${plan.tenure_months}.`}</li>
           <li>If the {c} price moves more than 1% before you confirm, you will be asked to review the new amount.</li>
         </ul>
 
@@ -291,7 +293,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
           </div>
         </div>
         <span className={`badge ${stake.status}`}>
-          {active && stake.redeemable ? 'matured' : stake.status === 'redeemed' ? 'withdrawn' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? PENDING_LABEL : stake.status}
+          {active && stake.redeemable ? (stake.next_credit_at ? STILL_EARNING : 'matured') : stake.status === 'redeemed' ? 'withdrawn' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? PENDING_LABEL : stake.status}
         </span>
       </div>
 
@@ -305,7 +307,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
           <div className="mid">{perMonth}</div>
         </div>
         <div>
-          <div className="muted small">{usd ? 'Maturity value' : 'At maturity'}</div>
+          <div className="muted small">{usd ? `After ${stake.tenure_months} months` : 'At plan end'}</div>
           <div className="mid">{usd ? fmtUsd(stake.maturity_value_usd) : <CoinAmount value={stake.maturity_value} />}</div>
         </div>
       </div>
@@ -331,6 +333,11 @@ function StakeCard({ stake, onRedeem, onChanged }) {
         <span>End <strong>{fmtDay(stake.ends_at)}</strong></span>
       </div>
       </>)}
+      {active && stake.redeemable && stake.next_credit_at && (
+        <p className="small">
+          Your full principal can be withdrawn since {fmtDay(stake.matures_at)}. If you leave it, it keeps earning until {fmtDay(stake.ends_at)}.
+        </p>
+      )}
       {active && stake.next_credit_at && (
         <p className="muted small">
           Next {usd ? `${perMonth} worth of ${COIN.symbol}` : `+${perMonth}`} on {fmtDay(stake.next_credit_at)}, to your Monthly Returns
@@ -408,6 +415,7 @@ export default function Staking() {
   const live = plans.find((p) => p.bdx_price);
 
   const redeem = async (stake) => {
+    if (stake.next_credit_at && !window.confirm(`Withdraw ${fmtBdx(stake.amount)} ${COIN.symbol} now?\n\nThis ends the stake: it would otherwise keep earning until ${fmtDay(stake.ends_at)}.`)) return;
     setError('');
     setNotice('');
     try {
