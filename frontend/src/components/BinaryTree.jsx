@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { fmtDay } from '../coin.js';
+import { fmtDay, fmtUsd } from '../coin.js';
 import { isAdmin } from '../roles.js';
-import { CoinAmount } from './Logo.jsx';
 
 // Binary (Left / Right) team of the logged-in user. Members of the user's own
 // downline can be opened to browse further down; nobody else's tree is reachable.
+// Stakes are shown in USD, at their value when staked.
 export default function BinaryTree({ user }) {
   const [rootId, setRootId] = useState('');
   const [data, setData] = useState(null);
@@ -85,7 +85,7 @@ function LegCard({ title, leg }) {
       <div className="muted">{title}</div>
       <div className="big">{leg.members}</div>
       <div className="muted small">
-        member{leg.members === 1 ? '' : 's'} · <CoinAmount value={leg.active_stake} /> active stake
+        member{leg.members === 1 ? '' : 's'} · <strong className="text">{fmtUsd(leg.active_stake_usd)}</strong> active stake
       </div>
     </div>
   );
@@ -105,7 +105,7 @@ function BNode({ node, isRoot = false, depth, maxDepth, onOpen, me }) {
         <span className="bt-name">@{node.username || '—'}</span>
         <span className="bt-sub mono bt-extra">{node.crypto_id}</span>
         <span className="bt-sub">{node.full_name}</span>
-        <span className="bt-sub"><CoinAmount value={node.active_stake} /></span>
+        <span className="bt-sub">{fmtUsd(node.active_stake_usd)} staked</span>
         <span className="bt-sub bt-extra">Joined {fmtDay(node.joined_at)}</span>
       </button>
       {showChildren ? (

@@ -1,5 +1,5 @@
 """Checks /api/me/business and /api/public/overview against the seeded team."""
-import json, urllib.request, urllib.error
+import json, subprocess, sys, urllib.request, urllib.error
 
 BASE = "http://localhost:8092/api"
 results = []
@@ -29,6 +29,11 @@ def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  [{extra}]"))
 
 
+def sql(q):
+    return subprocess.run(["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "xcrypto", "-d", "xcrypto", "-v", "ON_ERROR_STOP=1", "-tAc", q],
+                          capture_output=True, text=True, cwd=sys.argv[1], check=True).stdout.strip()
+
+
 def tot(days, k):
     return round(sum(float(d[k]) for d in days), 8)
 
@@ -49,6 +54,19 @@ check("month metadata", d["month"].endswith("-01") and d["days_in_month"] in (28
 
 s, d5, _ = call("/me/business", t5)
 check("lt5 sees only own legs (lt6 left $20, right $0)", tot(d5["days"], "left_usd") == 20 and tot(d5["days"], "right_usd") == 0, d5["days"])
+
+s, b, _ = call("/me/binary", t1)
+check("team legs in USD: left $80, right $620 (all active stakes)", (b["left"]["active_stake_usd"], b["right"]["active_stake_usd"]) == ("80.00", "620.00"), (b["left"], b["right"]))
+check("tree members in USD: lt2 $20, lt5 $100, lt1 $0", (b["root"]["left"]["active_stake_usd"], b["root"]["right"]["active_stake_usd"], float(b["root"]["active_stake_usd"])) == ("20.00", "100.00", 0), b["root"])
+s, b, _ = call("/me/binary", login(3))
+check("empty legs are $0", b["left"]["active_stake_usd"] == b["right"]["active_stake_usd"] == "0", b["left"])
+# An old stake without a package price counts at its coin price; the display never needs the live price for priced ones.
+sql("UPDATE stakes SET usdt_amount = NULL WHERE usdt_amount = 100 AND user_id = (SELECT id FROM users WHERE email = 'loadtest-5@example.com')")
+s, b, _ = call("/me/binary", t1)
+check("old stake: coins x price when staked", b["root"]["right"]["active_stake_usd"] == "100.00", b["root"]["right"])
+sql("UPDATE stakes SET bdx_price = NULL WHERE usdt_amount IS NULL AND user_id = (SELECT id FROM users WHERE email = 'loadtest-5@example.com')")
+s, b, _ = call("/me/binary", t1)
+check("old stake without any price still answers", s == 200 and float(b["root"]["right"]["active_stake_usd"]) >= 0, (s, b))
 
 s, o, h = call("/public/overview")
 check("public overview works without login", s == 200, s)

@@ -229,7 +229,7 @@ How to answer:
 
 The app (main menu: Dashboard, Deposit, Staking, Team, Chat, Profile):
 
-Dashboard (/): greeting, the Total Solana balance (the three balances added up, with a USD estimate at the live KuCoin price), what is staked, awaiting approval and rewards paid, then the three balance cards and "Business this month" for the member's team. The live SOL/USDT price is shown at the bottom of the menu.
+Dashboard (/): greeting, the Total Solana balance (the three balances added up, with a USD estimate at the live KuCoin price), what is staked, awaiting approval and rewards paid, then the three balance cards and "Business this month" for the member's team (Left and Right business in US dollars). The live SOL/USDT price is shown at the bottom of the menu.
 
 The three balances (cards on the Dashboard and Staking page):
 - Exchange Balance: coins bought on an exchange and deposited. Used for staking.

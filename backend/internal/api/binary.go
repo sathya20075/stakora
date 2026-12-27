@@ -307,10 +307,10 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	s.PromoteBootstrapAdmins(ctx)
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"user":      map[string]any{"id": newID, "crypto_id": cryptoID, "username": username, "email": email, "email_verified": false},
+		"user":       map[string]any{"id": newID, "crypto_id": cryptoID, "username": username, "email": email, "email_verified": false},
 		"activation": map[string]any{"email_sent": mailOn, "expires_in_hours": int(activationTTL.Hours())},
-		"placement": place,
-		"sponsor":   sponsor,
+		"placement":  place,
+		"sponsor":    sponsor,
 	})
 }
 
@@ -323,7 +323,8 @@ type binaryNode struct {
 	FullName    string      `json:"full_name"`
 	Side        *string     `json:"side"`
 	JoinedAt    time.Time   `json:"joined_at"`
-	ActiveStake string      `json:"active_stake"`
+	ActiveStake string      `json:"active_stake"`     // coins
+	ActiveUSD   string      `json:"active_stake_usd"` // their value when staked
 	Left        *binaryNode `json:"left"`
 	Right       *binaryNode `json:"right"`
 	HasLeft     bool        `json:"has_left"` // true even when the child is below the shown depth
@@ -331,9 +332,18 @@ type binaryNode struct {
 	parentID    *string
 }
 
+// activeUSDSQL is the USD value of the active stakes of the user with the given
+// id: the package price, else coins x price when staked. The few oldest stakes
+// have neither; they count at the last known price (live, NULL if none).
+func activeUSDSQL(userID, live string) string {
+	return `COALESCE((SELECT SUM(COALESCE(st.usdt_amount, st.amount * st.bdx_price, st.amount * ` + live + `::numeric))
+		FROM stakes st WHERE st.user_id = ` + userID + ` AND st.status = 'active'), 0)`
+}
+
 type legStats struct {
 	Members     int    `json:"members"`
-	ActiveStake string `json:"active_stake"`
+	ActiveStake string `json:"active_stake"`     // coins
+	ActiveUSD   string `json:"active_stake_usd"` // their value when staked
 }
 
 // handleMyBinary returns the binary tree of the logged-in user, or of a member
@@ -359,6 +369,10 @@ func (s *Server) handleMyBinary(w http.ResponseWriter, r *http.Request) {
 		root = q
 	}
 
+	var live *string
+	if q, err := bdxPrice.lastKnown(ctx); err == nil {
+		live = &q.Price
+	}
 	rows, err := s.db.Query(ctx, `
 		WITH RECURSIVE sub AS (
 			SELECT id, 0 AS depth FROM users WHERE id = $1
@@ -367,10 +381,11 @@ func (s *Server) handleMyBinary(w http.ResponseWriter, r *http.Request) {
 		)
 		SELECT u.id::text, u.crypto_id, u.placement_parent_id::text, u.placement_side, u.username, u.full_name, u.created_at,
 		       COALESCE((SELECT SUM(amount) FROM stakes st WHERE st.user_id = u.id AND st.status = 'active'), 0)::text,
+		       ROUND(`+activeUSDSQL("u.id", "$3")+`, 2)::text,
 		       EXISTS (SELECT 1 FROM users c WHERE c.placement_parent_id = u.id AND c.placement_side = 'L'),
 		       EXISTS (SELECT 1 FROM users c WHERE c.placement_parent_id = u.id AND c.placement_side = 'R')
 		FROM sub JOIN users u ON u.id = sub.id
-		ORDER BY sub.depth`, root, binaryViewDepth)
+		ORDER BY sub.depth`, root, binaryViewDepth, live)
 	if err != nil {
 		serverError(w, err, "binary tree")
 		return
@@ -380,7 +395,7 @@ func (s *Server) handleMyBinary(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		n := &binaryNode{}
 		if err := rows.Scan(&n.ID, &n.CryptoID, &n.parentID, &n.Side, &n.Username, &n.FullName, &n.JoinedAt,
-			&n.ActiveStake, &n.HasLeft, &n.HasRight); err != nil {
+			&n.ActiveStake, &n.ActiveUSD, &n.HasLeft, &n.HasRight); err != nil {
 			rows.Close()
 			serverError(w, err, "scan binary node")
 			return
@@ -407,7 +422,7 @@ func (s *Server) handleMyBinary(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Whole-leg totals for the viewed node.
-	legs := map[string]*legStats{"L": {ActiveStake: "0"}, "R": {ActiveStake: "0"}}
+	legs := map[string]*legStats{"L": {ActiveStake: "0", ActiveUSD: "0"}, "R": {ActiveStake: "0", ActiveUSD: "0"}}
 	lrows, err := s.db.Query(ctx, `
 		WITH RECURSIVE leg AS (
 			SELECT id, placement_side AS leg FROM users WHERE placement_parent_id = $1
@@ -415,8 +430,9 @@ func (s *Server) handleMyBinary(w http.ResponseWriter, r *http.Request) {
 			SELECT u.id, l.leg FROM users u JOIN leg l ON u.placement_parent_id = l.id
 		)
 		SELECT l.leg, count(*)::int,
-		       COALESCE(SUM((SELECT SUM(amount) FROM stakes st WHERE st.user_id = l.id AND st.status = 'active')), 0)::text
-		FROM leg l GROUP BY l.leg`, root)
+		       COALESCE(SUM((SELECT SUM(amount) FROM stakes st WHERE st.user_id = l.id AND st.status = 'active')), 0)::text,
+		       ROUND(SUM(`+activeUSDSQL("l.id", "$2")+`), 2)::text
+		FROM leg l GROUP BY l.leg`, root, live)
 	if err != nil {
 		serverError(w, err, "leg totals")
 		return
@@ -424,7 +440,7 @@ func (s *Server) handleMyBinary(w http.ResponseWriter, r *http.Request) {
 	for lrows.Next() {
 		var leg string
 		st := &legStats{}
-		if err := lrows.Scan(&leg, &st.Members, &st.ActiveStake); err != nil {
+		if err := lrows.Scan(&leg, &st.Members, &st.ActiveStake, &st.ActiveUSD); err != nil {
 			lrows.Close()
 			serverError(w, err, "scan leg totals")
 			return

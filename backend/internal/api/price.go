@@ -68,6 +68,18 @@ func (p *priceFeed) quote(ctx context.Context) (priceQuote, error) {
 	return priceQuote{}, fmt.Errorf("%w (%v)", errPriceUnavailable, err)
 }
 
+// lastKnown returns the last price seen, however old, and asks KuCoin only if
+// there has been none since the server started. For display estimates.
+func (p *priceFeed) lastKnown(ctx context.Context) (priceQuote, error) {
+	p.mu.Lock()
+	last := p.last
+	p.mu.Unlock()
+	if last.Price != "" {
+		return last, nil
+	}
+	return p.quote(ctx)
+}
+
 func (p *priceFeed) fetch(ctx context.Context) (priceQuote, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

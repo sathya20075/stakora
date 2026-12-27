@@ -117,7 +117,7 @@ SUITES = {
                    "UPDATE users SET username='david009' WHERE email='loadtest-4@example.com';", {}, [], "suggest.py"),
     "sponsor": (4, "", {}, [], "sponsor.py"),
     "summary": (4, "", {}, [], "summary.py"),
-    "business": (7, BUSINESS, {}, [], "business.py"),
+    "business": (7, BUSINESS, {}, [REPO], "business.py"),
     "flows": (4, "", {}, [], "flows.py"),
     "convert": (3, ROLE(2) + "INSERT INTO wallets (user_id, asset, balance, earning_balance, returns_balance)"
                    " SELECT id, 'SOL', 1000, 200, 50 FROM users WHERE email LIKE 'loadtest-%'"

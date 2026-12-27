@@ -26,7 +26,7 @@ const PAGES = {
 };
 const WHO = { member: 'loadtest-3@example.com', admin: 'loadtest-2@example.com', superadmin: 'loadtest-1@example.com', waiting: 'loadtest-4@example.com' };
 // The team tree is wide by design and scrolls inside its own box.
-const SCROLL_OK = ['.table-wrap', '.chat-messages', '.chat-list', 'svg', '.sidebar', '.scrim', '.tree-scroll', '.binary-tree', '.tabs'];
+const SCROLL_OK = ['.table-wrap', '.chat-messages', '.chat-list', 'svg', '.sidebar', '.scrim', '.btree-wrap', '.tabs'];
 
 async function layoutIssues(p) {
   return p.evaluate((skip) => {
@@ -662,6 +662,40 @@ async function passwordEye(b) {
 
 // Awaiting approval: lt4 places stakes, lt2 (admin) approves and rejects them;
 // the count and the list follow the number actually waiting.
+// Left / Right business is shown in USD, never in coins. lt1 has lt3 on the
+// Left ($50 staked) and lt4 on the Right ($20).
+async function businessUsd(b) {
+  for (const [w, h, theme] of [[1440, 900, 'light'], [390, 844, 'dark']]) {
+    const { ctx, p } = await newSession(b, 'superadmin', w, h, theme);
+    await p.goto(base + '/', { waitUntil: 'networkidle0' });
+    await wait(700);
+    const sides = await p.$$eval('.business-side.left, .business-side.right', (els) => els.map((e) => e.textContent));
+    check(`business ${w}px: dashboard sides in $ without coins`, sides.length === 2 && sides.every((s) => /\$[\d,]+\.\d\d/.test(s) && !/SOL|BDX/.test(s)), sides);
+    const box = await p.$('.business-chart svg');
+    await box.scrollIntoView();
+    const r = await box.boundingBox();
+    await p.mouse.move(r.x + 80, r.y + 80);
+    await wait(200);
+    const tip = await p.$eval('.chart-tip', (e) => e.textContent).catch(() => '');
+    check(`business ${w}px: chart tip in $ without coins`, /Left \$/.test(tip) && !/SOL|BDX/.test(tip), tip);
+    await (await p.$('.business-card')).screenshot({ path: path.join(out, `business-usd-${w}.png`) });
+    await clickText(p, '.business-card button', /^Show table$/);
+    await wait(300);
+    const table = await p.$eval('.business-card table', (e) => e.textContent).catch(() => '');
+    check(`business ${w}px: table in $ without coins`, /\$/.test(table) && !/SOL|BDX/.test(table), table);
+    await p.goto(base + '/team', { waitUntil: 'networkidle0' });
+    await wait(900);
+    const legs = await p.$$eval('.team .card.stat', (els) => els.map((e) => e.textContent));
+    const tree = await p.$eval('.btree-wrap', (e) => e.textContent);
+    check(`business ${w}px: team legs in $`, legs.length === 2 && legs.every((s) => /\$[1-9][\d,]*\.\d\d active stake/.test(s) && !/SOL|BDX/.test(s)), legs);
+    check(`business ${w}px: tree members in $`, /\$[\d,]+\.\d\d staked/.test(tree) && !/SOL|BDX/.test(tree), tree.slice(0, 300));
+    await (await p.$('.team')).screenshot({ path: path.join(out, `team-usd-${w}.png`) });
+    const issues = [...(await layoutIssues(p)), ...p.qaErrors];
+    check(`business ${w}px: no layout, script or API problems`, !issues.length, issues.join(' | '));
+    await ctx.close();
+  }
+}
+
 // Buy & Sell inside Chat: lt3 posts, lt4 and lt1 accept in their own private
 // chats, lt2 ignores.
 async function trades(b) {
@@ -842,7 +876,7 @@ async function withdrawalRules(b) {
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, trades, assistant, logoutButton, sweep]) {
+    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, businessUsd, trades, assistant, logoutButton, sweep]) {
       if (!only.length || only.includes(part.name)) await part(b);
     }
   } finally {

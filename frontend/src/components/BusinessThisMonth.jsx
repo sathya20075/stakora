@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { fmtPayout, nextMatchingUsd, unmatchedNote } from '../matching.js';
-import { COIN, fmtBdx, fmtUsd, fromUnits, toUnits } from '../coin.js';
+import { COIN, fmtUsd, fromUnits, toUnits } from '../coin.js';
 
 const SIDES = [
   { key: 'left', label: 'Left', css: 'var(--series-left)' },
@@ -21,7 +21,7 @@ function niceMax(v) {
 const axisUsd = (v) => (v >= 1000 ? `$${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}k` : `$${v.toLocaleString('en-US')}`);
 
 // Dashboard card: this month's Left and Right business (new staking anywhere
-// below the member in each leg), in USD and BDX, with a running-total chart
+// below the member in each leg), in USD, with a running-total chart
 // and the matching bonus it is heading for.
 export default function BusinessThisMonth() {
   const [data, setData] = useState(null);
@@ -36,13 +36,13 @@ export default function BusinessThisMonth() {
     if (!data) return null;
     const byDay = new Map(data.days.map((d) => [Number(d.day.slice(8, 10)), d]));
     const today = Number(data.today.slice(8, 10));
-    const totals = { left: { usd: 0n, bdx: 0n, count: 0 }, right: { usd: 0n, bdx: 0n, count: 0 } };
+    const totals = { left: { usd: 0n, count: 0 }, right: { usd: 0n, count: 0 } };
     const points = []; // running totals, day 1 .. today
     for (let day = 1; day <= today; day += 1) {
       const d = byDay.get(day);
       if (d) {
-        totals.left.usd += toUnits(d.left_usd); totals.left.bdx += toUnits(d.left_bdx); totals.left.count += d.left_count;
-        totals.right.usd += toUnits(d.right_usd); totals.right.bdx += toUnits(d.right_bdx); totals.right.count += d.right_count;
+        totals.left.usd += toUnits(d.left_usd); totals.left.count += d.left_count;
+        totals.right.usd += toUnits(d.right_usd); totals.right.count += d.right_count;
       }
       points.push({
         day,
@@ -50,13 +50,11 @@ export default function BusinessThisMonth() {
         right: Number(fromUnits(totals.right.usd)),
         leftUsd: fromUnits(totals.left.usd),
         rightUsd: fromUnits(totals.right.usd),
-        leftBdx: fromUnits(totals.left.bdx),
-        rightBdx: fromUnits(totals.right.bdx),
         newLeft: d ? d.left_usd : '0',
         newRight: d ? d.right_usd : '0',
       });
     }
-    const sum = (s) => ({ usd: fromUnits(totals[s].usd), bdx: fromUnits(totals[s].bdx), count: totals[s].count });
+    const sum = (s) => ({ usd: fromUnits(totals[s].usd), count: totals[s].count });
     const left = sum('left');
     const right = sum('right');
     const qualifies = totals.left.usd > 0n && totals.right.usd > 0n;
@@ -88,7 +86,7 @@ export default function BusinessThisMonth() {
             <div key={s.key} className={`business-side ${s.key}`}>
               <div className="business-side-label"><span className="swatch" style={{ background: s.css }} aria-hidden="true" />{s.label} Business</div>
               <div className="business-usd">{fmtUsd(v.usd)}</div>
-              <div className="muted small" title={`${v.bdx} ${c}`}>{fmtBdx(v.bdx)} {c} · {v.count} stake{v.count === 1 ? '' : 's'}</div>
+              <div className="muted small">{v.count} stake{v.count === 1 ? '' : 's'}</div>
             </div>
           );
         })}
@@ -116,14 +114,14 @@ export default function BusinessThisMonth() {
       </div>
 
       {table
-        ? <BusinessTable points={model.points} coin={c} />
-        : <BusinessChart points={model.points} daysInMonth={model.daysInMonth} coin={c} />}
+        ? <BusinessTable points={model.points} />
+        : <BusinessChart points={model.points} daysInMonth={model.daysInMonth} />}
       {empty && <p className="muted small center">No new staking in your teams yet this month.</p>}
     </section>
   );
 }
 
-function BusinessChart({ points, daysInMonth, coin }) {
+function BusinessChart({ points, daysInMonth }) {
   const wrap = useRef(null);
   const [width, setWidth] = useState(640);
   const [hover, setHover] = useState(null); // index into points
@@ -202,15 +200,15 @@ function BusinessChart({ points, daysInMonth, coin }) {
       {h && (
         <div className="chart-tip" style={{ left: Math.min(width - 190, Math.max(0, x(h.day) + 12)), top: 8 }}>
           <div className="chart-tip-title">Day {h.day}</div>
-          <div><span className="swatch" style={{ background: 'var(--series-left)' }} />Left <strong>{fmtUsd(h.leftUsd)}</strong> <span className="muted">{fmtBdx(h.leftBdx)} {coin}</span></div>
-          <div><span className="swatch" style={{ background: 'var(--series-right)' }} />Right <strong>{fmtUsd(h.rightUsd)}</strong> <span className="muted">{fmtBdx(h.rightBdx)} {coin}</span></div>
+          <div><span className="swatch" style={{ background: 'var(--series-left)' }} />Left <strong>{fmtUsd(h.leftUsd)}</strong></div>
+          <div><span className="swatch" style={{ background: 'var(--series-right)' }} />Right <strong>{fmtUsd(h.rightUsd)}</strong></div>
         </div>
       )}
     </div>
   );
 }
 
-function BusinessTable({ points, coin }) {
+function BusinessTable({ points }) {
   const rows = points.filter((p) => toUnits(p.newLeft) > 0n || toUnits(p.newRight) > 0n);
   if (rows.length === 0) return <p className="muted small">No new staking yet this month.</p>;
   return (
@@ -223,8 +221,8 @@ function BusinessTable({ points, coin }) {
               <td>{p.day}</td>
               <td className="num">{fmtUsd(p.newLeft)}</td>
               <td className="num">{fmtUsd(p.newRight)}</td>
-              <td className="num">{fmtUsd(p.leftUsd)}<div className="muted small">{fmtBdx(p.leftBdx)} {coin}</div></td>
-              <td className="num">{fmtUsd(p.rightUsd)}<div className="muted small">{fmtBdx(p.rightBdx)} {coin}</div></td>
+              <td className="num">{fmtUsd(p.leftUsd)}</td>
+              <td className="num">{fmtUsd(p.rightUsd)}</td>
             </tr>
           ))}
         </tbody>

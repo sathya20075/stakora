@@ -187,7 +187,7 @@ Each payout covers what was newly matched since the last one. Business that isn'
     id: 'business', cat: 'Team & bonuses', pages: ['/', '/team'],
     q: 'What is "Business this month"?',
     tags: 'business left right team total this month',
-    a: `On the [Dashboard](/), it shows this month's new staking in your Left and Right teams. The matching bonus is based on the smaller side.`,
+    a: `On the [Dashboard](/), it shows this month's new staking in your Left and Right teams, in US dollars at the package price. [Team](/team) shows each side's total active stake, also in dollars. The matching bonus is based on the smaller side.`,
   },
   {
     id: 'team', cat: 'Team & bonuses', pages: ['/team'],
