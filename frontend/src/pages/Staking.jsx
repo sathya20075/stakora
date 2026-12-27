@@ -6,6 +6,7 @@ import {
 import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
 import WalletBalances from '../components/WalletBalances.jsx';
+import PendingStakes, { PENDING_LABEL, waitingLabel } from '../components/PendingStakes.jsx';
 
 const EARNING_SPLIT_PCT = 40n; // the 60/40 option takes 40% from the Earning Balance
 const DEC_RE = /^\d+(\.\d{1,8})?$/;
@@ -290,7 +291,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
           </div>
         </div>
         <span className={`badge ${stake.status}`}>
-          {active && stake.redeemable ? 'matured' : stake.status === 'redeemed' ? 'withdrawn' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? 'awaiting approval' : stake.status}
+          {active && stake.redeemable ? 'matured' : stake.status === 'redeemed' ? 'withdrawn' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? PENDING_LABEL : stake.status}
         </span>
       </div>
 
@@ -385,6 +386,8 @@ export default function Staking() {
   const [wallet, setWallet] = useState({ balance: '0', staked: '0', accrued: '0' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // The Awaiting Approval list; the Dashboard links straight to it.
+  const [showWaiting, setShowWaiting] = useState(() => new URLSearchParams(window.location.search).get('view') === 'awaiting');
   const [review, setReview] = useState(null); // details on the confirmation page
 
   const load = useCallback(() => {
@@ -417,6 +420,7 @@ export default function Staking() {
   };
 
   const active = stakes.filter((s) => s.status === 'active');
+  const waiting = stakes.filter((s) => s.status === 'pending');
 
   const openReview = (r) => { setError(''); setNotice(''); setReview(r); window.scrollTo(0, 0); };
   if (review) {
@@ -448,7 +452,12 @@ export default function Staking() {
         <div className="card stat">
           <div className="muted">Awaiting approval</div>
           <div className="big"><CoinAmount value={wallet.pending || '0'} /></div>
-          <div className="muted small">Held in stake requests</div>
+          <div className="row spread">
+            <span className="muted small">{waitingLabel(waiting.length)}</span>
+            <button type="button" className="btn small" disabled={waiting.length === 0} aria-expanded={showWaiting && waiting.length > 0} onClick={() => setShowWaiting(!showWaiting)}>
+              {showWaiting && waiting.length > 0 ? 'Hide list' : 'View list'}
+            </button>
+          </div>
         </div>
         <div className="card stat">
           <div className="muted">Rewards paid on active stakes</div>
@@ -456,6 +465,8 @@ export default function Staking() {
           <div className="muted small">Credited monthly to your Monthly Returns</div>
         </div>
       </section>
+
+      {showWaiting && waiting.length > 0 && <PendingStakes stakes={waiting} />}
 
       <h2>Plans</h2>
       <p className="muted small">

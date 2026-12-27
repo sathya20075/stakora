@@ -1,8 +1,9 @@
 import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, mulInt, rateLabel, toUnits, usdtToBdx, fmtBdx } from '../coin.js';
+import { PENDING_LABEL } from './PendingStakes.jsx';
 
 // Staking status as the user sees it.
 export function stakeStatus(s) {
-  if (s.status === 'pending') return { label: 'Awaiting approval', cls: 'pending' };
+  if (s.status === 'pending') return { label: PENDING_LABEL, cls: 'pending' };
   if (s.status === 'rejected') return { label: 'Rejected', cls: 'rejected' };
   if (s.status === 'redeemed') return { label: 'Withdrawn', cls: 'redeemed' };
   if (s.status === 'withdrawn') return { label: s.withdrawal_status === 'paid' ? 'Withdrawn early' : 'Early withdrawal processing', cls: 'redeemed' };

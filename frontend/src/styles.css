@@ -868,6 +868,7 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 .input-with-btn { display: flex; gap: .5rem; align-items: stretch; }
 .input-with-btn input { flex: 1; min-width: 0; }
 .input-with-btn .btn { white-space: nowrap; }
+.pending-list { scroll-margin: 80px 0 16px; }
 /* Password field with a show / hide eye */
 .password-input { position: relative; display: block; }
 .password-input input { padding-right: 2.9rem; }

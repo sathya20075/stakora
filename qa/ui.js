@@ -24,7 +24,7 @@ const PAGES = {
   admin: ['/', ...ADMIN_TABS.map((t) => `/admin?tab=${encodeURIComponent(t)}`), '/team/add'],
   superadmin: ['/admin?tab=Operations', '/admin?tab=Deposits', '/admin?tab=Users', '/chat'],
 };
-const WHO = { member: 'loadtest-3@example.com', admin: 'loadtest-2@example.com', superadmin: 'loadtest-1@example.com' };
+const WHO = { member: 'loadtest-3@example.com', admin: 'loadtest-2@example.com', superadmin: 'loadtest-1@example.com', waiting: 'loadtest-4@example.com' };
 // The team tree is wide by design and scrolls inside its own box.
 const SCROLL_OK = ['.table-wrap', '.chat-messages', '.chat-list', 'svg', '.sidebar', '.scrim', '.tree-scroll', '.binary-tree', '.tabs'];
 
@@ -649,15 +649,80 @@ async function passwordEye(b) {
   await ctx.close();
 }
 
+// Awaiting approval: lt4 places stakes, lt2 (admin) approves and rejects them;
+// the count and the list follow the number actually waiting.
+async function awaiting(b) {
+  const call = async (apiPath, token, body) => {
+    const r = await fetch(base + '/api' + apiPath, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Origin: base, ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return r.json().catch(() => ({}));
+  };
+  const token = async (n) => (await call('/auth/login', null, { login: `loadtest-${n}@example.com`, password: PW })).access_token;
+  const [admin, member] = [await token(2), await token(4)];
+  const me = await call('/me', member);
+  await call(`/admin/users/${me.id}/balance`, admin, { amount: '1000', direction: 'credit', note: 'QA awaiting approval' });
+  const plan = (await call('/plans', member)).find((x) => x.name === 'Plan A');
+  const stake = () => call('/stakes', member, { plan_id: plan.id, amount: '10' });
+
+  const { ctx, p } = await newSession(b, 'waiting', 1440, 900, 'light');
+  const state = async () => {
+    await p.goto(base + '/', { waitUntil: 'networkidle0' });
+    await wait(500);
+    const dash = await p.$$eval('.hero-stats > div', (els) => els[1].textContent);
+    await p.goto(base + '/staking', { waitUntil: 'networkidle0' });
+    await wait(500);
+    return p.evaluate((d) => {
+      const card = [...document.querySelectorAll('.card.stat')].find((e) => /^Awaiting approval/.test(e.textContent));
+      const btn = card.querySelector('button');
+      return { dash: d, card: card.textContent, enabled: !btn.disabled, list: !!document.querySelector('#awaiting-approval') };
+    }, dash);
+  };
+  let st = await state();
+  check('awaiting: none waiting, the list button is off', /No plans waiting/.test(st.dash) && /No plans waiting/.test(st.card) && !st.enabled && !st.list, JSON.stringify(st));
+  const first = await stake();
+  st = await state();
+  check('awaiting: one plan shows "1 Waiting Approval"', /1 Waiting Approval(?!s)/.test(st.dash) && /1 Waiting Approval(?!s)/.test(st.card) && st.enabled, JSON.stringify([first, st]));
+  const second = await stake();
+  st = await state();
+  check('awaiting: two plans show "2 Waiting Approvals"', /2 Waiting Approvals/.test(st.dash) && /2 Waiting Approvals/.test(st.card) && st.enabled && !st.list, JSON.stringify(st));
+  await clickText(p, '.card.stat button', /^View list$/);
+  await wait(300);
+  const list = await p.$eval('#awaiting-approval', (e) => ({ text: e.textContent, rows: e.querySelectorAll('tbody tr').length }));
+  check('awaiting: the list shows both plans and the count', list.rows === 2 && /2 Waiting Approvals/.test(list.text) && (list.text.match(/Waiting for Admin Approval/g) || []).length === 2, JSON.stringify(list));
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.setViewport({ width: w, height: h });
+    await p.goto(base + '/', { waitUntil: 'networkidle0' });
+    await wait(500);
+    const home = await layoutIssues(p);
+    await p.click('.hero-stats a[href="/staking?view=awaiting"]');
+    await p.waitForSelector('#awaiting-approval', { timeout: 5000 }).catch(() => {});
+    await wait(500);
+    const inView = await p.$eval('#awaiting-approval', (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }).catch(() => false);
+    const issues = [...home, ...(await layoutIssues(p))];
+    check(`awaiting: the Dashboard count opens the list, layout fits at ${w}px`, inView && !issues.length, `in view: ${inView}; ${issues.join('; ')}`);
+    await p.screenshot({ path: path.join(out, `awaiting-list-${w}.png`) });
+  }
+  await call(`/admin/stake-requests/${first.id}/approve`, admin, {});
+  st = await state();
+  check('awaiting: approving one drops the count to 1', /1 Waiting Approval(?!s)/.test(st.card) && st.enabled, JSON.stringify(st));
+  await call(`/admin/stake-requests/${second.id}/reject`, admin, { reason: 'QA check' });
+  st = await state();
+  check('awaiting: with the last one decided, the list button is off again', /No plans waiting/.test(st.dash) && !st.enabled, JSON.stringify(st));
+  check('awaiting: no script or API errors', p.qaErrors.length === 0, p.qaErrors.join(' | '));
+  await ctx.close();
+}
+
 (async () => {
   const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
-    await features(b);
-    await transfer(b);
-    await passwordEye(b);
-    await assistant(b);
-    await logoutButton(b);
-    await sweep(b);
+    // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
+    const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
+    for (const part of [features, transfer, passwordEye, awaiting, assistant, logoutButton, sweep]) {
+      if (!only.length || only.includes(part.name)) await part(b);
+    }
   } finally {
     await b.close();
   }
