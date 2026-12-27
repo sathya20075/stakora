@@ -164,11 +164,6 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		} else if n > 0 {
 			slog.Info("maintenance: earnings bonus days processed", "days", n)
 		}
-		if n, err := s.RunMatchingBonus(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("maintenance: matching bonus", "err", err)
-		} else if n > 0 {
-			slog.Info("maintenance: matching bonus months processed", "months", n)
-		}
 		if n, err := s.RunStakeRewards(ctx); err != nil && ctx.Err() == nil {
 			slog.Error("maintenance: stake rewards", "err", err)
 		} else if n > 0 {

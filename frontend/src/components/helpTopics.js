@@ -170,8 +170,10 @@ A code lasts 10 minutes and works only for that member, amount and balance.`,
   {
     id: 'matching', cat: 'Team & bonuses', pages: ['/team', '/'],
     q: 'How does the matching bonus work?',
-    tags: 'matching bonus left right binary pair 1 percent monthly',
-    a: `Each month you get **1%** of the smaller side's new staking business (Left or Right). It is worked out at midnight India time at the end of the month and paid to your Earning Balance. See past payments in the [Matching bonus summary](/summary?view=matching).`,
+    tags: 'matching bonus left right binary pair 1 percent daily monthly 9:30 pm time paid when',
+    a: `You get **1%** of the smaller side's new staking business (Left or Right), paid to your Earning Balance **every day at 9:30 PM** India time.
+
+Each payout covers what was newly matched since the last one. Business that isn't matched yet carries over to the next day, and resets to $0 after the payout on the last day of the month. See past payments in the [Matching bonus summary](/summary?view=matching).`,
   },
   {
     id: 'business', cat: 'Team & bonuses', pages: ['/', '/team'],

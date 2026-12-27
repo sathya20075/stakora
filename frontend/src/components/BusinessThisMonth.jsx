@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { fmtCalendarDay, unmatchedNote } from '../matching.js';
+import { fmtPayout, nextMatchingUsd, unmatchedNote } from '../matching.js';
 import { COIN, fmtBdx, fmtUsd, fromUnits, toUnits } from '../coin.js';
 
 const SIDES = [
@@ -60,12 +60,9 @@ export default function BusinessThisMonth() {
     const left = sum('left');
     const right = sum('right');
     const qualifies = totals.left.usd > 0n && totals.right.usd > 0n;
-    const smaller = totals.left.usd < totals.right.usd ? totals.left.usd : totals.right.usd;
-    const expected = qualifies ? fromUnits((smaller * BigInt(data.matching_rate_percent)) / 100n) : '0';
+    const expected = nextMatchingUsd(left.usd, right.usd, data.matching_rate_percent, data.paid_usd);
     const monthName = new Date(`${data.month}T00:00:00Z`).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    const next = new Date(`${data.month}T00:00:00Z`);
-    next.setUTCMonth(next.getUTCMonth() + 1);
-    return { points, left, right, qualifies, expected, monthName, paidAfter: next, daysInMonth: data.days_in_month };
+    return { points, left, right, qualifies, expected, monthName, daysInMonth: data.days_in_month };
   }, [data]);
 
   if (error) return <section className="card"><h2>Business this month</h2><div className="alert error">{error}</div></section>;
@@ -96,16 +93,17 @@ export default function BusinessThisMonth() {
           );
         })}
         <div className="business-side match">
-          <div className="business-side-label">Matching bonus ({data.matching_rate_percent}%)</div>
+          <div className="business-side-label">Next matching bonus ({data.matching_rate_percent}%)</div>
           <div className="business-usd">{model.qualifies ? fmtUsd(model.expected) : '—'}</div>
           <div className="muted small">
-            {model.qualifies ? `Of the smaller side · paid in ${c} from ${fmtCalendarDay(model.paidAfter)}` : 'Needs business on both sides'}
+            {model.qualifies ? `Paid in ${c} on ${fmtPayout(data.next_payout_at)}` : 'Needs business on both sides'}
           </div>
+          {toUnits(data.paid_usd) > 0n && <div className="muted small">{fmtUsd(data.paid_usd)} already paid this month</div>}
         </div>
       </div>
 
-      {unmatchedNote(model.left.usd, model.right.usd, model.monthName.split(' ')[0]) && (
-        <p className="small reset-note">{unmatchedNote(model.left.usd, model.right.usd, model.monthName.split(' ')[0])}</p>
+      {unmatchedNote(model.left.usd, model.right.usd, data.ends_at) && (
+        <p className="small reset-note">{unmatchedNote(model.left.usd, model.right.usd, data.ends_at)}</p>
       )}
       <div className="row spread business-chart-head">
         <div className="legend" aria-hidden="true">

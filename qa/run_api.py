@@ -4,6 +4,7 @@ For each suite: delete test users, seed new ones, apply the suite's setup, start
 the API with the suite's settings, run the suite, record pass/fail, stop the API.
 Usage: python qa/run_api.py [suite ...]   (default: all)"""
 import os, re, subprocess, sys, time, urllib.request
+from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITE_DIR = os.path.join(HERE, "suites")
@@ -32,7 +33,7 @@ def reset(users):
     # Seeded stakes are hundreds of days old; drop them so startup jobs don't pay rewards on them.
     sql("""DELETE FROM stakes WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');
            DELETE FROM chat_messages; DELETE FROM chat_reports; DELETE FROM announcements;
-           DELETE FROM matching_bonuses; DELETE FROM matching_runs;
+           DELETE FROM matching_bonuses; DELETE FROM matching_runs; DELETE FROM matching_day_bonuses; DELETE FROM matching_day_runs;
            UPDATE app_settings SET value = jsonb_build_object('start_month',
                   to_char(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD'))
            WHERE key='matching_bonus';""")
@@ -164,20 +165,29 @@ def run(name):
 
 
 def matching():
-    """The matching suite needs its setup before the server starts (and before migration-era data)."""
+    """The matching suite prepares the database while the server is stopped, and
+    sets the payout time just ahead so a live payout happens during the run."""
     reset(3)
-    script = os.path.join(SUITE_DIR, "matching.py")
-    subprocess.run([PY, script, "setup"], capture_output=True, stdin=subprocess.DEVNULL, check=True)
-    srv = Server({}, os.path.join(LOGS, "matching.server.log"))
-    try:
-        out = subprocess.run([PY, script, "check"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
-        text = out.stdout + out.stderr
-    finally:
-        srv.stop()
-    subprocess.run([PY, script, "cleanup"], capture_output=True, stdin=subprocess.DEVNULL)
+    ist = lambda: datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    payout = (ist() + timedelta(seconds=105)).strftime("%H:%M")  # 45 to 105 seconds ahead
+    text = ""
+
+    def phase(mode, server=False):
+        nonlocal text
+        srv = Server({"MATCHING_PAYOUT_TIME": payout}, os.path.join(LOGS, "matching.server.log")) if server else None
+        try:
+            out = subprocess.run([PY, os.path.join(SUITE_DIR, "matching.py"), mode, payout], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+            text += out.stdout + out.stderr
+        finally:
+            if srv:
+                srv.stop()
+
+    for mode, server in (("setup", False), ("check", True), ("again", True), ("release", False), ("waits", True), ("cleanup", False)):
+        phase(mode, server)
     open(os.path.join(LOGS, "matching.txt"), "w", encoding="utf-8").write(text)
-    m = re.search(r"(\d+)/(\d+) passed", text)
-    return (int(m.group(1)), int(m.group(2))) if m else (0, 0), [l for l in text.splitlines() if l.startswith("FAIL")]
+    parts = [(int(a), int(b)) for a, b in re.findall(r"(\d+)/(\d+) passed", text)]
+    ok = len(parts) == 3  # every phase reported
+    return (sum(a for a, _ in parts), sum(b for _, b in parts) + (not ok)), [l for l in text.splitlines() if l.startswith("FAIL") or "Error" in l[:40]]
 
 
 if __name__ == "__main__":

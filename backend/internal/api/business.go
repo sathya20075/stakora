@@ -18,13 +18,13 @@ type businessDayRow struct {
 
 // handleMyBusiness: GET /api/me/business
 // The current month's Left / Right business: stakes approved this month
-// anywhere below the member in each leg, day by day (India time), in USD and
-// BDX. Uses the same leg walk and month window as the matching bonus.
+// anywhere below the member in each leg, day by day (a day runs from one
+// matching payout to the next, India time), in USD and BDX. Uses the same leg walk and month window as the matching bonus.
 func (s *Server) handleMyBusiness(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	now := time.Now().In(indiaTime)
-	month := matchingMonthKey(now)
-	from, until, err := matchingWindow(ctx, s.db, month)
+	today := matchingDay(time.Now(), s.cfg.MatchingPayout) // the day new business counts for
+	month := monthOf(today)
+	from, until, err := s.matchingWindow(ctx, s.db, month)
 	if err != nil {
 		serverError(w, err, "matching window")
 		return
@@ -35,7 +35,7 @@ func (s *Server) handleMyBusiness(w http.ResponseWriter, r *http.Request) {
 			UNION ALL
 			SELECT u.id, leg.side FROM users u JOIN leg ON u.placement_parent_id = leg.id
 		)
-		SELECT to_char(date_trunc('day', s.started_at AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD') AS day,
+		SELECT to_char(GREATEST((s.started_at AT TIME ZONE 'Asia/Kolkata' + make_interval(secs => $5))::date, $6::date), 'YYYY-MM-DD') AS day,
 		       COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'L'), 0)::text AS left_usd,
 		       COALESCE(SUM(s.usdt_amount) FILTER (WHERE leg.side = 'R'), 0)::text AS right_usd,
 		       COALESCE(SUM(s.amount) FILTER (WHERE leg.side = 'L' AND s.asset = $4), 0)::text AS left_bdx, -- coin totals: platform coin only
@@ -45,14 +45,22 @@ func (s *Server) handleMyBusiness(w http.ResponseWriter, r *http.Request) {
 		FROM leg JOIN stakes s ON s.user_id = leg.id
 		WHERE s.status IN ('active', 'redeemed', 'withdrawn') AND s.usdt_amount IS NOT NULL
 		  AND s.started_at >= $2 AND s.started_at < $3
-		GROUP BY 1 ORDER BY 1`, currentUser(r).ID, from, until, coinSymbol)
+		GROUP BY 1 ORDER BY 1`, currentUser(r).ID, from, until, coinSymbol,
+		(24*time.Hour - s.cfg.MatchingPayout).Seconds(), month)
 	if err != nil {
 		serverError(w, err, "business summary")
 		return
 	}
+	paid, err := matchingPaidUSD(ctx, s.db, currentUser(r).ID, month)
+	if err != nil {
+		serverError(w, err, "matching paid")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"month":                 month.Format("2006-01-02"), // India time
-		"today":                 now.Format("2006-01-02"),
+		"today":                 today.Format("2006-01-02"),
+		"paid_usd":              paid,                                  // matching bonus already paid this month
+		"next_payout_at":        payoutAt(today, s.cfg.MatchingPayout), // the next daily payout
 		"days_in_month":         month.AddDate(0, 1, -1).Day(),
 		"ends_at":               until, // unmatched business resets at this moment
 		"coin_symbol":           coinSymbol,

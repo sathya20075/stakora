@@ -183,7 +183,7 @@ export default function Landing() {
                 </li>
                 <li>
                   <strong>Matching bonus · {info?.matching_rate_percent ?? 1}%</strong>
-                  <span className="muted">Each month, of the smaller of your Left and Right team business. Each month counts on its own: unmatched business resets at the month's end. Track both sides on your dashboard.</span>
+                  <span className="muted">Of the smaller of your Left and Right team business, paid every day at 9:30 PM India time. Unmatched business carries over from day to day and resets at the month's end. Track both sides on your dashboard.</span>
                 </li>
               </ul>
             </div>

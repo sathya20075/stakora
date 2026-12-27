@@ -25,8 +25,11 @@ type Config struct {
 	// ProxyHops = number of trusted reverse proxies in front of the app.
 	// 0: use the TCP peer address. 1: our own proxy (e.g. Railway edge).
 	// 2: Vercel rewrite -> Railway edge -> app.
-	ProxyHops   int
-	AdminEmails []string // promoted to admin automatically (bootstrap)
+	ProxyHops int
+	// MatchingPayout is when the daily matching bonus is paid, as an offset from
+	// midnight India time (MATCHING_PAYOUT_TIME, "21:30" by default).
+	MatchingPayout time.Duration
+	AdminEmails    []string // promoted to admin automatically (bootstrap)
 	// SuperAdminEmail is the one account made Super Admin at startup. The role
 	// can only be handed over by changing this setting, never from the app.
 	SuperAdminEmail string
@@ -97,6 +100,11 @@ func Load() (*Config, error) {
 
 	c.SuperAdminEmail = strings.ToLower(strings.TrimSpace(get("SUPER_ADMIN_EMAIL", "")))
 
+	payout, err := time.Parse("15:04", strings.TrimSpace(get("MATCHING_PAYOUT_TIME", "21:30")))
+	if err != nil {
+		return nil, fmt.Errorf("MATCHING_PAYOUT_TIME must be a 24-hour time like 21:30")
+	}
+	c.MatchingPayout = time.Duration(payout.Hour())*time.Hour + time.Duration(payout.Minute())*time.Minute
 	maxConns, err := strconv.Atoi(get("DB_MAX_CONNS", "25"))
 	if err != nil || maxConns < 2 || maxConns > 500 {
 		return nil, errors.New("DB_MAX_CONNS must be between 2 and 500")

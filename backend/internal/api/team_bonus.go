@@ -14,7 +14,7 @@ import (
 // ---------- Referral bonus (2 %) and matching bonus (1 %) ----------
 //
 // Both are credited to the Earning Balance and recorded in their own tables,
-// which make a second payment for the same stake or month impossible.
+// which make a second payment for the same stake or day impossible.
 
 const (
 	referralRatePercent = "2"
@@ -22,7 +22,7 @@ const (
 	referralBonusKind   = "referral_bonus"
 	matchingBonusKind   = "matching_bonus"
 	matchingKey         = "matching_bonus"
-	maxMatchingCatchUp  = 3 // months handled per maintenance run
+	maxMatchingCatchUp  = 3 // months caught up per run
 )
 
 // grantReferralBonus pays the staker's sponsor 2 % of stake id. Called inside
@@ -62,33 +62,62 @@ func grantReferralBonus(ctx context.Context, tx pgx.Tx, stakeID string) error {
 	return addLedgerBucket(ctx, tx, referrer, asset, bucketEarning, bdx, false, referralBonusKind, &stakeID, note)
 }
 
-// ---------- matching months (India time) ----------
+// ---------- matching months and daily payouts (India time) ----------
 //
-// A matching month is a calendar month in India time (IST, UTC+5:30, no
-// daylight saving). Business counts only in the month it happens in: whatever
-// is not matched by the other side when the month ends is reset to zero, and
-// counting starts fresh. Months are keyed by their first day (a UTC-midnight
-// date, as stored in matching_runs.month).
+// The bonus is paid every day at the payout time (9:30 PM India time unless
+// MATCHING_PAYOUT_TIME says otherwise). Business approved after it counts for
+// the next day. Business is matched within a calendar month: each payout is 1 %
+// of the smaller leg month to date, less what this month already paid, so
+// unmatched business carries over from day to day. The payout on the month's
+// last day closes the month: what is still unmatched is reset to zero.
+//
+// Days and months are keyed by UTC-midnight dates. A payout that is late (the
+// server or the live price was down) still counts only up to its payout time;
+// if several days were missed, one payout covers them.
 
 var indiaTime = time.FixedZone("IST", 5*60*60+30*60)
 
-// matchingMonthKey is the first day of the India-time month that contains t.
-func matchingMonthKey(t time.Time) time.Time {
-	t = t.In(indiaTime)
-	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
+// payoutAt is the payout moment of a day; the clock is an offset from midnight India time.
+func payoutAt(day time.Time, clock time.Duration) time.Time {
+	return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, indiaTime).Add(clock)
 }
 
-// matchingWindow is the [start, end) of a matching month: midnight India time
-// to midnight India time, except that it never starts before the end of the
-// last paid month (the switch from UTC months), so no business counts twice.
-func matchingWindow(ctx context.Context, q dbtx, month time.Time) (start, end time.Time, err error) {
-	start = time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, indiaTime)
-	end = start.AddDate(0, 1, 0)
+// matchingDay is the day whose payout business at t counts for.
+func matchingDay(t time.Time, clock time.Duration) time.Time {
+	l := t.In(indiaTime)
+	day := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, time.UTC)
+	if !t.Before(payoutAt(day, clock)) {
+		day = day.AddDate(0, 0, 1)
+	}
+	return day
+}
+
+func monthOf(day time.Time) time.Time {
+	return time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+func lastDayOf(month time.Time) time.Time { return month.AddDate(0, 1, -1) }
+
+// matchingWindow is the [start, end) of a matching month. It ends at the payout
+// time of its last day and starts where the month before ended, so no business
+// is lost or counts twice. The first month paid daily starts where the last
+// monthly payout ended, or at midnight India time.
+func (s *Server) matchingWindow(ctx context.Context, q dbtx, month time.Time) (start, end time.Time, err error) {
+	start = payoutAt(month, 0)
+	end = payoutAt(lastDayOf(month), s.cfg.MatchingPayout)
 	var lastEnd *time.Time
-	if err = q.QueryRow(ctx, `SELECT max(period_end) FROM matching_runs WHERE month < $1`, month).Scan(&lastEnd); err != nil {
+	var daily bool
+	if err = q.QueryRow(ctx, `
+		SELECT (SELECT max(period_end) FROM (SELECT month, period_end FROM matching_runs
+		                                     UNION ALL SELECT month, period_end FROM matching_day_runs) r WHERE r.month < $1),
+		       EXISTS (SELECT 1 FROM matching_day_runs WHERE month < $1)`, month).Scan(&lastEnd, &daily); err != nil {
 		return
 	}
-	if lastEnd != nil && lastEnd.After(start) && lastEnd.Before(end) {
+	dayBefore := start.AddDate(0, 0, -1)
+	if daily {
+		start = payoutAt(month.AddDate(0, 0, -1), s.cfg.MatchingPayout)
+	}
+	if lastEnd != nil && lastEnd.After(dayBefore) && lastEnd.Before(end) {
 		start = *lastEnd
 	}
 	return
@@ -116,9 +145,35 @@ const legVolumesSQL = `
 	       COALESCE(SUM(amt) FILTER (WHERE side = 'R'), 0) AS right_usd
 	FROM up GROUP BY anc`
 
-// RunMatchingBonus pays the matching bonus for every finished month not paid
-// yet (from the release month on). Returns the number of months processed.
-// If the live price is unavailable, it waits for the next run.
+// RunMatchingSchedule pays the matching bonus at each payout time. It also
+// catches up at startup, and retries every few minutes after a failure.
+func (s *Server) RunMatchingSchedule(ctx context.Context) {
+	for {
+		wait := 5 * time.Minute
+		if n, err := s.RunMatchingBonus(ctx); err != nil {
+			if ctx.Err() == nil {
+				slog.Error("matching bonus: will retry", "err", err)
+			}
+		} else {
+			if n > 0 {
+				slog.Info("matching bonus payouts processed", "payouts", n)
+			}
+			now := time.Now()
+			wait = payoutAt(matchingDay(now, s.cfg.MatchingPayout), s.cfg.MatchingPayout).Sub(now) + 2*time.Second
+			if wait > time.Hour {
+				wait = time.Hour
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// RunMatchingBonus makes every payout that is due and not made yet (at most one
+// per month: the newest covers earlier missed days). Returns how many were made.
 func (s *Server) RunMatchingBonus(ctx context.Context) (int, error) {
 	var raw []byte
 	if err := s.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, matchingKey).Scan(&raw); err != nil {
@@ -129,96 +184,125 @@ func (s *Server) RunMatchingBonus(ctx context.Context) (int, error) {
 	}
 	var st struct {
 		StartMonth string `json:"start_month"`
+		DailyFrom  string `json:"daily_from"` // no payout before this day, except a month's last
 	}
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return 0, err
 	}
-	start, err := time.Parse("2006-01-02", st.StartMonth)
+	next, err := time.Parse("2006-01-02", st.StartMonth)
 	if err != nil {
 		return 0, errors.New("matching_bonus start_month is invalid")
 	}
-	var last *time.Time
-	if err := s.db.QueryRow(ctx, `SELECT max(month) FROM matching_runs`).Scan(&last); err != nil {
+	var dailyFrom time.Time
+	if st.DailyFrom != "" {
+		if dailyFrom, err = time.Parse("2006-01-02", st.DailyFrom); err != nil {
+			return 0, errors.New("matching_bonus daily_from is invalid")
+		}
+	}
+	var lastMonth, lastDay *time.Time
+	if err := s.db.QueryRow(ctx, `SELECT (SELECT max(month) FROM matching_runs), (SELECT max(day) FROM matching_day_runs)`).Scan(&lastMonth, &lastDay); err != nil {
 		return 0, err
 	}
-	month := start
-	if last != nil && !last.Before(start) {
-		month = last.AddDate(0, 1, 0)
+	if lastMonth != nil && !lastMonth.Before(next) {
+		next = lastMonth.AddDate(0, 1, 0)
 	}
-	thisMonth := matchingMonthKey(time.Now())
+	if lastDay != nil && !lastDay.Before(next) {
+		next = lastDay.AddDate(0, 0, 1)
+	}
+	newest := matchingDay(time.Now(), s.cfg.MatchingPayout).AddDate(0, 0, -1) // the last payout time that has passed
 	done := 0
-	for month.Before(thisMonth) && done < maxMatchingCatchUp {
-		quote, err := bdxPrice.quote(ctx)
-		if err != nil {
-			slog.Warn("matching bonus: live price unavailable; will retry", "month", month.Format("2006-01"), "err", err)
+	for done < maxMatchingCatchUp && !next.After(newest) {
+		day, monthEnd := newest, lastDayOf(monthOf(next))
+		if monthEnd.Before(day) {
+			day = monthEnd
+		}
+		if day.Before(dailyFrom) && !day.Equal(monthEnd) {
 			return done, nil
 		}
-		if err := s.runMatchingMonth(ctx, month, quote); err != nil {
+		quote, err := bdxPrice.quote(ctx)
+		if err != nil {
+			return done, err
+		}
+		if err := s.runMatchingDay(ctx, day, quote); err != nil {
 			return done, err
 		}
 		done++
-		month = month.AddDate(0, 1, 0)
+		next = day.AddDate(0, 0, 1)
 	}
 	return done, nil
 }
 
-func (s *Server) runMatchingMonth(ctx context.Context, month time.Time, quote priceQuote) error {
+func (s *Server) runMatchingDay(ctx context.Context, day time.Time, quote priceQuote) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	from, until, err := matchingWindow(ctx, tx, month)
+	month := monthOf(day)
+	from, _, err := s.matchingWindow(ctx, tx, month)
 	if err != nil {
 		return err
 	}
-	// The run row first: a second run of the same month fails here.
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO matching_runs (month, bdx_price, users_paid, total_usd, total_bdx, period_start, period_end, asset)
-		VALUES ($1, $2::numeric, 0, 0, 0, $3, $4, $5)`,
-		month, quote.Price, from, until, coinSymbol); err != nil {
+	until := payoutAt(day, s.cfg.MatchingPayout)
+	// The run row first: a second run of the same day waits here, then does nothing.
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO matching_day_runs (day, month, period_start, period_end, bdx_price, asset)
+		VALUES ($1, $2, $3, $4, $5::numeric, $6) ON CONFLICT (day) DO NOTHING`,
+		day, month, from, until, quote.Price, coinSymbol)
+	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO matching_bonuses (user_id, month, left_usd, right_usd, matched_usd, rate_percent, bonus_usd, bdx_price, bdx_amount, asset)
-		SELECT v.user_id, $3, v.left_usd, v.right_usd, LEAST(v.left_usd, v.right_usd), $4::numeric,
-		       ROUND(LEAST(v.left_usd, v.right_usd) * $4::numeric / 100, 8), $5::numeric,
-		       ROUND(ROUND(LEAST(v.left_usd, v.right_usd) * $4::numeric / 100, 8) / $5::numeric, 8), $6
-		FROM (`+legVolumesSQL+`) v
-		WHERE v.left_usd > 0 AND v.right_usd > 0`,
-		from, until, month, matchingRatePercent, quote.Price, coinSymbol); err != nil {
+		INSERT INTO matching_day_bonuses (user_id, day, month, left_usd, right_usd, matched_usd, rate_percent, bonus_usd, bdx_price, bdx_amount, asset)
+		SELECT n.user_id, $3, $4, n.left_usd, n.right_usd, n.new_usd, $5::numeric,
+		       ROUND(n.new_usd * $5::numeric / 100, 8), $6::numeric,
+		       ROUND(ROUND(n.new_usd * $5::numeric / 100, 8) / $6::numeric, 8), $7
+		FROM (SELECT v.user_id, v.left_usd, v.right_usd,
+		             LEAST(v.left_usd, v.right_usd) - COALESCE((SELECT SUM(b.matched_usd) FROM matching_day_bonuses b
+		                                                        WHERE b.user_id = v.user_id AND b.month = $4), 0) AS new_usd
+		      FROM (`+legVolumesSQL+`) v) n
+		WHERE n.new_usd > 0`,
+		from, until, day, month, matchingRatePercent, quote.Price, coinSymbol); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO wallets (user_id, asset, earning_balance)
-		SELECT user_id, $2, bdx_amount FROM matching_bonuses WHERE month = $1 AND bdx_amount > 0
+		SELECT user_id, $2, bdx_amount FROM matching_day_bonuses WHERE day = $1 AND bdx_amount > 0
 		ON CONFLICT (user_id, asset) DO UPDATE SET earning_balance = wallets.earning_balance + EXCLUDED.earning_balance`,
-		month, coinSymbol); err != nil {
+		day, coinSymbol); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO ledger (user_id, asset, amount, kind, note, bucket)
 		SELECT user_id, $2, bdx_amount, $3,
-		       'Matching bonus ' || $4 || '% for ' || to_char($1::date, 'Mon YYYY') || ': left ' || rtrim(rtrim(left_usd::text, '0'), '.') ||
-		       ' / right ' || rtrim(rtrim(right_usd::text, '0'), '.') || ' USDT at ' || rtrim(rtrim(bdx_price::text, '0'), '.') || ' USDT/' || $2,
+		       'Matching bonus ' || $4 || '% for ' || to_char($1::date, 'DD Mon YYYY') || ': ' || trim_scale(matched_usd) ||
+		       ' USDT newly matched (month so far: left ' || trim_scale(left_usd) || ' / right ' || trim_scale(right_usd) ||
+		       ') at ' || trim_scale(bdx_price) || ' USDT/' || $2,
 		       'earning'
-		FROM matching_bonuses WHERE month = $1 AND bdx_amount > 0`,
-		month, coinSymbol, matchingBonusKind, matchingRatePercent); err != nil {
+		FROM matching_day_bonuses WHERE day = $1 AND bdx_amount > 0`,
+		day, coinSymbol, matchingBonusKind, matchingRatePercent); err != nil {
 		return err
 	}
 	var users int
 	if err := tx.QueryRow(ctx, `
-		UPDATE matching_runs r SET users_paid = t.n, total_usd = t.usd, total_bdx = t.bdx
+		UPDATE matching_day_runs r SET users_paid = t.n, total_usd = t.usd, total_bdx = t.bdx
 		FROM (SELECT count(*)::int AS n, COALESCE(SUM(bonus_usd), 0) AS usd, COALESCE(SUM(bdx_amount), 0) AS bdx
-		      FROM matching_bonuses WHERE month = $1) t
-		WHERE r.month = $1 RETURNING t.n`, month).Scan(&users); err != nil {
+		      FROM matching_day_bonuses WHERE day = $1) t
+		WHERE r.day = $1 RETURNING t.n`, day).Scan(&users); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	slog.Info("matching bonus paid", "month", month.Format("2006-01"), "users", users, "bdx_price", quote.Price)
+	slog.Info("matching bonus paid", "day", day.Format("2006-01-02"), "users", users, "bdx_price", quote.Price)
 	return nil
+}
+
+// matchingPaidUSD is the matching bonus (USD) a user was already paid for a month.
+func matchingPaidUSD(ctx context.Context, q dbtx, userID string, month time.Time) (string, error) {
+	var usd string
+	err := q.QueryRow(ctx, `SELECT COALESCE(SUM(bonus_usd), 0)::text FROM matching_day_bonuses WHERE user_id = $1 AND month = $2`, userID, month).Scan(&usd)
+	return trimZeros(usd), err
 }
 
 // ---------- reporting ----------
@@ -238,16 +322,17 @@ type referralBonusRow struct {
 }
 
 type matchingBonusRow struct {
-	Month       time.Time `db:"month" json:"month"`
-	LeftUSD     string    `db:"left_usd" json:"left_usd"`
-	RightUSD    string    `db:"right_usd" json:"right_usd"`
-	MatchedUSD  string    `db:"matched_usd" json:"matched_usd"`
-	RatePercent string    `db:"rate_percent" json:"rate_percent"`
-	BonusUSD    string    `db:"bonus_usd" json:"bonus_usd"`
-	BDXPrice    string    `db:"bdx_price" json:"bdx_price"`
-	BDXAmount   string    `db:"bdx_amount" json:"bdx_amount"`
-	Asset       string    `db:"asset" json:"asset"`
-	CreatedAt   time.Time `db:"created_at" json:"created_at"`
+	Day         *time.Time `db:"day" json:"day"` // payout day; null for months paid the old way
+	Month       time.Time  `db:"month" json:"month"`
+	LeftUSD     string     `db:"left_usd" json:"left_usd"`
+	RightUSD    string     `db:"right_usd" json:"right_usd"`
+	MatchedUSD  string     `db:"matched_usd" json:"matched_usd"`
+	RatePercent string     `db:"rate_percent" json:"rate_percent"`
+	BonusUSD    string     `db:"bonus_usd" json:"bonus_usd"`
+	BDXPrice    string     `db:"bdx_price" json:"bdx_price"`
+	BDXAmount   string     `db:"bdx_amount" json:"bdx_amount"`
+	Asset       string     `db:"asset" json:"asset"`
+	CreatedAt   time.Time  `db:"created_at" json:"created_at"`
 }
 
 // teamBonusSummary is the referral and matching history of one user, plus this
@@ -266,23 +351,30 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		return nil, err
 	}
 	matching, err := queryList[matchingBonusRow](ctx, s.db, `
-		SELECT month, left_usd::text AS left_usd, right_usd::text AS right_usd, matched_usd::text AS matched_usd,
+		SELECT day, month, left_usd::text AS left_usd, right_usd::text AS right_usd, matched_usd::text AS matched_usd,
 		       rate_percent::text AS rate_percent, bonus_usd::text AS bonus_usd, bdx_price::text AS bdx_price,
 		       bdx_amount::text AS bdx_amount, asset, created_at
-		FROM matching_bonuses WHERE user_id = $1 ORDER BY month DESC LIMIT 60`, userID)
+		FROM (SELECT day, month, left_usd, right_usd, matched_usd, rate_percent, bonus_usd, bdx_price, bdx_amount, asset, created_at
+		      FROM matching_day_bonuses WHERE user_id = $1
+		      UNION ALL
+		      SELECT NULL, month, left_usd, right_usd, matched_usd, rate_percent, bonus_usd, bdx_price, bdx_amount, asset, created_at
+		      FROM matching_bonuses WHERE user_id = $1) m
+		ORDER BY month DESC, day DESC LIMIT 100`, userID)
 	if err != nil {
 		return nil, err
 	}
 	var refTotal, matchTotal string
 	if err := s.db.QueryRow(ctx, `
 		SELECT (SELECT COALESCE(SUM(bdx_amount), 0) FROM referral_bonuses WHERE referrer_id = $1 AND asset = $2)::text,
-		       (SELECT COALESCE(SUM(bdx_amount), 0) FROM matching_bonuses WHERE user_id = $1 AND asset = $2)::text`,
+		       ((SELECT COALESCE(SUM(bdx_amount), 0) FROM matching_bonuses WHERE user_id = $1 AND asset = $2)
+		        + (SELECT COALESCE(SUM(bdx_amount), 0) FROM matching_day_bonuses WHERE user_id = $1 AND asset = $2))::text`,
 		userID, coinSymbol).Scan(&refTotal, &matchTotal); err != nil {
 		return nil, err
 	}
 	// This month so far, for this user only: walk down each leg.
-	month := matchingMonthKey(time.Now())
-	from, until, err := matchingWindow(ctx, s.db, month)
+	day := matchingDay(time.Now(), s.cfg.MatchingPayout)
+	month := monthOf(day)
+	from, until, err := s.matchingWindow(ctx, s.db, month)
 	if err != nil {
 		return nil, err
 	}
@@ -301,6 +393,10 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		userID, from, until).Scan(&left, &right); err != nil {
 		return nil, err
 	}
+	paid, err := matchingPaidUSD(ctx, s.db, userID, month)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"coin_symbol":           coinSymbol,
 		"referral_rate_percent": referralRatePercent,
@@ -311,8 +407,10 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		"matching":              matching,
 		"this_month": map[string]any{
 			"month": month.Format("2006-01-02"), "left_usd": left, "right_usd": right,
-			"paid_after": month.AddDate(0, 1, 0).Format("2006-01-02"), // next month, after midnight India time
-			"ends_at":    until,                                       // unmatched business resets at this moment
+			"paid_usd":       paid,                                // bonus already paid this month
+			"next_payout_at": payoutAt(day, s.cfg.MatchingPayout), // the next daily payout
+			"paid_after":     day.Format("2006-01-02"),            // its date; read by older app versions
+			"ends_at":        until,                               // unmatched business resets at this moment
 		},
 	}, nil
 }
