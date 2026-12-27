@@ -7,6 +7,7 @@ import PhoneInput from '../components/PhoneInput.jsx';
 import SponsorField from '../components/SponsorField.jsx';
 import UsernameField from '../components/UsernameField.jsx';
 import { PUBLIC_SITE_URL } from '../platform.js';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 const EMPTY = { firstName: '', lastName: '', username: '', email: '', password: '', confirm: '', dob: '', phone: '' };
 
@@ -212,12 +213,12 @@ export default function AddUser() {
         <div className="grid two compact">
           <label>
             Password
-            <input type="password" autoComplete="new-password" required maxLength={128} value={form.password} onChange={set('password')} />
+            <PasswordInput autoComplete="new-password" required maxLength={128} value={form.password} onChange={set('password')} />
             {form.password && issues.length > 0 && <span className="hint">Needs {issues.join(', ')}</span>}
           </label>
           <label>
             Confirm password
-            <input type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
+            <PasswordInput autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
             {form.confirm && form.confirm !== form.password && <span className="hint">Passwords do not match</span>}
           </label>
         </div>

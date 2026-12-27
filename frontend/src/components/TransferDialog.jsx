@@ -4,6 +4,7 @@ import { COIN, fmtCoin, fromUnits, toUnits } from '../coin.js';
 import { CoinAmount } from './Logo.jsx';
 import RecipientPicker from './RecipientPicker.jsx';
 import TxnPasswordForm from './TxnPasswordForm.jsx';
+import PasswordInput from './PasswordInput.jsx';
 
 const AMOUNT_RE = /^\d{1,20}(\.\d{1,8})?$/;
 const RESEND_SECONDS = 30;
@@ -169,7 +170,7 @@ export default function TransferDialog({ bucket = 'exchange', onClose, onDone })
         <RecipientPicker value={recipient} onChange={setRecipient} />
         <label>
           Transaction password
-          <input type="password" autoComplete="off" value={txnPw} onChange={(e) => setTxnPw(e.target.value)} />
+          <PasswordInput autoComplete="off" value={txnPw} onChange={(e) => setTxnPw(e.target.value)} />
         </label>
         <label>
           OTP (code from your email)

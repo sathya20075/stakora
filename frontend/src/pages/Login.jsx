@@ -6,6 +6,7 @@ import GoogleButton from '../components/GoogleButton.jsx';
 import { isNativeApp } from '../platform.js';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { BrandWordmark, Watermark } from '../components/Logo.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 export default function Login() {
   const { user, login, loading } = useAuth();
@@ -87,8 +88,7 @@ export default function Login() {
         </label>
         <label>
           Password
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             required
             value={password}

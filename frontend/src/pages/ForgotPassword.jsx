@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { BrandWordmark, Watermark } from '../components/Logo.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 const sentence = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
@@ -101,8 +102,7 @@ export default function ForgotPassword() {
             </label>
             <label>
               New password
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 required
                 minLength={10}
@@ -113,8 +113,7 @@ export default function ForgotPassword() {
             </label>
             <label>
               Confirm new password
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 required
                 value={pw.confirm}

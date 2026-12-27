@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import PasswordInput from './PasswordInput.jsx';
 
 // Set, change or reset the transaction password used for Coin Transfer.
 // First time: just the new one. Later: the current transaction password, or
@@ -59,7 +60,7 @@ export default function TxnPasswordForm({ onDone, compact = false }) {
       {isSet && !needCode && (
         <label>
           Current transaction password
-          <input type="password" autoComplete="off" required value={f.current_txn_password} onChange={set('current_txn_password')} />
+          <PasswordInput autoComplete="off" required value={f.current_txn_password} onChange={set('current_txn_password')} />
           <button type="button" className="link-btn small" disabled={busy} onClick={sendCode}>Forgot it? Email me a code</button>
         </label>
       )}
@@ -85,11 +86,11 @@ export default function TxnPasswordForm({ onDone, compact = false }) {
       <div className={compact ? '' : 'grid two compact'}>
         <label>
           New transaction password
-          <input type="password" autoComplete="new-password" required minLength={6} maxLength={64} value={f.new_txn_password} onChange={set('new_txn_password')} />
+          <PasswordInput autoComplete="new-password" required minLength={6} maxLength={64} value={f.new_txn_password} onChange={set('new_txn_password')} />
         </label>
         <label>
           Confirm transaction password
-          <input type="password" autoComplete="new-password" required minLength={6} maxLength={64} value={f.confirm} onChange={set('confirm')} />
+          <PasswordInput autoComplete="new-password" required minLength={6} maxLength={64} value={f.confirm} onChange={set('confirm')} />
         </label>
       </div>
       <p className="muted small">6 or more characters, different from your login password. You will enter it for every coin transfer.</p>

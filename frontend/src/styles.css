@@ -868,6 +868,12 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 .input-with-btn { display: flex; gap: .5rem; align-items: stretch; }
 .input-with-btn input { flex: 1; min-width: 0; }
 .input-with-btn .btn { white-space: nowrap; }
+/* Password field with a show / hide eye */
+.password-input { position: relative; display: block; }
+.password-input input { padding-right: 2.9rem; }
+.password-input .icon-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+/* Edge draws its own eye; ours replaces it */
+.password-input input::-ms-reveal { display: none; }
 .avatar.small { width: 30px; height: 30px; font-size: .85rem; }
 .recipient-picker { position: relative; }
 .suggest-list { position: absolute; z-index: 5; left: 0; right: 0; top: 4.1rem; margin: 0; padding: .3rem; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(15, 27, 51, .18); max-height: 280px; overflow-y: auto; }

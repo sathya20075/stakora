@@ -598,11 +598,63 @@ async function assistant(b) {
   await m.ctx.close();
 }
 
+// Every password field has an eye button that shows and hides the text, keeping
+// what was typed. Runs after transfer(), which sets Asha's transaction password.
+async function passwordEye(b) {
+  const checkEyes = async (p, name, scope, want) => {
+    const sel = `${scope} .password-input`;
+    const plain = await p.$$eval('input[type=password]', (els) => els.filter((e) => !e.closest('.password-input')).length);
+    const fields = await p.$$(sel);
+    const bad = [];
+    for (const [i, f] of fields.entries()) {
+      const input = await f.$('input');
+      const eye = await f.$('button');
+      const state = async () => [await input.evaluate((e) => `${e.type}:${e.value}`), await eye.evaluate((e) => e.getAttribute('aria-label'))].join(' ');
+      await input.type('Eye-test-1');
+      const seen = [await state()];
+      await eye.click();
+      seen.push(await state());
+      await input.type('x'); // the cursor is still in the field
+      await eye.click();
+      seen.push(await state());
+      if (seen.join('|') !== 'password:Eye-test-1 Show password|text:Eye-test-1 Hide password|password:Eye-test-1x Show password') bad.push(`${i}: ${seen.join('|')}`);
+    }
+    check(`password eye: ${name}`, fields.length === want && !plain && !bad.length, `${fields.length} fields, ${plain} without an eye; ${bad.join('; ')}`);
+  };
+  let { ctx, p } = await newSession(b, null, 390, 844, 'light');
+  await p.goto(base + '/login', { waitUntil: 'networkidle0' });
+  await checkEyes(p, 'Login', 'form', 1);
+  await p.click('.password-input button');
+  await p.screenshot({ path: path.join(out, 'password-eye-login-390.png') });
+  await p.goto(base + '/forgot-password', { waitUntil: 'networkidle0' });
+  await p.type('input[type=email]', 'loadtest-4@example.com');
+  await p.click('form button.btn.primary');
+  await p.waitForSelector('.password-input', { timeout: 8000 }).catch(() => {});
+  await checkEyes(p, 'Forgot password', 'form', 2);
+  await ctx.close();
+  ({ ctx, p } = await newSession(b, 'member', 1440, 900, 'dark'));
+  await p.goto(base + '/profile', { waitUntil: 'networkidle0' });
+  await wait(600);
+  await checkEyes(p, 'Profile (login + transaction password)', '.page', 6);
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(600);
+  await clickText(p, '.bal-card button', /^Transfer$/);
+  await p.waitForSelector('.transfer-modal .password-input', { timeout: 8000 }).catch(() => {});
+  await checkEyes(p, 'Coin Transfer', '.transfer-modal', 1);
+  await ctx.close();
+  ({ ctx, p } = await newSession(b, 'admin', 1440, 900, 'light'));
+  await p.goto(base + '/team/add', { waitUntil: 'networkidle0' });
+  await wait(600);
+  await checkEyes(p, 'Add user', 'form', 2);
+  await ctx.close();
+}
+
 (async () => {
   const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     await features(b);
     await transfer(b);
+    await passwordEye(b);
     await assistant(b);
     await logoutButton(b);
     await sweep(b);

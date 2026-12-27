@@ -6,6 +6,7 @@ import PhoneInput, { splitPhone } from '../components/PhoneInput.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import TxnPasswordForm from '../components/TxnPasswordForm.jsx';
 import { roleLabel } from '../roles.js';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 // "+919876543210" -> "+91 9876543210"
 function showPhone(v) {
@@ -161,8 +162,7 @@ export default function Profile() {
           {user.has_password && (
             <label>
               Current password
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete="current-password"
                 required
                 value={pw.current_password}
@@ -172,8 +172,7 @@ export default function Profile() {
           )}
           <label>
             New password
-            <input
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               required
               minLength={10}
@@ -183,8 +182,7 @@ export default function Profile() {
           </label>
           <label>
             Confirm new password
-            <input
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               required
               value={pw.confirm}
