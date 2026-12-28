@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"makeadeal/internal/mail"
 	"makeadeal/internal/security"
 )
 
@@ -178,10 +179,10 @@ const errCodeEmailMsg = "we couldn't send the code email just now. Please try ag
 // sendCodeNow emails a code and waits for the mail server, so the member is
 // told if it failed. On failure the unused code is withdrawn (it doesn't count
 // against the request limits) and the error is logged.
-func (s *Server) sendCodeNow(ctx context.Context, userID, purpose, to, subject, body string) bool {
+func (s *Server) sendCodeNow(ctx context.Context, userID, purpose, to, subject string, msg mail.Message) bool {
 	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	err := s.mail.Send(sendCtx, to, subject, body)
+	err := s.mail.Send(sendCtx, to, subject, msg)
 	if err == nil {
 		return true
 	}
@@ -196,11 +197,11 @@ func (s *Server) sendCodeNow(ctx context.Context, userID, purpose, to, subject, 
 }
 
 // sendCodeEmail mails a notice in the background (SMTP can be slow).
-func (s *Server) sendCodeEmail(userID, to, subject, body string) {
+func (s *Server) sendCodeEmail(userID, to, subject string, msg mail.Message) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-		if err := s.mail.Send(ctx, to, subject, body); err != nil {
+		if err := s.mail.Send(ctx, to, subject, msg); err != nil {
 			log.Printf("email to user %s failed (%s): %v", userID, subject, err)
 		}
 	}()
@@ -470,13 +471,14 @@ func (s *Server) handleTransferOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.sendCodeNow(ctx, me, otpPurposeTx, email, "Your Make A Deal transfer code",
-		"Hello,\n\n"+
-			"Your code to send "+amount+" "+coinSymbol+" from your "+bucketTitle(req.Bucket)+" to @"+rc.Username+" ("+rc.Name+") is:\n\n"+
-			"    "+code+"\n\n"+
-			"It expires in 10 minutes and works only for this transfer.\n\n"+
-			"If you didn't start this transfer, don't share the code with anyone, change your "+
-			"passwords and tell your admin.\n\n"+
-			"Make A Deal") {
+		mail.Message{
+			Title:  "Your transfer code",
+			Intro:  "Use this code to send " + amount + " " + coinSymbol + " from your " + bucketTitle(req.Bucket) + " to @" + rc.Username + " (" + rc.Name + "):",
+			Code:   code,
+			Expiry: "It expires in 10 minutes and works only for this transfer.",
+			Warning: "If you didn't start this transfer, don't share the code with anyone, change your " +
+				"passwords and tell your admin.",
+		}) {
 		writeError(w, http.StatusBadGateway, errCodeEmailMsg)
 		return
 	}
@@ -676,12 +678,13 @@ func (s *Server) handleTxnPasswordOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.sendCodeNow(ctx, me, otpPurposeTxnPw, email, "Your Make A Deal transaction password code",
-		"Hello,\n\n"+
-			"Your code to reset your transaction password is:\n\n"+
-			"    "+code+"\n\n"+
-			"It expires in 10 minutes and can be used once.\n\n"+
-			"If you didn't ask for this, don't share the code with anyone and change your login password.\n\n"+
-			"Make A Deal") {
+		mail.Message{
+			Title:   "Your transaction password code",
+			Intro:   "Use this code to reset your transaction password:",
+			Code:    code,
+			Expiry:  "It expires in 10 minutes and can be used once.",
+			Warning: "If you didn't ask for this, don't share the code with anyone and change your login password.",
+		}) {
 		writeError(w, http.StatusBadGateway, errCodeEmailMsg)
 		return
 	}
@@ -772,8 +775,11 @@ func (s *Server) handleSetTxnPassword(w http.ResponseWriter, r *http.Request) {
 		action = "txn_password.changed"
 		if s.mail.Enabled() {
 			s.sendCodeEmail(me, email, "Your Make A Deal transaction password was changed",
-				"Hello,\n\nThe transaction password on your Make A Deal account was just changed.\n\n"+
-					"If this wasn't you, change your login password now and tell your admin.\n\nMake A Deal")
+				mail.Message{
+					Title:   "Your transaction password was changed",
+					Intro:   "The transaction password on your Make A Deal account was just changed.",
+					Warning: "If this wasn't you, change your login password now and tell your admin.",
+				})
 		}
 	}
 	s.audit(ctx, me, action, me, nil, ip)

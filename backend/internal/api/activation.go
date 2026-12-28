@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"makeadeal/internal/mail"
 	"makeadeal/internal/security"
 )
 
@@ -70,18 +71,17 @@ func (s *Server) sendActivationEmail(userID, to, name, username, token string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-		hello := "Hello"
-		if n := strings.TrimSpace(name); n != "" {
-			hello += " " + n
+		msg := mail.Message{
+			Title:     "Activate your account",
+			Hello:     name,
+			Intro:     "A Make A Deal account has been created for you" + usernameNote(username) + ". Please choose your password to activate it.",
+			LinkLabel: "Choose your password",
+			LinkURL:   link,
+			Expiry:    "The link works once and expires in 48 hours.",
+			Warning: "Whoever added you will never need your password, so please don't share it. " +
+				"If you weren't expecting this email, you can ignore it and the account stays inactive.",
 		}
-		body := hello + ",\n\n" +
-			"A Make A Deal account has been created for you" + usernameNote(username) + ".\n\n" +
-			"Please open this link to choose your password and activate the account:\n\n" +
-			link + "\n\n" +
-			"The link works once and expires in 48 hours. Whoever added you will never need your password, so please don't share it.\n\n" +
-			"If you weren't expecting this email, you can ignore it and the account stays inactive.\n\n" +
-			"Make A Deal"
-		if err := s.mail.Send(ctx, to, "Activate your Make A Deal account", body); err != nil {
+		if err := s.mail.Send(ctx, to, "Activate your Make A Deal account", msg); err != nil {
 			log.Printf("activation email failed for user %s: %v", userID, err)
 		}
 	}()

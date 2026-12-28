@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"makeadeal/internal/mail"
 	"makeadeal/internal/security"
 )
 
@@ -135,13 +136,14 @@ func (s *Server) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
 	go func(to, code string) {
 		sendCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-		body := "Hello,\n\n" +
-			"Your Make A Deal password reset code is:\n\n" +
-			"    " + code + "\n\n" +
-			"It expires in 10 minutes and can be used once.\n\n" +
-			"If you didn't ask to reset your password, you can ignore this email. Your password stays the same.\n\n" +
-			"Make A Deal"
-		if err := s.mail.Send(sendCtx, to, "Your Make A Deal password reset code", body); err != nil {
+		msg := mail.Message{
+			Title:   "Your password reset code",
+			Intro:   "Use this code to set a new password for your Make A Deal account:",
+			Code:    code,
+			Expiry:  "It expires in 10 minutes and can be used once.",
+			Warning: "If you didn't ask to reset your password, you can ignore this email. Your password stays the same. Never share this code with anyone.",
+		}
+		if err := s.mail.Send(sendCtx, to, "Your Make A Deal password reset code", msg); err != nil {
 			log.Printf("password reset email failed for user %s: %v", id, err)
 		}
 	}(email, code)

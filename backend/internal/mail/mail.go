@@ -1,4 +1,4 @@
-// Package mail sends plain-text email over SMTP.
+// Package mail sends the branded emails (HTML with a plain-text copy) over SMTP.
 //
 // Port 465 uses TLS from the start; any other port (usually 587) upgrades with
 // STARTTLS. A connection is only allowed to stay unencrypted when the server is
@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -42,13 +43,17 @@ func isLocal(host string) bool {
 
 func hasLineBreak(v string) bool { return strings.ContainsAny(v, "\r\n") }
 
-// Send delivers one plain-text message to a single recipient.
-func (s *Sender) Send(ctx context.Context, to, subject, body string) error {
+// Send delivers one message to a single recipient.
+func (s *Sender) Send(ctx context.Context, to, subject string, msg Message) error {
 	if !s.Enabled() {
 		return errors.New("mail: not configured")
 	}
 	if hasLineBreak(to) || hasLineBreak(subject) || hasLineBreak(s.From) || hasLineBreak(s.FromName) || !strings.Contains(to, "@") {
 		return errors.New("mail: invalid header value")
+	}
+	raw, err := s.message(to, subject, msg)
+	if err != nil {
+		return fmt.Errorf("mail: build: %w", err)
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -59,7 +64,6 @@ func (s *Sender) Send(ctx context.Context, to, subject, body string) error {
 	dialer := &net.Dialer{Deadline: deadline}
 
 	var conn net.Conn
-	var err error
 	if s.Port == "465" {
 		conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsCfg)
 	} else {
@@ -100,7 +104,7 @@ func (s *Sender) Send(ctx context.Context, to, subject, body string) error {
 	if err != nil {
 		return fmt.Errorf("mail: data: %w", err)
 	}
-	if _, err := w.Write(s.message(to, subject, body)); err != nil {
+	if _, err := w.Write(raw); err != nil {
 		return fmt.Errorf("mail: write: %w", err)
 	}
 	if err := w.Close(); err != nil {
@@ -109,7 +113,13 @@ func (s *Sender) Send(ctx context.Context, to, subject, body string) error {
 	return c.Quit()
 }
 
-func (s *Sender) message(to, subject, body string) []byte {
+// message builds the email: plain text, or HTML with its banner picture; the
+// mail app shows the last one it supports.
+func (s *Sender) message(to, subject string, msg Message) ([]byte, error) {
+	html, err := msg.html()
+	if err != nil {
+		return nil, err
+	}
 	from := s.From
 	if s.FromName != "" {
 		from = mime.QEncoding.Encode("utf-8", s.FromName) + " <" + s.From + ">"
@@ -124,11 +134,31 @@ func (s *Sender) message(to, subject, body string) []byte {
 	b.WriteString("Date: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n")
 	b.WriteString("Message-ID: <" + hex.EncodeToString(id) + "@" + domain + ">\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-	b.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
+	alt, rel := "alt-"+hex.EncodeToString(id), "rel-"+hex.EncodeToString(id)
 	// net/smtp's data writer does the SMTP dot-stuffing itself.
-	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
-		b.WriteString(line + "\r\n")
+	part := func(boundary, headers, body string) {
+		b.WriteString("--" + boundary + "\r\n" + headers + "\r\n\r\n")
+		for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+			b.WriteString(line + "\r\n")
+		}
 	}
-	return []byte(b.String())
+	b.WriteString("Content-Type: multipart/alternative; boundary=\"" + alt + "\"\r\n\r\n")
+	part(alt, "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit", msg.text())
+	b.WriteString("--" + alt + "\r\nContent-Type: multipart/related; type=\"text/html\"; boundary=\"" + rel + "\"\r\n\r\n")
+	part(rel, "Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit", html)
+	part(rel, "Content-Type: image/jpeg\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <"+bannerCID+">\r\n"+
+		"Content-Disposition: inline; filename=\"makeadeal.jpg\"", bannerBase64)
+	b.WriteString("--" + rel + "--\r\n--" + alt + "--\r\n")
+	return []byte(b.String()), nil
 }
+
+// bannerBase64 is the banner in base64, in lines of 76 characters.
+var bannerBase64 = func() string {
+	enc := base64.StdEncoding.EncodeToString(bannerJPG)
+	var b strings.Builder
+	for len(enc) > 76 {
+		b.WriteString(enc[:76] + "\n")
+		enc = enc[76:]
+	}
+	return b.String() + enc
+}()

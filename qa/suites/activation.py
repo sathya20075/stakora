@@ -111,7 +111,7 @@ check("db: only a hash of the token is stored",
       sql("SELECT count(*) FROM email_activations WHERE token_hash LIKE '%" + (tok1 or "x")[:10] + "%'") == "0"
       and sql("SELECT count(*) FROM email_activations WHERE user_id=(SELECT id FROM users WHERE username='actnew1')") == "1")
 
-check("email says to choose a password, and contains none", mail1 and "choose your password" in mail1 and NEW_PW not in mail1)
+check("email says to choose a password, and contains none", mail1 and "choose your password" in mail1 and "support@makeadeal.global" in mail1 and "Content-Type: text/html" in mail1 and NEW_PW not in mail1)
 check("db: no password is stored, even though one was sent", sql("SELECT password_hash IS NULL FROM users WHERE username='actnew1'") == "t")
 s, d = login("actnew1", NEW_PW)
 check("the password sent by whoever added them doesn't work (401)", s == 401 and not d.get("access_token"), (s, d))
