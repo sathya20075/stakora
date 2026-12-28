@@ -111,13 +111,20 @@ check("db: only a hash of the token is stored",
       sql("SELECT count(*) FROM email_activations WHERE token_hash LIKE '%" + (tok1 or "x")[:10] + "%'") == "0"
       and sql("SELECT count(*) FROM email_activations WHERE user_id=(SELECT id FROM users WHERE username='actnew1')") == "1")
 
-# --- Can't sign in before activating
+check("email says to choose a password, and contains none", mail1 and "choose your password" in mail1 and NEW_PW not in mail1)
+check("db: no password is stored, even though one was sent", sql("SELECT password_hash IS NULL FROM users WHERE username='actnew1'") == "t")
 s, d = login("actnew1", NEW_PW)
+check("the password sent by whoever added them doesn't work (401)", s == 401 and not d.get("access_token"), (s, d))
+
+# --- Accounts made before this change have a password: still not usable before activating
+OLD_HASH = sql("SELECT password_hash FROM users WHERE username='actmember'")
+sql(f"UPDATE users SET password_hash='{OLD_HASH}', failed_logins=0 WHERE username='actnew1'")
+s, d = login("actnew1", PW)
 check("sign-in before activation refused (403, code email_not_verified)",
       s == 403 and d.get("code") == "email_not_verified" and not d.get("access_token"), (s, d))
 check("message names the masked email and the spam folder",
       "lo***@example.com" in d.get("error", "") and "spam" in d.get("error", ""), d)
-s, d = login(E1, NEW_PW)
+s, d = login(E1, PW)
 check("same by email", s == 403 and d.get("code") == "email_not_verified", (s, d))
 s, d = login("actnew1", "Wrong-password-99")
 check("wrong password still says only 'invalid' (401, no activation hint)",
@@ -154,15 +161,31 @@ s, d = call("/auth/activation/resend", method="POST", body={"login": ""})
 check("resend with nothing entered refused (400)", s == 400, (s, d))
 
 # --- Activate
+OWN_PW = "My-own-secret-77"
+act = lambda tok, pw=OWN_PW, again=None: call("/auth/activate", method="POST", body={"token": tok, "password": pw, "confirm_password": pw if again is None else again})
+s, d = call("/auth/activate/check", method="POST", body={"token": tok2})
+check("checking the link shows the username and changes nothing", s == 200 and d.get("username") == "actnew1" and d.get("already_active") is False
+      and sql("SELECT email_verified FROM users WHERE username='actnew1'") == "f", (s, d))
+s, d = call("/auth/activate/check", method="POST", body={"token": "y" * 43})
+check("checking a bad link refused (400)", s == 400, (s, d))
 s, d = call("/auth/activate", method="POST", body={"token": tok2})
+check("activating without a password refused (400)", s == 400 and "choose a password" in d.get("error", ""), (s, d))
+s, d = act(tok2, "short1"); check("weak password refused (400)", s == 400 and "10-128" in d.get("error", ""), (s, d))
+s, d = act(tok2, OWN_PW, "Different-pw-88"); check("mismatched passwords refused (400)", s == 400 and "do not match" in d.get("error", ""), (s, d))
+check("the account is still inactive after those", sql("SELECT email_verified FROM users WHERE username='actnew1'") == "f")
+s, d = act(tok2)
 check("activation link works (200)", s == 200 and d.get("ok") and d.get("already_active") is False and d.get("username") == "actnew1", (s, d))
 check("db: account activated, link used",
       sql("SELECT email_verified FROM users WHERE username='actnew1'") == "t"
       and sql("SELECT count(*) FROM email_activations WHERE used_at IS NULL") == "0")
-s, d = call("/auth/activate", method="POST", body={"token": tok2})
+s, d = act(tok2, "Attacker-pass-99")
 check("opening the link again says 'already active' (200)", s == 200 and d.get("already_active") is True, (s, d))
-s, d = login("actnew1", NEW_PW)
-check("member signs in after activation", s == 200 and d.get("access_token"), (s, d))
+s, d = login("actnew1", "Attacker-pass-99")
+check("... and it can't change the password again (401)", s == 401, (s, d))
+s, d = login("actnew1", PW)
+check("the earlier password no longer works (401)", s == 401, (s, d))
+s, d = login("actnew1", OWN_PW)
+check("member signs in after activation, with their own password", s == 200 and d.get("access_token"), (s, d))
 check("audit: auth.email_activated recorded",
       sql("SELECT count(*) FROM audit_logs WHERE action='auth.email_activated' AND target=(SELECT id::text FROM users WHERE username='actnew1')") == "1")
 
@@ -200,9 +223,9 @@ sql("UPDATE users SET status='blocked' WHERE username='actnew2'")
 s, d = call("/auth/activate", method="POST", body={"token": tok4})
 check("blocked account can't be activated (403)", s == 403 and "suspended" in d.get("error", ""), (s, d))
 s, d = login("actnew2", NEW_PW)
-check("blocked + inactive: sign-in says suspended", s == 403 and "suspended" in d.get("error", ""), (s, d))
+check("blocked + inactive, no password yet: can't sign in (401)", s == 401, (s, d))
 sql("UPDATE users SET status='active' WHERE username='actnew2'")
-s, d = call("/auth/activate", method="POST", body={"token": tok4})
+s, d = call("/auth/activate", method="POST", body={"token": tok4, "password": OWN_PW, "confirm_password": OWN_PW})
 check("after unblocking, the link works", s == 200 and d.get("already_active") is False, (s, d))
 
 print(f"\n{sum(results)}/{len(results)} passed")

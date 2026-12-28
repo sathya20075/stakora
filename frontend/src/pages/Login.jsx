@@ -96,6 +96,7 @@ export default function Login() {
           />
         </label>
         <p className="forgot-link small"><Link to="/forgot-password">Forgot password?</Link></p>
+        <p className="small"><Link to="/activate">New member? Get a new activation link</Link></p>
         <button className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
 
         {!isNativeApp && (
@@ -106,7 +107,7 @@ export default function Login() {
         )}
 
         <p className="muted center small">
-          New here? Ask a member or an admin to add you. They will give you your username and password.
+          New here? Ask a member or an admin to add you. You'll get an email to choose your password.
         </p>
       </form>
     </div>

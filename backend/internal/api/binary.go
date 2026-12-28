@@ -142,7 +142,7 @@ func parseDOB(s string) (time.Time, string) {
 // handleAddDownline lets any member create a new account on their own Left or
 // Right leg (spillover to the bottom of that leg). The sponsor is the member
 // named in the Sponsor ID field (the creator if left empty); the creator shares
-// the username and password with the new user.
+// the username, and the new user chooses their password when activating.
 func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	var req addDownlineReq
 	if !decodeJSON(w, r, &req) {
@@ -173,13 +173,20 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "a valid email is required")
 		return
 	}
-	if msg := validatePassword(req.Password); msg != "" {
-		writeError(w, http.StatusBadRequest, msg)
-		return
-	}
-	if req.Password != req.ConfirmPassword {
-		writeError(w, http.StatusBadRequest, "passwords do not match")
-		return
+	// The member chooses their own password from the activation email, so any
+	// password sent here (by an older app) is ignored. Without email there is
+	// no such link; then one may be given.
+	mailOn := s.mail.Enabled()
+	setPassword := !mailOn && req.Password != ""
+	if setPassword {
+		if msg := validatePassword(req.Password); msg != "" {
+			writeError(w, http.StatusBadRequest, msg)
+			return
+		}
+		if req.Password != req.ConfirmPassword {
+			writeError(w, http.StatusBadRequest, "passwords do not match")
+			return
+		}
 	}
 	dob, msg := parseDOB(req.DateOfBirth)
 	if msg != "" {
@@ -225,10 +232,14 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("you can add up to %d users in 24 hours; please try again later", limit))
 		return
 	}
-	hash, err := security.HashPassword(req.Password)
-	if err != nil {
-		serverError(w, err, "hash password")
-		return
+	var hash *string // NULL: no password yet, so nobody can sign in
+	if setPassword {
+		h, err := security.HashPassword(req.Password)
+		if err != nil {
+			serverError(w, err, "hash password")
+			return
+		}
+		hash = &h
 	}
 
 	tx, err := s.db.Begin(ctx)
@@ -300,7 +311,6 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 7: the new member activates the account from the link in their email.
-	mailOn := s.mail.Enabled()
 	var token string
 	if mailOn {
 		if token, err = s.newActivation(ctx, tx, newID, email, s.clientIP(r)); err != nil {

@@ -15,8 +15,9 @@ import (
 	"makeadeal/internal/security"
 )
 
-// Email activation: a member added by an admin can't sign in until they click
-// the link emailed to their address.
+// Email activation: a new member can't sign in until they open the link emailed
+// to their address and choose their own password there. Whoever added them never
+// knows it.
 //
 // - The link carries a 256-bit random token; only its SHA-256 is stored.
 // - A link lasts 48 hours and works once. Sending a new link retires the
@@ -75,9 +76,9 @@ func (s *Server) sendActivationEmail(userID, to, name, username, token string) {
 		}
 		body := hello + ",\n\n" +
 			"A Make A Deal account has been created for you" + usernameNote(username) + ".\n\n" +
-			"Please activate it by opening this link:\n\n" +
+			"Please open this link to choose your password and activate the account:\n\n" +
 			link + "\n\n" +
-			"The link works once and expires in 48 hours. You can sign in after the account is activated.\n\n" +
+			"The link works once and expires in 48 hours. Whoever added you will never need your password, so please don't share it.\n\n" +
 			"If you weren't expecting this email, you can ignore it and the account stays inactive.\n\n" +
 			"Make A Deal"
 		if err := s.mail.Send(ctx, to, "Activate your Make A Deal account", body); err != nil {
@@ -103,20 +104,65 @@ func notActivatedError(w http.ResponseWriter, email string) {
 	})
 }
 
-// ---------- POST /api/auth/activate ----------
+// ---------- POST /api/auth/activate/check and /api/auth/activate ----------
 
 type activateReq struct {
-	Token string `json:"token"`
+	Token           string `json:"token"`
+	Password        string `json:"password"`
+	ConfirmPassword string `json:"confirm_password"`
 }
 
-func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
-	var req activateReq
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	token := strings.TrimSpace(req.Token)
+type activation struct {
+	userID, username string
+	alreadyActive    bool
+}
+
+// openActivation finds the account a link belongs to and locks it, or answers
+// the request and returns nil when the link can't be used.
+func openActivation(ctx context.Context, tx pgx.Tx, w http.ResponseWriter, token string) *activation {
+	token = strings.TrimSpace(token)
 	if len(token) < 20 || len(token) > 100 {
 		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+		return nil
+	}
+	var a activation
+	var sentTo, email, status string
+	var expired, used, verified bool
+	err := tx.QueryRow(ctx, `
+		SELECT a.user_id::text, a.email, u.email, u.status, COALESCE(u.username, ''),
+		       a.expires_at <= now(), a.used_at IS NOT NULL, u.email_verified
+		FROM email_activations a JOIN users u ON u.id = a.user_id
+		WHERE a.token_hash = $1
+		FOR UPDATE OF a, u`, security.HashToken(token)).
+		Scan(&a.userID, &sentTo, &email, &status, &a.username, &expired, &used, &verified)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+		return nil
+	}
+	if err != nil {
+		serverError(w, err, "load activation")
+		return nil
+	}
+	a.alreadyActive = verified && sentTo == email // opening an old link again is fine
+	if a.alreadyActive {
+		return &a
+	}
+	if used || expired || sentTo != email {
+		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+		return nil
+	}
+	if status != "active" {
+		writeError(w, http.StatusForbidden, "this account has been suspended")
+		return nil
+	}
+	return &a
+}
+
+// handleCheckActivation tells the page whether the link works. It changes
+// nothing, so an email scanner opening the link does no harm.
+func (s *Server) handleCheckActivation(w http.ResponseWriter, r *http.Request) {
+	var req activateReq
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	ctx := r.Context()
@@ -126,49 +172,57 @@ func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if a := openActivation(ctx, tx, w, req.Token); a != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_active": a.alreadyActive, "username": a.username})
+	}
+}
 
-	var (
-		actID, userID, sentTo, email, status string
-		username                             *string
-		expired, used, verified              bool
-	)
-	err = tx.QueryRow(ctx, `
-		SELECT a.id::text, a.user_id::text, a.email, u.email, u.status, u.username,
-		       a.expires_at <= now(), a.used_at IS NOT NULL, u.email_verified
-		FROM email_activations a JOIN users u ON u.id = a.user_id
-		WHERE a.token_hash = $1
-		FOR UPDATE OF a, u`, security.HashToken(token)).
-		Scan(&actID, &userID, &sentTo, &email, &status, &username, &expired, &used, &verified)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+// handleActivate saves the password the member chose and activates the account.
+func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
+	var req activateReq
+	if !decodeJSON(w, r, &req) {
 		return
 	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		serverError(w, err, "load activation")
+		serverError(w, err, "begin tx")
 		return
 	}
-	name := ""
-	if username != nil {
-		name = *username
-	}
-	// Opening the link twice (or an email scanner opening it first) is fine.
-	if verified && sentTo == email {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_active": true, "username": name})
+	defer tx.Rollback(ctx)
+	a := openActivation(ctx, tx, w, req.Token)
+	if a == nil {
 		return
 	}
-	if used || expired || sentTo != email {
-		writeError(w, http.StatusBadRequest, activationBadLinkMsg)
+	// The link never changes the password of an account that is already active.
+	if a.alreadyActive {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_active": true, "username": a.username})
 		return
 	}
-	if status != "active" {
-		writeError(w, http.StatusForbidden, "this account has been suspended")
+	if req.Password == "" {
+		writeError(w, http.StatusBadRequest, "please choose a password; if you don't see a place for it, refresh the page")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE email_activations SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
+	if msg := validatePassword(req.Password); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	if req.Password != req.ConfirmPassword {
+		writeError(w, http.StatusBadRequest, "passwords do not match")
+		return
+	}
+	hash, err := security.HashPassword(req.Password)
+	if err != nil {
+		serverError(w, err, "hash password")
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE email_activations SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, a.userID); err != nil {
 		serverError(w, err, "use activation")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET email_verified = true, updated_at = now() WHERE id = $1`, userID); err != nil {
+	if _, err := tx.Exec(ctx, `
+		UPDATE users SET email_verified = true, password_hash = $2, failed_logins = 0, locked_until = NULL, updated_at = now()
+		WHERE id = $1`, a.userID, hash); err != nil {
 		serverError(w, err, "activate user")
 		return
 	}
@@ -176,8 +230,8 @@ func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, userID, "auth.email_activated", userID, nil, s.clientIP(r))
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_active": false, "username": name})
+	s.audit(ctx, a.userID, "auth.email_activated", a.userID, nil, s.clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_active": false, "username": a.username})
 }
 
 // ---------- POST /api/auth/activation/resend ----------

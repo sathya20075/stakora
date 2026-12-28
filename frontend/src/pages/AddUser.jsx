@@ -8,17 +8,8 @@ import SponsorField from '../components/SponsorField.jsx';
 import UsernameField from '../components/UsernameField.jsx';
 import { isAdmin } from '../roles.js';
 import { PUBLIC_SITE_URL } from '../platform.js';
-import PasswordInput from '../components/PasswordInput.jsx';
 
-const EMPTY = { firstName: '', lastName: '', username: '', email: '', password: '', confirm: '', dob: '', phone: '' };
-
-function passwordIssues(pw) {
-  const issues = [];
-  if (pw.length < 10) issues.push('at least 10 characters');
-  if (!/[A-Za-z]/.test(pw)) issues.push('a letter');
-  if (!/\d/.test(pw)) issues.push('a digit');
-  return issues;
-}
+const EMPTY = { firstName: '', lastName: '', username: '', email: '', dob: '', phone: '' };
 
 // Latest date of birth allowed for an 18-year-old, as YYYY-MM-DD.
 function maxDob() {
@@ -27,14 +18,14 @@ function maxDob() {
   return d.toISOString().slice(0, 10);
 }
 
-function Credentials({ username, password, cryptoId }) {
+function SignInDetails({ username, cryptoId }) {
   const [copied, setCopied] = useState(false);
   const loginUrl = `${PUBLIC_SITE_URL}/login`;
   const text = `Your Make A Deal account
 Login: ${loginUrl}
 Username: ${username}
 Crypto ID: ${cryptoId}
-Password: ${password}`;
+Open the activation email to choose your password.`;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -50,9 +41,8 @@ Password: ${password}`;
         <dt>Login page</dt><dd className="mono">{loginUrl}</dd>
         <dt>Username</dt><dd className="mono">{username}</dd>
         <dt>Crypto ID</dt><dd className="mono">{cryptoId}</dd>
-        <dt>Password</dt><dd className="mono">{password}</dd>
       </dl>
-      <button type="button" className="btn small" onClick={copy}>{copied ? 'Copied' : 'Copy credentials'}</button>
+      <button type="button" className="btn small" onClick={copy}>{copied ? 'Copied' : 'Copy details'}</button>
     </div>
   );
 }
@@ -78,7 +68,6 @@ export default function AddUser() {
   }, [side]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const issues = passwordIssues(form.password);
   const parentLabel = placement ? `@${placement.parent_username || placement.parent_full_name}` : '';
 
   const onSubmit = async (e) => {
@@ -86,8 +75,6 @@ export default function AddUser() {
     setError('');
     // Step 3: validate
     if (!side || !placement) return setError('Please select the Left or Right position');
-    if (issues.length) return setError(`Password needs ${issues.join(', ')}`);
-    if (form.password !== form.confirm) return setError('Passwords do not match');
     if (!form.phone) return setError('Please enter the phone number');
     if (!form.sponsor.trim()) return setError('Please enter the Sponsor ID');
     if (!confirmed) return setError('Please confirm the selected placement');
@@ -100,8 +87,6 @@ export default function AddUser() {
           last_name: form.lastName.trim(),
           username: form.username,
           email: form.email,
-          password: form.password,
-          confirm_password: form.confirm,
           date_of_birth: form.dob,
           phone: form.phone,
           sponsor_username: form.sponsor.trim(),
@@ -110,7 +95,7 @@ export default function AddUser() {
           expected_parent_id: placement.parent_id,
         },
       });
-      setCreated({ ...res, password: form.password });
+      setCreated(res);
       setForm({ ...EMPTY, sponsor: me });
       setSide('');
       setPlacement(null);
@@ -140,17 +125,17 @@ export default function AddUser() {
           </div>
           {created.activation?.email_sent ? (
             <div className="alert info activation-note">
-              An activation link was emailed to <strong>{created.user.email}</strong>. The user must open it before they can sign in.
+              An activation link was emailed to <strong>{created.user.email}</strong>. They must open it and choose their own password before they can sign in.
               The link works for {created.activation.expires_in_hours} hours. Ask them to check their spam folder too. If it doesn't arrive,{' '}
-              {isAdmin(user) ? 'send a new link from Admin → Users.' : 'they can sign in with these details and press “Send a new activation link”.'}
+              {isAdmin(user) ? 'send a new link from Admin → Users.' : 'they can press “Get a new activation link” on the sign-in page.'}
             </div>
           ) : (
             <div className="alert error activation-note">
               Email isn't set up on the server, so no activation link could be sent. The user can't sign in until their account is activated.
             </div>
           )}
-          <p>Share these sign-in details with the user privately (they should change the password after signing in):</p>
-          <Credentials username={created.user.username} password={created.password} cryptoId={created.user.crypto_id} />
+          <p>Share these details with the new user:</p>
+          <SignInDetails username={created.user.username} cryptoId={created.user.crypto_id} />
           <div className="row wrap">
             <button className="btn primary" onClick={() => setCreated(null)}>Add another user</button>
             <Link className="btn" to="/team">View my team</Link>
@@ -211,18 +196,7 @@ export default function AddUser() {
           Email ID
           <input type="email" autoComplete="off" required value={form.email} onChange={set('email')} />
         </label>
-        <div className="grid two compact">
-          <label>
-            Password
-            <PasswordInput autoComplete="new-password" required maxLength={128} value={form.password} onChange={set('password')} />
-            {form.password && issues.length > 0 && <span className="hint">Needs {issues.join(', ')}</span>}
-          </label>
-          <label>
-            Confirm password
-            <PasswordInput autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
-            {form.confirm && form.confirm !== form.password && <span className="hint">Passwords do not match</span>}
-          </label>
-        </div>
+        <p className="muted small">They choose their own password from the email we send them.</p>
         <SponsorField value={form.sponsor} self={me} onChange={(v) => setForm({ ...form, sponsor: v })} />
         <div className="grid two compact">
           <label>

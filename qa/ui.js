@@ -222,8 +222,7 @@ async function features(b) {
   await fill('Last name', 'Added');
   await fill('Username', 'uma_added');
   await fill('Email ID', 'loadtest-88@example.com');
-  await fill('Password', 'Welcome-pass-2026');
-  await fill('Confirm password', 'Welcome-pass-2026');
+  check('add user: no password is asked for', !(await p.$('.add-user input[type=password]')));
   await p.$eval('.add-user input[type=date]', (e) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '1993-04-12');
     e.dispatchEvent(new Event('input', { bubbles: true }));
@@ -237,7 +236,7 @@ async function features(b) {
   await clickText(p, '.add-user button', /^Create user$/);
   await wait(2000);
   const added = await p.evaluate(() => document.body.innerText);
-  check('add user: a member creates an account in their own team', /User created/i.test(added) && added.includes('@uma_added') && added.includes('arrive, they can sign in') && !/Admin → Users/.test(added), added.slice(0, 500));
+  check('add user: a member creates an account in their own team', /User created/i.test(added) && added.includes('@uma_added') && added.includes('arrive, they can press') && /choose their own password/.test(added) && !/Admin → Users/.test(added), added.slice(0, 500));
   await p.screenshot({ path: path.join(out, 'member-user-created.png'), fullPage: true });
   await p.goto(base + '/team', { waitUntil: 'networkidle0' });
   await wait(900);
@@ -316,16 +315,13 @@ async function features(b) {
   check('activation: admin adds a member (201)', actS === 201, actS);
   ({ ctx, p } = await newSession(b, null, 1440, 900, 'light'));
   await p.goto(base + '/login', { waitUntil: 'networkidle0' });
+  check('activation: sign-in page links to a new activation link', await clickText(p, 'form a', /Get a new activation link/));
+  await wait(600);
   let ai = await p.$$('form input');
   await ai[0].type('uiactive1');
-  await ai[1].type('Welcome-pass-2026');
-  await p.click('form button.btn.primary');
-  await wait(1200);
-  let at = await bodyText(p);
-  check('activation: sign-in before activating explains why and stays on Login', /activate your account first/.test(at) && /lo\*\*\*@example\.com/.test(at) && p.url().includes('/login'), at.slice(0, 300));
-  check('activation: "Send a new activation link" button shown', await clickText(p, '.activation-help button', /Send a new activation link/));
+  check('activation: a new link can be requested by username', await clickText(p, '.activate-card button', /Send a new activation link/));
   await wait(1000);
-  at = await bodyText(p);
+  let at = await bodyText(p);
   check('activation: resend shows the generic confirmation', /If that account is waiting for activation/.test(at), at.slice(0, 300));
   await p.screenshot({ path: path.join(out, 'activation-1-login-1440.png') });
   let actMail = null;
@@ -345,13 +341,32 @@ async function features(b) {
     await p.goto(actLink, { waitUntil: 'networkidle0' });
     await wait(1000);
     at = await bodyText(p);
-    check('activation: opening the link activates the account', /Account activated/.test(at) && /uiactive1/.test(at), at.slice(0, 200));
+    check('activation: the link asks for a password first', /Choose your password/.test(at) && /uiactive1/.test(at), at.slice(0, 200));
+    for (const w of [390, 1440]) {
+      await p.setViewport({ width: w, height: 900 });
+      await wait(300);
+      const issues = await layoutIssues(p);
+      check(`activation: password page fits at ${w}px`, !issues.length, issues.join('; '));
+      await p.screenshot({ path: path.join(out, `activation-password-${w}.png`), fullPage: true });
+    }
+    ai = await p.$$('.activate-card input:not([hidden])');
+    await ai[0].type('My-own-secret-77');
+    await ai[1].type('My-own-secret-78');
+    await clickText(p, '.activate-card button', /^Activate my account$/);
+    await wait(400);
+    check('activation: mismatched passwords are caught', /Passwords do not match/.test(await bodyText(p)));
+    await ai[1].click({ clickCount: 3 });
+    await ai[1].type('My-own-secret-77');
+    await clickText(p, '.activate-card button', /^Activate my account$/);
+    await wait(1200);
+    at = await bodyText(p);
+    check('activation: choosing a password activates the account', /Account activated/.test(at) && /uiactive1/.test(at), at.slice(0, 200));
     await p.screenshot({ path: path.join(out, 'activation-2-done-1440.png') });
     await clickText(p, '.activate-card a', /Sign in/);
     await wait(800);
     ai = await p.$$('form input');
     await ai[0].type('uiactive1');
-    await ai[1].type('Welcome-pass-2026');
+    await ai[1].type('My-own-secret-77');
     await p.click('form button.btn.primary');
     await wait(2000);
     check('activation: member signs in after activating', !p.url().includes('/login'), p.url());
@@ -686,7 +701,6 @@ async function passwordEye(b) {
   ({ ctx, p } = await newSession(b, 'admin', 1440, 900, 'light'));
   await p.goto(base + '/team/add', { waitUntil: 'networkidle0' });
   await wait(600);
-  await checkEyes(p, 'Add user', 'form', 2);
   await ctx.close();
 }
 

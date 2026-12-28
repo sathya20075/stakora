@@ -202,7 +202,7 @@ Each payout covers what was newly matched since the last one. Business that isn'
     tags: 'add user create member new account register join invite refer',
     a: `Open [Add user](/team/add), choose **Left** or **Right**, fill in their details and press **Create user**. If that place is filled, they go to the bottom of that side. The Sponsor ID is prefilled with yours, and the sponsor earns the referral bonus.
 
-They get an **activation email** and must open its link before signing in. Share the username and password with them privately, and ask them to change the password.`,
+They get an **activation email**. They open its link, choose their own password and can then sign in. You never need to know their password.`,
   },
 
   // ---------- Account & security ----------
@@ -216,7 +216,7 @@ They get an **activation email** and must open its link before signing in. Share
     id: 'activate', cat: 'Account & security', pages: [],
     q: 'How do I activate my new account?',
     tags: 'activate activation email link verify new account inactive cannot sign in not activated',
-    a: `A new account must be activated before you can sign in. Open the **activation link** emailed to you when your account was created (check your spam folder too). The link works once, for 48 hours. If it expired or didn't arrive, enter your username and password on the sign-in page and press **Send a new activation link**, or ask your admin to resend it.`,
+    a: `A new account must be activated before you can sign in. Open the **activation link** emailed to you when your account was created (check your spam folder too) and choose your password. The link works once, for 48 hours. If it expired or didn't arrive, press **Get a new activation link** on the sign-in page and enter your username or email, or ask your admin to resend it.`,
   },
   {
     id: 'ids', cat: 'Account & security', pages: ['/profile', '/'],

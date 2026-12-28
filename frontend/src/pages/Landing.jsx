@@ -214,7 +214,7 @@ export default function Landing() {
               <ul className="lp-benefits">
                 {BENEFITS.map((b) => <li key={b}>{b}</li>)}
               </ul>
-              {!user && <p className="muted small">New here? Ask a member or an admin to add you. They will give you your login.</p>}
+              {!user && <p className="muted small">New here? Ask a member or an admin to add you. You'll get an email to choose your password.</p>}
             </div>
             <div className="lp-final-action">{cta}</div>
           </div>
