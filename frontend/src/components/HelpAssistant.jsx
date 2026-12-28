@@ -20,7 +20,7 @@ const SUGGESTIONS = [
 const MAX_CHARS = 1500;
 
 // Links in replies may only point at these app pages.
-const SAFE_LINK = /^\/(deposit|staking|team|team\/add|chat|profile|summary|admin)?(\?[A-Za-z0-9=&%+ _-]*)?(#[A-Za-z0-9-]+)?$/;
+const SAFE_LINK = /^\/(deposit|staking|withdraw|team|team\/add|chat|profile|summary|admin)?(\?[A-Za-z0-9=&%+ _-]*)?(#[A-Za-z0-9-]+)?$/;
 
 // Renders **bold** and [text](/path) links; everything else is plain text.
 function Inline({ text, onNavigate }) {

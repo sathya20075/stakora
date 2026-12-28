@@ -63,20 +63,21 @@ check("lookup: blocked member -> 404", s == 404, (s, d))
 s, d = call("/admin/sponsors/lookup?username=x'or'1", admin)
 check("lookup: junk input -> 404", s == 404, (s, d))
 s, d = call("/admin/sponsors/lookup?username=ravi_k", member)
-check("lookup: non-admin refused", s in (401, 403), (s, d))
+check("lookup: members can use it too", s == 200 and d.get("name") == "Ravi Kumar", (s, d))
 s, d = call("/admin/sponsors/lookup?username=ravi_k")
 check("lookup: signed-out refused", s == 401, (s, d))
 
 
-def add(n, **over):
-    s, place = call("/me/placement?side=L", admin)
+def add(n, who=None, **over):
+    who = who or admin
+    s, place = call("/me/placement?side=L", who)
     body = {"username": f"spnew{n}", "first_name": "New", "last_name": f"Member{chr(64 + n)}",
             "email": f"loadtest-{60 + n}@example.com", "password": "Welcome-pass-2026",
             "confirm_password": "Welcome-pass-2026", "date_of_birth": "1993-04-12",
             "phone": f"+91900006{n:04d}", "side": "L", "confirm_placement": True,
             "expected_parent_id": place.get("parent_id", "")}
     body.update(over)
-    return call("/me/downline", admin, "POST", body)
+    return call("/me/downline", who, "POST", body)
 
 
 def user_row(username):
@@ -127,5 +128,31 @@ check("approve stake by spnew1", s == 200, (s, d))
 paid = sql(f"""SELECT u.username || '|' || rb.bdx_amount FROM referral_bonuses rb JOIN users u ON u.id=rb.referrer_id
                WHERE rb.stake_id='{stake}'""")
 check("2% referral bonus paid to ravi_k (20 SOL)", paid == "ravi_k|20.00000000", paid)
+
+# Every member can add users, only inside their own team
+uid = lambda name: sql(f"SELECT id FROM users WHERE username='{name}'")
+s, d = add(4, member)
+check("member: can add a user", s == 201 and d["sponsor"]["username"] == "plain_m", (s, d))
+in_team = lambda child, top: sql(f"""WITH RECURSIVE up AS (SELECT id, placement_parent_id p FROM users WHERE username='{child}'
+    UNION ALL SELECT u.id, u.placement_parent_id FROM users u JOIN up ON u.id = up.p) SELECT count(*) FROM up WHERE id='{uid(top)}'""") == "1"
+check("member: the new user is in the member's own team", in_team("spnew4", "plain_m"))
+check("member: they are an ordinary user, created by the member",
+      sql(f"SELECT role || '|' || (created_by = '{uid('plain_m')}') FROM users WHERE username='spnew4'") == "user|true")
+s, d = add(5, member, expected_parent_id=uid("ravi_k"))
+check("member: cannot place a user under someone else's team", s == 409 and not uid("spnew5"), (s, d))
+s, d = add(5, member, sponsor_username="ravi_k", role="admin")
+check("member: cannot create an admin", sql("SELECT count(*) FROM users WHERE username='spnew5' AND role<>'user'") == "0", (s, d))
+s, d = call("/me/placement?side=L")
+check("signed-out: placement refused", s == 401, (s, d))
+s, d = call("/me/downline", method="POST", body={})
+check("signed-out: adding refused", s == 401, (s, d))
+s, d = call("/admin/users", member)
+check("member: the admin user list is still refused", s == 403, (s, d))
+s, d = add(6, member, email="Boss@example.com")
+check("member: a reserved admin email is refused", s == 403 and "ask an admin" in d.get("error", "") and not uid("spnew6"), (s, d))
+sql(f"""INSERT INTO users (email, full_name, created_by) SELECT 'loadtest-' || g || '@example.com', 'Cap ' || g, '{uid('plain_m')}'
+        FROM generate_series(901, 919) g""")
+s, d = add(6, member)
+check("member: at most 20 new users in 24 hours", s == 429 and "20 users" in d.get("error", ""), (s, d))
 
 print(f"\n{sum(results)}/{len(results)} passed")

@@ -41,6 +41,7 @@ export default function App() {
           <Route path="/withdraw" element={<Withdraw />} />
           <Route path="/deposit" element={<Deposit />} />
           <Route path="/team" element={<Team />} />
+          <Route path="/team/add" element={<AddUser />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/summary" element={<Summary />} />
@@ -50,7 +51,6 @@ export default function App() {
       <Route element={<ProtectedRoute adminOnly />}>
         <Route element={<Layout />}>
           <Route path="/admin" element={<Admin />} />
-          <Route path="/team/add" element={<AddUser />} />
         </Route>
       </Route>
 

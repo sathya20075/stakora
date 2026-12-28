@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { fmtDay, fmtUsd } from '../coin.js';
-import { isAdmin } from '../roles.js';
 
 // Binary (Left / Right) team of the logged-in user. Members of the user's own
 // downline can be opened to browse further down; nobody else's tree is reachable.
@@ -38,7 +37,7 @@ export default function BinaryTree({ user }) {
     <section className="card team">
       <div className="row spread wrap">
         <h2>My team</h2>
-        {isAdmin(user) && <Link className="btn primary small" to="/team/add">+ Add user</Link>}
+        <Link className="btn primary small" to="/team/add">+ Add user</Link>
       </div>
       {error && <div className="alert error">{error}</div>}
       <p className="muted small">
@@ -71,7 +70,7 @@ export default function BinaryTree({ user }) {
           </div>
           <p className="muted small">
             Showing {data.depth} levels. Click a member to see their part of the tree.
-            {rootId || !isAdmin(user) ? '' : ' New users you add go to the bottom of the leg you choose.'}
+            {rootId ? '' : ' New users you add go to the bottom of the leg you choose.'}
           </p>
         </>
       )}

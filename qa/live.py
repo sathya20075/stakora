@@ -46,7 +46,7 @@ js = re.search(rb'/assets/index-[^"]+\.js', body)
 s, bundle, _ = get(SITE + js.group().decode()) if js else (0, b"", {})
 b = bundle.decode(errors="replace")
 for name, needle in [("Nexus link", "https://www.nexus.vin"), ("Sponsor ID", "sponsors/lookup"), ("View Summary", "/me/summary"),
-                     ("Forgot password", "/auth/password/forgot"), ("matching reset note", "midnight India time"),
+                     ("Forgot password", "/auth/password/forgot"), ("matching reset note", "carries over"),
                      ("theme toggle", "mad-theme")]:
     check(f"live bundle has {name}", needle in b, "")
 check("live bundle has no localhost API URLs", "localhost:8080" not in b and "localhost:8092" not in b, "")

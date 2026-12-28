@@ -49,6 +49,7 @@ const USER_LINKS = [
   { to: '/staking', label: 'Staking', icon: 'staking' },
   { to: '/withdraw', label: 'Withdraw', icon: 'withdraw' },
   { to: '/team', label: 'Team', icon: 'team', end: true },
+  { to: '/team/add', label: 'Add user', icon: 'add' },
   { to: '/chat', label: 'Chat', icon: 'chat', badge: 'chat' },
   { to: '/profile', label: 'Profile', icon: 'profile' },
 ];
@@ -140,7 +141,6 @@ export default function Layout() {
                   {t.tab === 'Operations' && <PendingBadge n={waiting.total} className="nav-badge" />}
                 </Link>
               ))}
-              <NavLink to="/team/add"><Icon name="add" />Add user</NavLink>
             </>
           )}
         </nav>

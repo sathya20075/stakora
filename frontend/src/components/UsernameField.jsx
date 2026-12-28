@@ -4,7 +4,7 @@ import { api } from '../api.js';
 // Mirrors the server rule: 3-30 chars, starts with a letter, then a-z, 0-9 or _.
 export const USERNAME_PATTERN = '[A-Za-z][A-Za-z0-9_]{2,29}';
 
-// `suggest` (admin "Add user" only): while typing, check the name against the
+// `suggest` ("Add user" only): while typing, check the name against the
 // database and offer free alternatives such as david007, david008.
 export default function UsernameField({ value, onChange, suggest = false, hint }) {
   const [check, setCheck] = useState(null); // { for, available, message, suggestions }

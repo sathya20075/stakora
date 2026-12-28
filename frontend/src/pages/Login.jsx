@@ -106,7 +106,7 @@ export default function Login() {
         )}
 
         <p className="muted center small">
-          Accounts are created by an administrator. Contact your admin for your username and password.
+          New here? Ask a member or an admin to add you. They will give you your username and password.
         </p>
       </form>
     </div>

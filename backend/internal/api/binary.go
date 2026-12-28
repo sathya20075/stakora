@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 const (
 	binaryViewDepth    = 3    // levels shown below the viewed node (1 + 2 + 4 + 8 = 15 nodes)
 	maxCreatedPerDay   = 1000 // accounts one admin may create per 24 hours (abuse / runaway-script guard)
+	maxMemberAdds      = 20   // the same for an ordinary member; each account also sends an email
 	minAgeYears        = 18
 	placementSlotIndex = "users_placement_slot_key"
 )
@@ -116,7 +119,7 @@ type addDownlineReq struct {
 	Side             string `json:"side"`          // L | R
 	ConfirmPlacement bool   `json:"confirm_placement"`
 	ExpectedParentID string `json:"expected_parent_id"` // from the preview the user confirmed
-	SponsorUsername  string `json:"sponsor_username"`   // Sponsor ID: who referred the user; empty = the admin
+	SponsorUsername  string `json:"sponsor_username"`   // Sponsor ID: who referred the user; empty = the creator
 }
 
 const phoneFormatMsg = "phone must include the country code, e.g. +91 9876543210"
@@ -136,10 +139,10 @@ func parseDOB(s string) (time.Time, string) {
 	return dob, ""
 }
 
-// handleAddDownline lets an admin create a new account on the admin's own Left
-// or Right leg (spillover to the bottom of that leg). The sponsor is the member
-// named in the Sponsor ID field (the admin if left empty); the admin shares the
-// username and password with the new user. Admin-only route.
+// handleAddDownline lets any member create a new account on their own Left or
+// Right leg (spillover to the bottom of that leg). The sponsor is the member
+// named in the Sponsor ID field (the creator if left empty); the creator shares
+// the username and password with the new user.
 func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	var req addDownlineReq
 	if !decodeJSON(w, r, &req) {
@@ -201,14 +204,25 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	creator := currentUser(r).ID
+	byAdmin := currentUser(r).Role != roleUser
+	// The creator knows the password, so a member must not be able to open the
+	// account of an email that is configured to become an admin.
+	if !byAdmin && (email == s.cfg.SuperAdminEmail || slices.Contains(s.cfg.AdminEmails, email)) {
+		writeError(w, http.StatusForbidden, "this email can't be used here; please ask an admin to add this person")
+		return
+	}
+	limit := maxMemberAdds
+	if byAdmin {
+		limit = maxCreatedPerDay
+	}
 	var recent int
 	if err := s.db.QueryRow(ctx,
 		`SELECT count(*) FROM users WHERE created_by = $1 AND created_at > now() - interval '24 hours'`, creator).Scan(&recent); err != nil {
 		serverError(w, err, "count created users")
 		return
 	}
-	if recent >= maxCreatedPerDay {
-		writeError(w, http.StatusTooManyRequests, "you have reached the limit of new users for today")
+	if recent >= limit {
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("you can add up to %d users in 24 hours; please try again later", limit))
 		return
 	}
 	hash, err := security.HashPassword(req.Password)
@@ -229,7 +243,7 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The sponsor must be an active member (checked under the tree lock). With
-	// no Sponsor ID the admin is the sponsor, even if they have no username yet.
+	// no Sponsor ID the creator is the sponsor, even if they have no username yet.
 	var sponsor *sponsorInfo
 	if sponsorName == "" {
 		sponsor, err = findSponsorByID(ctx, tx, creator)
@@ -300,11 +314,17 @@ func (s *Server) handleAddDownline(w http.ResponseWriter, r *http.Request) {
 	}
 	if mailOn {
 		s.sendActivationEmail(newID, email, firstName, username, token)
-		s.audit(ctx, creator, "admin.activation_sent", newID, nil, s.clientIP(r))
+		action := "auth.activation_sent"
+		if byAdmin {
+			action = "admin.activation_sent"
+		}
+		s.audit(ctx, creator, action, newID, nil, s.clientIP(r))
 	}
 	s.audit(ctx, creator, "team.user_created", newID,
 		map[string]string{"username": username, "side": side, "parent_id": place.ParentID, "sponsor": sponsor.Username}, s.clientIP(r))
-	s.PromoteBootstrapAdmins(ctx)
+	if byAdmin {
+		s.PromoteBootstrapAdmins(ctx)
+	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"user":       map[string]any{"id": newID, "crypto_id": cryptoID, "username": username, "email": email, "email_verified": false},

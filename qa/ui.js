@@ -20,7 +20,7 @@ const check = (name, ok, extra = '') => {
 const ADMIN_TABS = ['Operations', 'Transactions', 'Reports', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
 const PAGES = {
   public: ['/welcome', '/login', '/forgot-password'],
-  member: ['/', '/deposit', '/staking', '/withdraw', '/team', '/chat', '/chat?with=lt2', '/chat?with=~trades', '/profile', '/summary', '/summary?view=matching'],
+  member: ['/', '/deposit', '/staking', '/withdraw', '/team', '/team/add', '/chat', '/chat?with=lt2', '/chat?with=~trades', '/profile', '/summary', '/summary?view=matching'],
   admin: ['/', ...ADMIN_TABS.map((t) => `/admin?tab=${encodeURIComponent(t)}`), '/team/add'],
   superadmin: ['/admin?tab=Operations', '/admin?tab=Deposits', '/admin?tab=Users', '/chat'],
 };
@@ -211,7 +211,37 @@ async function features(b) {
   check('access: member sent away from /admin', !p.url().includes('/admin'), p.url());
   await p.goto(base + '/team/add', { waitUntil: 'networkidle0' });
   await wait(800);
-  check('access: member sent away from Add user', !p.url().includes('/team/add'), p.url());
+  check('add user: a member can open it, from the menu', p.url().endsWith('/team/add') && await p.$$eval('.side-nav a.active', (a) => a.length === 1 && a[0].textContent === 'Add user'), p.url());
+  const fill = async (label, v) => {
+    const h = await p.evaluateHandle((l) => [...document.querySelectorAll('.add-user label')].find((x) => x.textContent.trim().startsWith(l))?.querySelector('input'), label);
+    await h.click();
+    await h.type(v);
+  };
+  await clickText(p, '.side-option', /Left/);
+  await fill('First name', 'Uma');
+  await fill('Last name', 'Added');
+  await fill('Username', 'uma_added');
+  await fill('Email ID', 'loadtest-88@example.com');
+  await fill('Password', 'Welcome-pass-2026');
+  await fill('Confirm password', 'Welcome-pass-2026');
+  await p.$eval('.add-user input[type=date]', (e) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '1993-04-12');
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const tel = await p.$('.add-user input[type=tel]');
+  await tel.click();
+  await tel.type('9812345670');
+  await p.click('.add-user .checkbox input');
+  await wait(600);
+  await p.screenshot({ path: path.join(out, 'member-add-user.png'), fullPage: true });
+  await clickText(p, '.add-user button', /^Create user$/);
+  await wait(2000);
+  const added = await p.evaluate(() => document.body.innerText);
+  check('add user: a member creates an account in their own team', /User created/i.test(added) && added.includes('@uma_added') && added.includes('arrive, they can sign in') && !/Admin → Users/.test(added), added.slice(0, 500));
+  await p.screenshot({ path: path.join(out, 'member-user-created.png'), fullPage: true });
+  await p.goto(base + '/team', { waitUntil: 'networkidle0' });
+  await wait(900);
+  check('add user: Team shows the new member and the Add user button', await p.evaluate(() => document.body.innerText.includes('uma_added') && [...document.querySelectorAll('a.btn')].some((a) => /Add user/.test(a.textContent))));
   await ctx.close();
 
   // Admin: Add user has Sponsor ID prefilled; admin can't edit deposit settings

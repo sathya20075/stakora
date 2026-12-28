@@ -38,7 +38,7 @@ admin, member = login("loadtest-1@example.com"), login("loadtest-2@example.com")
 s, _ = call("/admin/usernames/suggest?q=david")
 check("needs sign-in", s == 401, s)
 s, _ = sug("david", member)
-check("members (non-admin) refused", s == 403, s)
+check("members can use it too", s == 200, s)
 
 s, d = sug("David", admin)
 check("'David' -> normalised to david, taken", s == 200 and d["username"] == "david" and not d["available"] and "taken" in d["message"], d)

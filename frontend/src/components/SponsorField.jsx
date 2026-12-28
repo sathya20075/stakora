@@ -4,7 +4,7 @@ import { USERNAME_PATTERN } from './UsernameField.jsx';
 
 // Sponsor ID on "Add user": the username of the member who referred the new
 // user. While typing, it is checked against the database and the member's
-// name is shown, so the admin can see they picked the right person.
+// name is shown, so it is easy to see they picked the right person.
 export default function SponsorField({ value, onChange, self }) {
   const [check, setCheck] = useState(null); // { for, ok, name, message }
 

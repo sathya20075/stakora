@@ -11,9 +11,9 @@ import (
 // ---------- Sponsor ID (Add user) ----------
 //
 // The sponsor is the member who referred the new user, entered by username on
-// "Add user". It can be any active member (the admin by default). The sponsor
+// "Add user". It can be any active member (the creator by default). The sponsor
 // earns the referral bonus on the new user's stakes (team_bonus.go) and is shown
-// on the new user's Profile. created_by still records the admin who made the account.
+// on the new user's Profile. created_by still records the member who made the account.
 
 type sponsorInfo struct {
 	ID       string `json:"-"`
@@ -35,7 +35,7 @@ func findSponsor(ctx context.Context, q dbtx, username string) (*sponsorInfo, er
 	return scanSponsor(q.QueryRow(ctx, sponsorSelect+`username = $1`, username))
 }
 
-// findSponsorByID looks up an active member by id (the admin, by default).
+// findSponsorByID looks up an active member by id (the creator, by default).
 func findSponsorByID(ctx context.Context, q dbtx, id string) (*sponsorInfo, error) {
 	return scanSponsor(q.QueryRow(ctx, sponsorSelect+`id = $1`, id))
 }
@@ -49,7 +49,7 @@ func scanSponsor(row pgx.Row) (*sponsorInfo, error) {
 	return sp, err
 }
 
-// handleLookupSponsor (admin "Add user"): GET /api/admin/sponsors/lookup?username=
+// handleLookupSponsor ("Add user"): GET /api/admin/sponsors/lookup?username=
 // confirms the sponsor ID belongs to an active member and returns their name.
 func (s *Server) handleLookupSponsor(w http.ResponseWriter, r *http.Request) {
 	name := normalizeUsername(r.URL.Query().Get("username"))

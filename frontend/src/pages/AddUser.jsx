@@ -6,6 +6,7 @@ import { Watermark, CoinLogo } from '../components/Logo.jsx';
 import PhoneInput from '../components/PhoneInput.jsx';
 import SponsorField from '../components/SponsorField.jsx';
 import UsernameField from '../components/UsernameField.jsx';
+import { isAdmin } from '../roles.js';
 import { PUBLIC_SITE_URL } from '../platform.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 
@@ -56,7 +57,7 @@ Password: ${password}`;
   );
 }
 
-// "Add user" (admins only): create an account on the admin's own Left or Right leg.
+// "Add user" (every member): create an account on your own Left or Right leg.
 export default function AddUser() {
   const { user } = useAuth();
   const me = user?.username || '';
@@ -140,8 +141,8 @@ export default function AddUser() {
           {created.activation?.email_sent ? (
             <div className="alert info activation-note">
               An activation link was emailed to <strong>{created.user.email}</strong>. The user must open it before they can sign in.
-              The link works for {created.activation.expires_in_hours} hours. Ask them to check their spam folder too. If it doesn't arrive,
-              send a new link from Admin → Users.
+              The link works for {created.activation.expires_in_hours} hours. Ask them to check their spam folder too. If it doesn't arrive,{' '}
+              {isAdmin(user) ? 'send a new link from Admin → Users.' : 'they can sign in with these details and press “Send a new activation link”.'}
             </div>
           ) : (
             <div className="alert error activation-note">
@@ -152,7 +153,7 @@ export default function AddUser() {
           <Credentials username={created.user.username} password={created.password} cryptoId={created.user.crypto_id} />
           <div className="row wrap">
             <button className="btn primary" onClick={() => setCreated(null)}>Add another user</button>
-            <Link className="btn" to="/">View my team</Link>
+            <Link className="btn" to="/team">View my team</Link>
           </div>
         </section>
       </div>

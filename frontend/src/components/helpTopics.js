@@ -196,6 +196,15 @@ Each payout covers what was newly matched since the last one. Business that isn'
     a: `Open [Team](/team) to see your team tree with Left and Right sides, the people you sponsored, and your bonuses.`,
   },
 
+  {
+    id: 'adduser', cat: 'Team & bonuses', pages: ['/team', '/team/add'],
+    q: 'How do I add a new member to my team?',
+    tags: 'add user create member new account register join invite refer',
+    a: `Open [Add user](/team/add), choose **Left** or **Right**, fill in their details and press **Create user**. If that place is filled, they go to the bottom of that side. The Sponsor ID is prefilled with yours, and the sponsor earns the referral bonus.
+
+They get an **activation email** and must open its link before signing in. Share the username and password with them privately, and ask them to change the password.`,
+  },
+
   // ---------- Account & security ----------
   {
     id: 'forgot-login', cat: 'Account & security', pages: [],
@@ -270,12 +279,6 @@ Make A Deal doesn't hold coins or payments for these deals, and a coin transfer 
     q: 'Where do I approve deposits, stakes and early withdrawals?',
     tags: 'pending badge number count notification approve deposit stake request emergency principal early withdrawal operations',
     a: `In [Operations](/admin?tab=Operations): deposit requests, stake requests and early withdrawals to approve or reject. The number next to **Operations** in the menu shows how many are waiting, and updates by itself every few seconds.`,
-  },
-  {
-    id: 'a-adduser', cat: 'Admin', admin: true, pages: ['/team/add', '/admin'],
-    q: 'How do I add a new member?',
-    tags: 'add user create member new account register',
-    a: `Open [Add user](/team/add). The Sponsor ID is prefilled, and free usernames are suggested as you type.`,
   },
   {
     id: 'a-adjust', cat: 'Admin', admin: true, pages: ['/admin'],

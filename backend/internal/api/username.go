@@ -70,7 +70,7 @@ func (s *Server) handleSetUsername(w http.ResponseWriter, r *http.Request) {
 	s.handleGetMe(w, r)
 }
 
-// ---------- Username suggestions (admin "Add user") ----------
+// ---------- Username suggestions ("Add user") ----------
 
 const (
 	suggestCount      = 5
