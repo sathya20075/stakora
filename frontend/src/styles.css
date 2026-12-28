@@ -486,6 +486,13 @@ label.checkbox input { width: auto; margin-top: .2rem; }
 .tx-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 1rem; }
 .tx-filters select, .tx-filters input { width: auto; margin: 0; }
 .tx-filters input:not([type]) { flex: 1 1 240px; }
+.withdraw-item { display: flex; flex-direction: column; gap: .75rem; }
+.withdraw-item h3, .withdraw-item p { margin: 0; }
+.withdraw-early { display: grid; gap: .5rem; }
+.withdraw-early p { margin: 0; }
+.withdraw-dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .5rem; margin: 0; }
+.withdraw-dates dt { color: var(--muted); font-size: .8rem; }
+.withdraw-dates dd { margin: 0; font-weight: 600; }
 .download-btns { display: flex; flex-wrap: wrap; gap: .5rem; }
 .report-table thead tr:first-child th[colspan] { border-bottom: 0; }
 .report-entries { scroll-margin-top: 5rem; }

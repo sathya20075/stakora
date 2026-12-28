@@ -95,12 +95,12 @@ An admin approves stake requests; the stake starts on approval, and rewards are 
   },
   {
     id: 'emergency', cat: 'Staking', pages: ['/staking'],
-    q: 'When can I withdraw my stake?',
+    q: 'How and when can I withdraw my stake?',
     tags: 'withdraw withdrawal cancel stake early exit emergency principal maturity matured unlock get coins back 3 months 12 months',
     a: `It depends on how long the stake has run since approval:
 1. **First 3 months:** no withdrawal.
-2. **3 to 12 months:** a **Principal Withdrawal**. Every monthly reward earned so far is deducted from the principal. Give your Solana address on the [Staking](/staking) page; an admin approves it and sends the coins.
-3. **From 12 months:** a **Maturity Withdrawal**. The full principal goes back to your Exchange Balance at once, and you keep all rewards earned. If you leave the stake running, it keeps earning until the plan ends.
+2. **3 to 12 months:** a **Principal Withdrawal**. Every monthly reward earned so far is deducted from the principal. Give your Solana address on the [Withdraw](/withdraw) page; an admin approves it and sends the coins.
+3. **From 12 months:** a **Maturity Withdrawal**. Press **Withdraw** on the [Withdraw](/withdraw) page: the full principal goes back to your Exchange Balance at once, and you keep all rewards earned. If you leave the stake running, it keeps earning until the plan ends.
 
 Older stakes keep the terms they started with, shown on the stake's card.`,
   },

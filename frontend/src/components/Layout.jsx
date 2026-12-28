@@ -14,6 +14,7 @@ import { isAdmin as hasAdmin, isSuperAdmin, roleLabel } from '../roles.js';
 const ICONS = {
   dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
   deposit: 'M12 3v12M6 9l6 6 6-6M4 21h16',
+  withdraw: 'M12 15V3M6 9l6-6 6 6M4 21h16',
   staking: 'M12 2 3 7l9 5 9-5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5',
   team: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
@@ -46,6 +47,7 @@ const USER_LINKS = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
   { to: '/deposit', label: 'Deposit', icon: 'deposit' },
   { to: '/staking', label: 'Staking', icon: 'staking' },
+  { to: '/withdraw', label: 'Withdraw', icon: 'withdraw' },
   { to: '/team', label: 'Team', icon: 'team', end: true },
   { to: '/chat', label: 'Chat', icon: 'chat', badge: 'chat' },
   { to: '/profile', label: 'Profile', icon: 'profile' },

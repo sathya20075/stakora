@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { COIN, fmtCoin, fmtUsd, fmtBdx } from '../coin.js';
-
-const fmtDay = (d) => new Date(d).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+import { COIN, fmtCoin, fmtUsd, fmtBdx, fmtDay } from '../coin.js';
 
 // Early withdrawal of one stake. New stakes (withdrawal_terms 2): "Principal
 // withdrawal" from 3 to 12 months, all rewards earned deducted. Older stakes:
@@ -66,13 +64,14 @@ export default function EmergencyWithdraw({ stake, onDone }) {
   }
 
   if (!stake.emergency_available) {
-    return (
+    return (<>
+      <button type="button" className="btn block" disabled>Withdraw: opens {fmtDay(stake.emergency_from)}</button>
       <p className="muted small">
         {name}: available from <strong>{fmtDay(stake.emergency_from)}</strong> (after the {byRewards ? 'first 3 months' : '90-day lock-in'}).
         {byRewards && <> Full principal from <strong>{fmtDay(stake.matures_at)}</strong>.</>}
         {stake.withdrawal_status === 'rejected' && <span className="neg"> Your last request was declined: {stake.withdrawal_reject_reason}</span>}
       </p>
-    );
+    </>);
   }
 
   const start = async () => {
@@ -105,9 +104,12 @@ export default function EmergencyWithdraw({ stake, onDone }) {
 
   if (!open) {
     return (
-      <div>
+      <div className="withdraw-early">
         {stake.withdrawal_status === 'rejected' && <p className="neg small">Your last withdrawal request was declined: {stake.withdrawal_reject_reason}</p>}
-        <button type="button" className="btn small ghost" onClick={start}>{name}…</button>
+        <button type="button" className="btn block" onClick={start}>Withdraw early: {name}…</button>
+        <p className="muted small">
+          {byRewards ? 'Rewards paid so far are deducted' : '1% is deducted'}, and an admin approves it. Full amount from <strong>{fmtDay(stake.matures_at)}</strong>.
+        </p>
       </div>
     );
   }

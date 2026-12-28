@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import {
   COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx
 } from '../coin.js';
 import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
+import { redeemStake } from '../redeem.js';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
 import { STILL_EARNING, maturityMonths } from '../withdrawalRules.js';
 import WalletBalances from '../components/WalletBalances.jsx';
@@ -415,12 +417,12 @@ export default function Staking() {
   const live = plans.find((p) => p.bdx_price);
 
   const redeem = async (stake) => {
-    if (stake.next_credit_at && !window.confirm(`Withdraw ${fmtBdx(stake.amount)} ${COIN.symbol} now?\n\nThis ends the stake: it would otherwise keep earning until ${fmtDay(stake.ends_at)}.`)) return;
     setError('');
     setNotice('');
     try {
-      const r = await api(`/stakes/${stake.id}/redeem`, { method: 'POST' });
-      setNotice(`Withdrawn: ${fmtBdx(r.principal)} ${COIN.symbol} staked is back in your Exchange Balance. Your rewards (${fmtBdx(r.reward)} ${COIN.symbol} in total) were paid to your Monthly Returns.`);
+      const msg = await redeemStake(stake);
+      if (!msg) return;
+      setNotice(msg);
       load();
     } catch (e) {
       setError(e.message);
@@ -490,7 +492,10 @@ export default function Staking() {
         ))}
       </section>
 
-      <h2>My stakes</h2>
+      <div className="row spread wrap">
+        <h2>My stakes</h2>
+        {active.length > 0 && <Link to="/withdraw" className="btn">↑ Withdraw</Link>}
+      </div>
       {stakes.length === 0 ? (
         <div className="card muted">No stakes yet.</div>
       ) : (

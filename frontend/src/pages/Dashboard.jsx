@@ -78,6 +78,7 @@ export default function Dashboard() {
           <div className="hero-actions">
             <Link to="/deposit" className="btn primary">↓ Deposit</Link>
             <Link to="/staking" className="btn">＋ Stake</Link>
+            <Link to="/withdraw" className="btn">↑ Withdraw</Link>
             <NexusLink className="btn ghost" label="Where your stake goes" />
           </div>
         </div>

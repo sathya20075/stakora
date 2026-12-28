@@ -20,7 +20,7 @@ const check = (name, ok, extra = '') => {
 const ADMIN_TABS = ['Operations', 'Transactions', 'Reports', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
 const PAGES = {
   public: ['/welcome', '/login', '/forgot-password'],
-  member: ['/', '/deposit', '/staking', '/team', '/chat', '/chat?with=lt2', '/chat?with=~trades', '/profile', '/summary', '/summary?view=matching'],
+  member: ['/', '/deposit', '/staking', '/withdraw', '/team', '/chat', '/chat?with=lt2', '/chat?with=~trades', '/profile', '/summary', '/summary?view=matching'],
   admin: ['/', ...ADMIN_TABS.map((t) => `/admin?tab=${encodeURIComponent(t)}`), '/team/add'],
   superadmin: ['/admin?tab=Operations', '/admin?tab=Deposits', '/admin?tab=Users', '/chat'],
 };
@@ -967,6 +967,25 @@ async function withdrawalRules(b) {
   const card = (amt) => p.evaluateHandle((a) => [...document.querySelectorAll('.card.stake')].find((e) => e.querySelector('h3').textContent.startsWith(a)), amt);
   const text = async (amt) => (await card(amt)).evaluate((e) => e.textContent.replace(/\s+/g, ' '));
   const press = async (amt, re) => (await card(amt)).evaluate((e, s) => { const x = [...e.querySelectorAll('button')].find((y) => new RegExp(s).test(y.textContent)); if (x) x.click(); return !!x; }, re.source);
+  // The Withdraw page: in the menu, on the Dashboard, and every stake has its button.
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(500);
+  check('withdraw: button on the Dashboard', await clickText(p, '.hero-actions a', /Withdraw/));
+  await wait(900);
+  check('withdraw: opens the page, which is in the menu', p.url().endsWith('/withdraw') && await p.$$eval('.side-nav a.active', (a) => a.some((x) => x.textContent === 'Withdraw')), p.url());
+  const items = await p.$$eval('.withdraw-item', (els) => els.map((e) => ({ t: e.textContent.replace(/\s+/g, ' '), b: [...e.querySelectorAll('button')].map((x) => `${x.textContent}${x.disabled ? ' (off)' : ''}`).join() })));
+  const item = (a) => items.find((x) => x.t.startsWith(a)) || { t: '', b: '' };
+  check('withdraw: the matured stake is first, with its button', items[0]?.t.startsWith('103') && /Ready to withdraw/.test(item('103').t) && item('103').b === 'Withdraw 103 SOL', JSON.stringify(items[0]));
+  check('withdraw: early withdrawal offered for both kinds of stake', /Withdraw early: Principal/.test(item('102').b) && /Withdraw early: Emergency/.test(item('104').b), item('102').b + item('104').b);
+  check('withdraw: a locked stake shows when it opens', /^Withdraw: opens \d+ \w+ \d{4} \(off\)$/.test(item('101').b) && /Locked/.test(item('101').t), item('101').b);
+  for (const w of [1440, 390]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(400);
+    const issues = await layoutIssues(p);
+    check(`withdraw: page fits at ${w}px`, !issues.length, issues.join('; '));
+    await p.screenshot({ path: path.join(out, `withdraw-${w}.png`), fullPage: true });
+  }
+  await p.setViewport({ width: 1440, height: 900 });
   await p.goto(base + '/staking', { waitUntil: 'networkidle0' });
   await wait(600);
   let t = await text('101');
@@ -995,9 +1014,13 @@ async function withdrawalRules(b) {
   await wait(1200);
   t = await text('102');
   check('rules: requested, waiting for an admin', /Principal withdrawal requested on/.test(t) && /92 SOL/.test(t), t);
-  await press('103', /Withdraw 103 SOL/);
+  await p.goto(base + '/withdraw', { waitUntil: 'networkidle0' });
+  await wait(600);
+  await clickText(p, '.withdraw-item button', /^Withdraw 103 SOL$/);
   await wait(1200);
   check('rules: maturity withdrawal returns the principal', /Withdrawn: 103 SOL staked is back in your Exchange Balance/.test(await bodyText(p)));
+  t = await bodyText(p);
+  check('withdraw: it moves to Past withdrawals, and the early request shows as waiting', /Past withdrawals/i.test(t) && /Waiting for admin/i.test(t), t.slice(0, 600));
   await p.goto(base + '/admin?tab=Operations', { waitUntil: 'networkidle0' });
   await wait(600);
   t = await bodyText(p);
