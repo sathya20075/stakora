@@ -1,5 +1,5 @@
 # ---- build ----
-FROM golang:1.25-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 COPY go.mod go.sum ./
@@ -8,7 +8,7 @@ COPY . .
 RUN go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 # ---- run ----
-FROM alpine:3.20
+FROM alpine:3.24
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 app
 COPY --from=build /out/server /usr/local/bin/server
 USER app

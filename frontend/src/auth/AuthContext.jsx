@@ -7,6 +7,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [signedOut, setSignedOut] = useState(false); // pressed Log out: go to the sign-in page, not /welcome
 
   // On load, try to resume a session from the HttpOnly refresh cookie.
   // This also completes Google OAuth: the backend sets the cookie, then
@@ -21,13 +22,14 @@ export function AuthProvider({ children }) {
 
   const applySession = useCallback((data) => {
     setAccessToken(data.access_token);
+    setSignedOut(false);
     setUser(data.user);
     return data.user;
   }, []);
 
   const login = useCallback(
-    async (identifier, password) =>
-      applySession(await api('/auth/login', { method: 'POST', body: { login: identifier, password } })),
+    async (identifier, password, code) =>
+      applySession(await api('/auth/login', { method: 'POST', body: { login: identifier, password, code } })),
     [applySession]
   );
 
@@ -39,6 +41,7 @@ export function AuthProvider({ children }) {
     }
     await clearRefreshToken();
     setAccessToken(null);
+    setSignedOut(true);
     setUser(null);
   }, []);
 
@@ -49,8 +52,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, reloadUser, applySession }),
-    [user, loading, login, logout, reloadUser, applySession]
+    () => ({ user, loading, signedOut, login, logout, reloadUser, applySession }),
+    [user, loading, signedOut, login, logout, reloadUser, applySession]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

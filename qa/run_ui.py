@@ -47,11 +47,19 @@ try:
             break
         except Exception:
             time.sleep(0.5)
-    out = subprocess.run(["node", os.path.join(q.HERE, "ui.js"), SHOTS, os.path.join(q.HERE, "node_modules")],
-                         env=dict(os.environ, QA_MAILBOX=q.MAILBOX), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
-    text = out.stdout + out.stderr
-    open(os.path.join(q.LOGS, "ui.txt"), "w", encoding="utf-8").write(text)
-    print(text)
+    if os.environ.get("QA_ONLY") != "adminLogin":
+        out = subprocess.run(["node", os.path.join(q.HERE, "ui.js"), SHOTS, os.path.join(q.HERE, "node_modules")],
+                             env=dict(os.environ, QA_MAILBOX=q.MAILBOX), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+        text = out.stdout + out.stderr
+        open(os.path.join(q.LOGS, "ui.txt"), "w", encoding="utf-8").write(text)
+        print(text)
+    if not os.environ.get("QA_ONLY") or "adminLogin" in os.environ["QA_ONLY"]:
+        # The same site with the admin sign-in code switched on, as it is live.
+        srv.stop()
+        srv = q.Server(dict(q.SA1, **dict(q.SMTP, ADMIN_LOGIN_CODE="true")), os.path.join(q.LOGS, "ui-admin-login.server.log"))
+        out = subprocess.run(["node", os.path.join(q.HERE, "ui.js"), SHOTS, os.path.join(q.HERE, "node_modules")],
+                             env=dict(os.environ, QA_MAILBOX=q.MAILBOX, QA_ONLY="adminLogin"), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        print(out.stdout + out.stderr)
 finally:
     subprocess.run(["taskkill", "/PID", str(vite.pid), "/T", "/F"], capture_output=True)
     srv.stop()

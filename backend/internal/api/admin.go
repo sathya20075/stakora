@@ -198,7 +198,9 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "user not found")
 		return
 	}
-	if req.Status != nil && *req.Status == "blocked" {
+	// Blocked: sign out. New admin: sign out too, so they sign in again with the emailed code.
+	newAdmin := req.Role != nil && *req.Role == roleAdmin && targetRole != roleAdmin
+	if (req.Status != nil && *req.Status == "blocked") || newAdmin {
 		if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
 			serverError(w, err, "revoke sessions")
 			return

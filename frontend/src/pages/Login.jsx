@@ -18,30 +18,50 @@ export default function Login() {
   const [error, setError] = useState(params.get('error') || '');
   const [busy, setBusy] = useState(false);
   const [notActive, setNotActive] = useState(false); // right password, account not activated yet
+  const [codeStep, setCodeStep] = useState(null); // admins: { to, at } once a code was emailed
+  const [code, setCode] = useState('');
+  const [now, setNow] = useState(Date.now());
   const [resend, setResend] = useState({ busy: false, msg: '' });
 
   useEffect(() => {
     if (params.get('error')) setError(params.get('error'));
   }, [params]);
 
+  useEffect(() => {
+    if (!codeStep) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [codeStep]);
+
   if (!loading && user) return <Navigate to={location.state?.from || '/'} replace />;
 
-  const onSubmit = async (e) => {
-    e.preventDefault();
+  // Without a code, the server emails an admin a new one.
+  const signIn = async (withCode) => {
     setError('');
     setNotActive(false);
     setResend({ busy: false, msg: '' });
     setBusy(true);
     try {
-      await login(identifier, password);
+      await login(identifier, password, withCode);
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
+      if (err.data?.code === 'login_code_required') {
+        setCode('');
+        if (!withCode) {
+          setCodeStep({ to: err.data.sent_to, at: Date.now() });
+          setNow(Date.now());
+          return;
+        }
+      }
       setError(err.message);
       setNotActive(err.data?.code === 'email_not_verified');
     } finally {
       setBusy(false);
     }
   };
+
+  const onSubmit = (e) => { e.preventDefault(); signIn(codeStep ? code.replace(/[\s-]/g, '') : undefined); };
+  const wait = codeStep ? Math.max(0, 30 - Math.floor((now - codeStep.at) / 1000)) : 0;
 
   const resendLink = async () => {
     setResend({ busy: true, msg: '' });
@@ -52,6 +72,31 @@ export default function Login() {
       setResend({ busy: false, msg: err.message });
     }
   };
+
+  if (codeStep) {
+    return (
+      <div className="auth-page">
+        <ThemeToggle className="auth-theme" />
+        <Watermark />
+        <form className="card auth-card" onSubmit={onSubmit}>
+          <div className="auth-brand"><BrandWordmark height={60} /></div>
+          <h1>Check your email</h1>
+          <p className="muted">Admin accounts need a second step. We emailed a 6-digit code to <strong>{codeStep.to}</strong>. It works for 10 minutes; check your spam folder too.</p>
+          {error && <div className="alert error" role="alert">{error.charAt(0).toUpperCase() + error.slice(1)}</div>}
+          <label>
+            Sign-in code
+            <input autoFocus inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" maxLength={7} required
+              value={code} onChange={(e) => setCode(e.target.value)} />
+          </label>
+          <button className="btn primary block" disabled={busy || !/^\d{6}$/.test(code.replace(/[\s-]/g, ''))}>{busy ? 'Please wait…' : 'Sign in'}</button>
+          <div className="row spread">
+            <button type="button" className="btn small ghost" disabled={busy} onClick={() => { setCodeStep(null); setError(''); setPassword(''); }}>← Back</button>
+            <button type="button" className="btn small ghost" disabled={busy || wait > 0} onClick={() => signIn()}>{wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}</button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-page">

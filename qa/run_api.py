@@ -82,7 +82,8 @@ BUSINESS = (place(2, 1, "L") + place(3, 2, "L") + place(4, 2, "R") + place(5, 1,
             + stake_sql(2, 20, 3) + stake_sql(3, 30, 5) + stake_sql(5, 100, 10) + stake_sql(4, 30, 15) + stake_sql(6, 20, 18)
             + stake_sql(7, 500, 15, months_back=1))
 MAILBOX = os.path.join(TEMP, "qa-mailbox.txt")
-SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600"}
+SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600",
+        "ADMIN_LOGIN_CODE": "false"}  # the admin-login suite tests it switched on
 
 # Coin Transfer: lt1 has 1000 SOL, lt2 is Asha Rao, lt4 is blocked, lt5 is an admin.
 # Team: lt1 > lt2 (left) > lt3 (right); lt4 is right of lt1; lt5 is outside it.
@@ -128,6 +129,7 @@ SUITES = {
     "withdrawals": (3, ROLE(1), {}, [REPO], "withdrawals.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
     "wallet-withdrawals": (5, TRANSFER + ROLE(3), SMTP, [MAILBOX], "wallet_withdrawals.py"),
+    "admin-login": (4, USERNAMES + ROLE(2), dict(SMTP, ADMIN_LOGIN_CODE="true", **SA1), [MAILBOX], "admin_login.py"),
     "transfer-nomail": (3, USERNAMES, {}, ["nomail"], "transfer.py"),
     "transfer-badmail": (3, TRANSFER, dict(SMTP, SMTP_PORT="2599"), ["badmail"], "transfer.py"),
     "assistant": (2, ROLE(2), CLAUDE, [CLAUDE_LOG], "assistant.py"),
@@ -143,7 +145,7 @@ def run(name):
         reset(users)
     if setup:
         sql(setup)
-    if name in ("forgot", "transfer", "wallet-withdrawals", "activation"):
+    if name in ("forgot", "transfer", "wallet-withdrawals", "admin-login", "activation"):
         if os.path.exists(MAILBOX):
             os.remove(MAILBOX)
         extra = subprocess.Popen([PY, os.path.join(HERE, "fake_smtp.py"), "2526", MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

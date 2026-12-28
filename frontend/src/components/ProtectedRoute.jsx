@@ -9,10 +9,11 @@ import { isNativeApp } from '../platform.js';
 // (e.g. Google sign-ups) are sent to pick one first (`allowIncomplete` is
 // only for that page; admin pages are exempt).
 export default function ProtectedRoute({ adminOnly = false, allowIncomplete = false }) {
-  const { user, loading } = useAuth();
+  const { user, loading, signedOut } = useAuth();
   const location = useLocation();
 
   if (loading) return <div className="center-screen">Loading…</div>;
+  if (!user && signedOut) return <Navigate to="/login" replace />; // pressed Log out
   // Signed-out visitors to the home page see the public welcome page (the app goes straight to sign-in).
   if (!user && location.pathname === '/' && !isNativeApp) return <Navigate to="/welcome" replace />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;

@@ -58,6 +58,9 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*Server, error) {
 		Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
 		From: cfg.MailFrom, FromName: cfg.MailFromName,
 	}
+	if !s.adminLoginCodeOn() {
+		slog.Warn("admin sign-in codes are OFF: admins sign in with only a password", "ADMIN_LOGIN_CODE", cfg.AdminLoginCode, "email", s.mail.Enabled())
+	}
 	s.assistant = newHelpAssistant(cfg)
 	// Automatic on-chain deposits work only for Beldex (through the beldex node
 	// service). With SOL as the coin they stay off and deposits are verified by hand.
@@ -140,6 +143,9 @@ func (s *Server) PromoteSuperAdmin(ctx context.Context) {
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE users SET role = 'super_admin', updated_at = now() WHERE id = $1`, id)
+	}
+	if err == nil { // sign in again, with the emailed code
+		_, err = tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, id)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)

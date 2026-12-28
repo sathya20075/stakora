@@ -297,6 +297,12 @@ Make A Deal doesn't hold coins or payments for these deals, and a coin transfer 
     a: `Open [Deposits](/admin?tab=Deposits). Check the Transaction ID and the screenshot, then approve, optionally with an adjusted amount, or reject with a reason. **Never approve based only on a transaction hash**; the proof must be checked.`,
   },
   {
+    id: 'a-login', cat: 'Admin', admin: true, pages: ['/admin'],
+    q: 'Why do I need an emailed code to sign in?',
+    tags: 'admin sign in login code otp two step verification security 2fa',
+    a: `Admin accounts can change balances, so a password alone is not enough. After your password, enter the 6-digit code emailed to you. It works once, for 10 minutes. If you get a code you didn't ask for, someone knows your password: change it at once.`,
+  },
+  {
     id: 'a-ops', cat: 'Admin', admin: true, pages: ['/admin'],
     q: 'Where do I approve deposits, stakes and withdrawals?',
     tags: 'pending badge number count notification approve deposit stake request emergency principal early withdrawal operations',

@@ -1007,6 +1007,53 @@ async function awaiting(b) {
 // Withdrawal rules on the stake cards of lt2 (stakes seeded by run_ui.py).
 // Withdraw to own wallet: a member requests 100 SOL, an admin processes and
 // approves it, the member gets the notice. Then one request fails.
+// Second sign-in step for admins (needs a server with ADMIN_LOGIN_CODE on; see run_ui.py).
+async function adminLogin(b) {
+  const { ctx, p } = await newSession(b, null, 1440, 900, 'light');
+  const start = async (who) => {
+    await p.goto(base + '/login', { waitUntil: 'networkidle0' });
+    const inputs = await p.$$('form input');
+    await inputs[0].type(WHO[who]);
+    await inputs[1].type(PW);
+    await p.click('form button.btn.primary');
+  };
+  const before = mailCount(WHO.admin);
+  await start('admin');
+  const code = await mailedCode(WHO.admin, before);
+  await wait(800);
+  let t = await bodyText(p);
+  check('admin sign-in: asks for the emailed code, naming the masked address', /Check your email/.test(t) && /lo\*\*\*@example\.com/.test(t) && p.url().endsWith('/login'), t.slice(0, 300));
+  for (const w of [1440, 390]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(300);
+    const issues = await layoutIssues(p);
+    check(`admin sign-in: code step fits at ${w}px`, !issues.length, issues.join('; '));
+    await p.screenshot({ path: path.join(out, `admin-code-${w}.png`) });
+  }
+  await p.setViewport({ width: 1440, height: 900 });
+  await p.type('input[autocomplete=one-time-code]', code === '111111' ? '222222' : '111111');
+  await p.click('form button.btn.primary');
+  await wait(1000);
+  t = await bodyText(p);
+  check('admin sign-in: a wrong code is refused', /That code is wrong; 4 tries left/.test(t) && !(await p.$('.side-nav')), t.slice(0, 300));
+  await p.type('input[autocomplete=one-time-code]', code || '');
+  await p.click('form button.btn.primary');
+  await wait(2000);
+  check('admin sign-in: the right code signs in', await p.$$eval('.side-nav a', (a) => a.some((x) => /^Operations/.test(x.textContent))));
+  await p.reload({ waitUntil: 'networkidle0' });
+  await wait(600);
+  check('admin sign-in: stays signed in after a reload, no new code', !!(await p.$('.side-nav')) && mailCount(WHO.admin) === before + 1);
+  await clickText(p, '.logout-btn', /Log out/);
+  await wait(800);
+  const m = mailCount(WHO.member);
+  await start('member');
+  await wait(2000);
+  check('admin sign-in: a member signs in without a code', !!(await p.$('.side-nav')) && mailCount(WHO.member) === m);
+  // The refused sign-ins (403 / 401) are expected; anything else is not.
+  const bad = p.qaErrors.filter((e) => !/API 40[13] POST \/api\/auth\/login/.test(e));
+  check('admin sign-in: no script or API errors', !bad.length, bad.join(' | '));
+  await ctx.close();
+}
 const qaSql = (q) => require('child_process').execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'xcrypto', '-d', 'xcrypto', '-v', 'ON_ERROR_STOP=1', '-c', q],
   { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'] });
 async function walletWithdraw(b) {
@@ -1247,8 +1294,8 @@ async function withdrawalRules(b) {
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, walletWithdraw, withdrawalRules, reports, businessUsd, trades, approvals, assistant, logoutButton, sweep]) {
-      if (!only.length || only.includes(part.name)) await part(b);
+    for (const part of [features, transfer, passwordEye, awaiting, walletWithdraw, withdrawalRules, reports, businessUsd, trades, approvals, assistant, logoutButton, sweep, adminLogin]) {
+      if (only.length ? only.includes(part.name) && (part !== adminLogin || only.length === 1) : part !== adminLogin) await part(b);
     }
   } finally {
     await b.close();

@@ -48,6 +48,9 @@ type Config struct {
 	BDXMinConfirmations int // blocks before a transfer is credited (default 60)
 	BDXAtomicDecimals   int // atomic units per BDX = 10^n (Beldex: 9)
 
+	// Admins confirm each sign-in with an emailed code (needs email). Set
+	// ADMIN_LOGIN_CODE=false only to get back in when email stops working.
+	AdminLoginCode bool
 	// Outgoing email (forgot-password codes). Empty SMTPHost = email off.
 	SMTPHost     string
 	SMTPPort     string
@@ -130,6 +133,7 @@ func Load() (*Config, error) {
 		return nil, errors.New("BDX_ATOMIC_DECIMALS must be between 0 and 18")
 	}
 
+	c.AdminLoginCode = getBool("ADMIN_LOGIN_CODE", true)
 	c.SMTPHost = strings.TrimSpace(get("SMTP_HOST", ""))
 	c.SMTPPort = strings.TrimSpace(get("SMTP_PORT", "587"))
 	c.SMTPUsername = strings.TrimSpace(get("SMTP_USERNAME", ""))
