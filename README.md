@@ -86,7 +86,7 @@ In Google Cloud Console, create an OAuth client of type *Web application* and ad
 
 | Part | URL / location |
 |---|---|
-| Website (Vercel project `x-crypto`) | https://x-crypto-five.vercel.app |
+| Website (Vercel project `x-crypto`) | https://makeadeal.global (also https://x-crypto-five.vercel.app) |
 | API (Railway project `x-crypto`, service `api`) | https://api-production-fa72e869.up.railway.app (reached via the site's `/api`) |
 | Database | Railway `Postgres` service (private network only) |
 
@@ -119,7 +119,8 @@ In the Railway dashboard, open the backend service:
   | `APP_ENV` | `staging` or `production` |
   | `COOKIE_SECURE` | `true` |
   | `TRUST_PROXY_HOPS` | `2` |
-  | `FRONTEND_URL` | `https://<your-app>.vercel.app` (set after step 2) |
+  | `FRONTEND_URL` | `https://<your-app>.vercel.app` (set after step 2), or your own domain |
+  | `FRONTEND_ALT_URLS` | Optional: other addresses of the site, comma-separated |
   | `JWT_SECRET` | new random value, **not** your local one |
   | `ENCRYPTION_KEY` | new 64-hex value; back it up, because losing it makes government ID data unreadable |
   | `ADMIN_EMAILS` | your email |

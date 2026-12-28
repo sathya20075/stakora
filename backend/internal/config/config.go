@@ -17,6 +17,7 @@ type Config struct {
 	Port            string
 	DatabaseURL     string
 	FrontendURL     string
+	FrontendAltURLs []string // other addresses of the same site, e.g. the old one
 	JWTSecret       []byte
 	EncryptionKey   []byte
 	AccessTokenTTL  time.Duration
@@ -157,6 +158,12 @@ func Load() (*Config, error) {
 	}
 	c.JWTSecret = []byte(secret)
 
+	for _, u := range strings.Split(get("FRONTEND_ALT_URLS", ""), ",") {
+		if u = strings.TrimRight(strings.TrimSpace(u), "/"); u != "" {
+			c.FrontendAltURLs = append(c.FrontendAltURLs, u)
+		}
+	}
+
 	key, err := hex.DecodeString(os.Getenv("ENCRYPTION_KEY"))
 	if err != nil || len(key) != 32 {
 		return nil, errors.New("ENCRYPTION_KEY must be 64 hex characters (32 bytes); generate with: openssl rand -hex 32")
@@ -169,6 +176,11 @@ func Load() (*Config, error) {
 		}
 		if !strings.HasPrefix(c.FrontendURL, "https://") {
 			return nil, errors.New("FRONTEND_URL must use https in production")
+		}
+		for _, u := range c.FrontendAltURLs {
+			if !strings.HasPrefix(u, "https://") {
+				return nil, errors.New("FRONTEND_ALT_URLS must use https in production")
+			}
 		}
 	}
 	return c, nil

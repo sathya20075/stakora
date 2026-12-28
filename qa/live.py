@@ -1,7 +1,7 @@
 """Read-only checks of the live site and API: no sign-in, nothing is changed."""
 import json, os, re, urllib.request, urllib.error
 
-SITE = os.environ.get("QA_SITE", "https://x-crypto-five.vercel.app")
+SITE = os.environ.get("QA_SITE", "https://makeadeal.global")
 API = os.environ.get("QA_API", "https://api-production-fa72e869.up.railway.app/api")
 results = []
 

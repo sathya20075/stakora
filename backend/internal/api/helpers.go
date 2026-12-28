@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -235,10 +237,15 @@ func (s *Server) clientIP(r *http.Request) string {
 // sameOrigin is the CSRF guard for cookie-authenticated endpoints.
 func (s *Server) sameOrigin(r *http.Request) bool {
 	if origin := r.Header.Get("Origin"); origin != "" {
-		return origin == s.cfg.FrontendURL
+		return s.isSiteOrigin(origin)
 	}
-	ref := r.Header.Get("Referer")
-	return ref != "" && (ref == s.cfg.FrontendURL || strings.HasPrefix(ref, s.cfg.FrontendURL+"/"))
+	ref, err := url.Parse(r.Header.Get("Referer"))
+	return err == nil && ref.Host != "" && s.isSiteOrigin(ref.Scheme+"://"+ref.Host)
+}
+
+// isSiteOrigin reports whether origin is one of the website's own addresses.
+func (s *Server) isSiteOrigin(origin string) bool {
+	return origin != "" && (origin == s.cfg.FrontendURL || slices.Contains(s.cfg.FrontendAltURLs, origin))
 }
 
 func (s *Server) audit(ctx context.Context, actorID, action, target string, details any, ip string) {

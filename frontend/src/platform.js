@@ -10,7 +10,7 @@ export const API_BASE = isNativeApp ? import.meta.env.VITE_API_BASE || '' : '';
 
 // Public website address, used for links shown to people (e.g. shared credentials).
 export const PUBLIC_SITE_URL = isNativeApp
-  ? import.meta.env.VITE_PUBLIC_SITE_URL || 'https://x-crypto-five.vercel.app'
+  ? import.meta.env.VITE_PUBLIC_SITE_URL || 'https://makeadeal.global'
   : window.location.origin;
 
 // The app keeps its long-lived refresh token in the phone's secure storage

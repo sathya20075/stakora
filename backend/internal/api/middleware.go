@@ -91,7 +91,7 @@ var nativeAppOrigins = map[string]bool{
 func (s *Server) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		web := origin != "" && origin == s.cfg.FrontendURL
+		web := s.isSiteOrigin(origin)
 		app := nativeAppOrigins[origin]
 		if web || app {
 			h := w.Header()
