@@ -1,4 +1,5 @@
-"""Exchange Balance -> Earning Balance: Super Admin only (lt1), against the local API (8092).
+"""Conversions between own balances, against the local API (8092): Exchange -> Earning
+(Super Admin only, lt1) and Monthly Returns -> Exchange (every member).
 
 lt1 is the Super Admin, lt2 an admin, lt3 a member; each has Exchange 1000, Earning 200."""
 import json, subprocess, sys, urllib.request, urllib.error
@@ -80,5 +81,30 @@ check("ten at once: exactly four succeed", codes == [200] * 4 + [400] * 6, codes
 check("ten at once: no coins made or lost", bal(1) == "99.5/1100.5/50", bal(1))
 s, d = call(URL, {"amount": "99.5"}, tok[1])
 check("the whole balance can be converted", s == 200 and bal(1) == "0/1200/50", (s, d, bal(1)))
+
+# ---- Monthly Returns -> Exchange Balance: every member ----
+RET = "/me/convert-returns"
+s, d = call(RET, {"amount": "10"})
+check("returns: signed out 401", s == 401, (s, d))
+for bad in ("", "0", "-5", "abc", "1.123456789"):
+    s, d = call(RET, {"amount": bad}, tok[3])
+    check(f"returns: amount {bad!r} refused", s == 400, (s, d))
+s, d = call(RET, {"amount": "50.00000001"}, tok[3])
+check("returns: more than Monthly Returns refused, naming it", s == 400 and "Monthly Returns is 50 SOL" in d.get("error", "") and bal(3) == "1000/200/50", (s, d, bal(3)))
+s, d = call(RET, {"amount": "20.5"}, tok[3])
+check("returns: a member converts, no fee", s == 200 and (d["returns_balance"], d["exchange_balance"]) == ("29.5", "1020.5") and bal(3) == "1020.5/200/29.5", (s, d, bal(3)))
+led = sql("SELECT kind || ':' || trim_scale(amount) || ':' || bucket FROM ledger WHERE kind LIKE 'returns_convert%' ORDER BY id")
+check("returns: one ledger row on each side", led.splitlines() == ["returns_convert_out:-20.5:returns", "returns_convert_in:20.5:exchange"], led)
+s, d = call("/me/summary", token=tok[3])
+e = {x["kind"]: x for x in d.get("entries", [])}
+check("returns: summary names the other balance", e.get("returns_convert_out", {}).get("party_label") == "Exchange Balance"
+      and e.get("returns_convert_in", {}).get("party_label") == "Monthly Returns", d)
+s, d = call("/me/wallet-withdrawals", token=tok[3])
+check("returns: the Withdraw page sees both balances", (d.get("exchange_balance"), d.get("returns_balance")) == ("1020.5", "29.5"), d)
+with ThreadPoolExecutor(6) as ex:
+    codes = sorted(s for s, _ in ex.map(lambda _: call(RET, {"amount": "10"}, tok[3]), range(6)))
+check("returns: six at once, exactly two fit, none made or lost", codes == [200] * 2 + [400] * 4 and bal(3) == "1040.5/200/9.5", (codes, bal(3)))
+s, d = call(RET, {"amount": "50"}, tok[2])
+check("returns: an admin converts all of theirs", s == 200 and bal(2) == "1050/200/0", (s, d, bal(2)))
 
 print(f"\n{sum(results)}/{len(results)} passed")

@@ -149,8 +149,13 @@ func (s *Server) handleMyWalletWithdrawals(w http.ResponseWriter, r *http.Reques
 		serverError(w, err, "balance")
 		return
 	}
+	returns, err := s.bucketBalance(ctx, s.db, me, bucketReturns) // convertible to Exchange, not withdrawable
+	if err != nil {
+		serverError(w, err, "balance")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"withdrawals": list, "exchange_balance": bal, "coin_symbol": coinSymbol,
+		"withdrawals": list, "exchange_balance": bal, "returns_balance": returns, "coin_symbol": coinSymbol,
 		"fee_percent": walletFeePercent, "min_amount": walletMinAmount,
 		"networks":         []map[string]string{{"id": walletNetwork, "name": walletNetworkName}},
 		"has_txn_password": hasTxn, "locked_until": lockedUntil,

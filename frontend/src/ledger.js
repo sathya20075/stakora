@@ -19,5 +19,7 @@ export const KIND_LABELS = {
   transfer_in: 'Coins received from a member',
   convert_out: 'Converted to Earning Balance',
   convert_in: 'Converted from Exchange Balance',
+  returns_convert_out: 'Converted to Exchange Balance',
+  returns_convert_in: 'Converted from Monthly Returns',
   coin_conversion: 'Converted from BDX to SOL',
 };

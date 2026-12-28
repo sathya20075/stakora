@@ -10,7 +10,7 @@ import { isSuperAdmin } from '../roles.js';
 export const BUCKETS = {
   exchange: { label: 'Exchange Balance', source: 'Purchased coins from exchange', use: 'Used for staking investments', chip: 'For staking', tone: 'blue' },
   earning: { label: 'Earning Balance', source: 'Referral & matching bonuses', use: 'Can pay up to 40% of a stake', chip: 'Bonuses', tone: 'amber' },
-  returns: { label: 'Monthly Returns', source: 'Staking rewards', use: 'Rewards credited when a stake matures', chip: 'Rewards', tone: 'green' },
+  returns: { label: 'Monthly Returns', source: 'Staking rewards', use: 'Convert to Exchange Balance to withdraw', chip: 'Rewards', tone: 'green' },
 };
 
 export const bucketLabel = (b) => BUCKETS[b]?.label || BUCKETS.exchange.label;
@@ -18,7 +18,7 @@ export const bucketLabel = (b) => BUCKETS[b]?.label || BUCKETS.exchange.label;
 // onTransferred: called after a Coin Transfer or a conversion, to reload the balances.
 export default function WalletBalances({ wallet, showDeposit = true, onTransferred }) {
   const { user } = useAuth();
-  const [converting, setConverting] = useState(false); // Exchange -> Earning, Super Admin only
+  const [converting, setConverting] = useState(null); // 'returns', or 'earning' (Super Admin only)
   const [transferFrom, setTransferFrom] = useState(null); // the balance a transfer is opened from
   const values = {
     exchange: wallet.exchange_balance ?? wallet.balance ?? '0',
@@ -40,13 +40,14 @@ export default function WalletBalances({ wallet, showDeposit = true, onTransferr
             <span className="row bal-actions">
               <Link to={`/summary?view=${key}`} className="btn small ghost">View summary</Link>
               <button type="button" className="btn small" aria-label={`Transfer from ${b.label}`} onClick={() => setTransferFrom(key)}>Transfer</button>
-              {key === 'exchange' && isSuperAdmin(user) && <button type="button" className="btn small" onClick={() => setConverting(true)}>Convert to Earning</button>}
+              {key === 'exchange' && isSuperAdmin(user) && <button type="button" className="btn small" onClick={() => setConverting('earning')}>Convert to Earning</button>}
+              {key === 'returns' && <button type="button" className="btn small" disabled={!(Number(values.returns) > 0)} onClick={() => setConverting('returns')}>Convert to Exchange</button>}
               {key === 'exchange' && showDeposit && <Link to="/deposit" className="btn small primary">Deposit</Link>}
             </span>
           </div>
         </div>
       ))}
-      {converting && <ConvertDialog exchange={values.exchange} earning={values.earning} onClose={() => setConverting(false)} onDone={onTransferred} />}
+      {converting && <ConvertDialog kind={converting} balances={{ exchange_balance: values.exchange, earning_balance: values.earning, returns_balance: values.returns }} onClose={() => setConverting(null)} onDone={onTransferred} />}
       {transferFrom && <TransferDialog bucket={transferFrom} onClose={() => setTransferFrom(null)} onDone={onTransferred} />}
     </section>
   );

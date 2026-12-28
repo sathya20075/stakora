@@ -15,7 +15,7 @@ export const HELP_TOPICS = [
     a: `Your coins are kept in three balances, shown as cards on the [Dashboard](/):
 - **Exchange Balance**: SOL you bought on an exchange and deposited. Used for staking.
 - **Earning Balance**: your referral and matching bonuses. It can pay up to 40% of a stake.
-- **Monthly Returns**: your staking rewards.
+- **Monthly Returns**: your staking rewards. Convert them to your Exchange Balance to withdraw them.
 
 Each card has **View summary** (the full history) and **Transfer**.`,
   },
@@ -104,7 +104,16 @@ An admin approves stake requests; the stake starts on approval, and rewards are 
 
 An admin then sends the coins (**Processing**, then **Approved**). You get a "Withdrawal processed" notice and email with the **Transaction ID**. If it is marked **Failed**, you see the reason and the full amount, fee included, returns to your Exchange Balance. You can cancel while it is Pending.
 
-Check the address carefully: coins sent to a wrong address can't be recovered. Only Exchange Balance coins can be withdrawn.`,
+Check the address carefully: coins sent to a wrong address can't be recovered. Only Exchange Balance coins can be withdrawn; Monthly Returns must be converted first.`,
+  },
+  {
+    id: 'withdraw-returns', cat: 'Balances', pages: ['/withdraw', '/'],
+    q: 'How do I withdraw my Monthly Returns?',
+    tags: 'monthly returns rewards convert exchange balance withdraw withdrawal fee',
+    a: `Monthly Returns can't be withdrawn directly. Convert them first:
+1. Press **Convert to Exchange** on the Monthly Returns card of the [Dashboard](/), or on the [Withdraw](/withdraw) page.
+2. Enter the number of coins, review and confirm. They move to your Exchange Balance at once. Converting is free and can't be undone.
+3. Withdraw them on the [Withdraw](/withdraw) page like any other Exchange Balance coins. The **0.25% fee** is charged there, once.`,
   },
   {
     id: 'emergency', cat: 'Staking', pages: ['/staking'],

@@ -49,6 +49,7 @@ screenshots to `qa/shots/` (both git-ignored).
 | flows | stake request -> confirm -> approve / reject, price-change check, 60/40 split, refunds, referral bonus |
 | matching | matching months in India time, no double counting, monthly reset |
 | transfer | Coin Transfer: transaction password set / change / reset, recipient auto-suggest, emailed code bound to recipient and amount, balances and ledger on both sides, lockouts, simultaneous transfers |
+| convert | conversions between own balances: Exchange to Earning (Super Admin only), Monthly Returns to Exchange (every member, free) |
 | wallet-withdrawals | withdrawal from the Exchange Balance to an own wallet: 0.25% fee, address / amount checks, emailed code, coins held, cancel, processing, approve with Transaction ID, fail and refund, notices and emails |
 | transfer-nomail | transfers switched off with a clear message when email is not set up |
 | transfer-badmail | when the mail server refuses, the member is told the code was not sent and no code is left behind |

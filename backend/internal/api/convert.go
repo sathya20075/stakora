@@ -5,12 +5,17 @@ import (
 	"strings"
 )
 
-// ---------- Exchange Balance -> Earning Balance (Super Admin only) ----------
+// ---------- Conversions between a member's own balances ----------
 //
-// The Super Admin moves coins from their own Exchange Balance to their own
-// Earning Balance. The route is behind requireSuperAdmin: admins and members
-// get 403. Both sides change in one database transaction, with a ledger row
-// for each (convert_out / convert_in).
+// Exchange -> Earning: Super Admin only (the route is behind requireSuperAdmin;
+// admins and members get 403). Ledger: convert_out / convert_in.
+//
+// Monthly Returns -> Exchange: every member. Monthly Returns can't be withdrawn
+// directly; once converted they are withdrawn like any Exchange Balance coins,
+// and the withdrawal fee is charged then, not here. Ledger:
+// returns_convert_out / returns_convert_in.
+//
+// Both sides change in one database transaction, with a ledger row for each.
 
 type convertReq struct {
 	Amount string `json:"amount"`
@@ -18,6 +23,15 @@ type convertReq struct {
 
 // handleConvertToEarning: POST /api/me/convert-to-earning
 func (s *Server) handleConvertToEarning(w http.ResponseWriter, r *http.Request) {
+	s.convertBuckets(w, r, bucketExchange, bucketEarning, "convert", "wallet.convert_to_earning")
+}
+
+// handleConvertReturns: POST /api/me/convert-returns
+func (s *Server) handleConvertReturns(w http.ResponseWriter, r *http.Request) {
+	s.convertBuckets(w, r, bucketReturns, bucketExchange, "returns_convert", "wallet.convert_returns")
+}
+
+func (s *Server) convertBuckets(w http.ResponseWriter, r *http.Request, from, to, kind, action string) {
 	var req convertReq
 	if !decodeJSON(w, r, &req) {
 		return
@@ -35,48 +49,46 @@ func (s *Server) handleConvertToEarning(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer tx.Rollback(ctx)
-	ok, err := debitBucket(ctx, tx, me, coinSymbol, bucketExchange, amount)
+	ok, err := debitBucket(ctx, tx, me, coinSymbol, from, amount)
 	if err != nil {
-		serverError(w, err, "debit exchange")
+		serverError(w, err, "debit")
 		return
 	}
 	if !ok {
-		bal, err := s.bucketBalance(ctx, tx, me, bucketExchange)
+		bal, err := s.bucketBalance(ctx, tx, me, from)
 		if err != nil {
 			serverError(w, err, "balance")
 			return
 		}
-		writeError(w, http.StatusBadRequest, "your Exchange Balance is "+bal+" "+coinSymbol+"; you can't convert more than that")
+		writeError(w, http.StatusBadRequest, "your "+bucketTitle(from)+" is "+bal+" "+coinSymbol+"; you can't convert more than that")
 		return
 	}
-	if err := creditBucket(ctx, tx, me, coinSymbol, bucketEarning, amount); err != nil {
-		serverError(w, err, "credit earning")
+	if err := creditBucket(ctx, tx, me, coinSymbol, to, amount); err != nil {
+		serverError(w, err, "credit")
 		return
 	}
-	if err := addLedgerBucket(ctx, tx, me, coinSymbol, bucketExchange, amount, true, "convert_out", nil, ""); err != nil {
-		serverError(w, err, "ledger exchange")
+	if err := addLedgerBucket(ctx, tx, me, coinSymbol, from, amount, true, kind+"_out", nil, ""); err != nil {
+		serverError(w, err, "ledger out")
 		return
 	}
-	if err := addLedgerBucket(ctx, tx, me, coinSymbol, bucketEarning, amount, false, "convert_in", nil, ""); err != nil {
-		serverError(w, err, "ledger earning")
+	if err := addLedgerBucket(ctx, tx, me, coinSymbol, to, amount, false, kind+"_in", nil, ""); err != nil {
+		serverError(w, err, "ledger in")
 		return
 	}
-	exchange, err := s.bucketBalance(ctx, tx, me, bucketExchange)
-	if err != nil {
-		serverError(w, err, "balance")
-		return
-	}
-	earning, err := s.bucketBalance(ctx, tx, me, bucketEarning)
-	if err != nil {
-		serverError(w, err, "balance")
-		return
+	bal := map[string]string{}
+	for _, b := range []string{bucketExchange, bucketEarning, bucketReturns} {
+		if bal[b], err = s.bucketBalance(ctx, tx, me, b); err != nil {
+			serverError(w, err, "balance")
+			return
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		serverError(w, err, "commit")
 		return
 	}
-	s.audit(ctx, me, "wallet.convert_to_earning", me, map[string]any{"amount": amount, "asset": coinSymbol}, s.clientIP(r))
+	s.audit(ctx, me, action, me, map[string]any{"amount": amount, "asset": coinSymbol}, s.clientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{
-		"amount": amount, "exchange_balance": exchange, "earning_balance": earning, "coin_symbol": coinSymbol,
+		"amount": amount, "exchange_balance": bal[bucketExchange], "earning_balance": bal[bucketEarning],
+		"returns_balance": bal[bucketReturns], "coin_symbol": coinSymbol,
 	})
 }

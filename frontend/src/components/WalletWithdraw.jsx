@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
 import { COIN, feeOf, fmtCoin, fromUnits, toUnits } from '../coin.js';
+import ConvertDialog from './ConvertDialog.jsx';
 import { CoinAmount } from './Logo.jsx';
 import PasswordInput from './PasswordInput.jsx';
 import TxnPasswordForm from './TxnPasswordForm.jsx';
@@ -32,6 +33,7 @@ export default function WalletWithdraw() {
   const [sent, setSent] = useState(null); // { key, to, at }
   const [now, setNow] = useState(Date.now());
   const [review, setReview] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -205,7 +207,14 @@ export default function WalletWithdraw() {
         <h2>Withdraw to your wallet</h2>
         <span className="muted">Exchange Balance: <CoinAmount value={balance} /></span>
       </div>
+      {toUnits(info.returns_balance) > 0n && !review && (
+        <div className="alert info row spread returns-hint">
+          <span>Monthly Returns: <strong>{fmtCoin(info.returns_balance)} {c}</strong>. To withdraw them, convert them to your Exchange Balance first. Converting is free.</span>
+          <button type="button" className="btn small" onClick={() => setConverting(true)}>Convert to Exchange</button>
+        </div>
+      )}
       {form}
+      {converting && <ConvertDialog kind="returns" balances={info} onClose={() => setConverting(false)} onDone={load} />}
     </section>
     {info.withdrawals.length > 0 && (
       <section className="card">

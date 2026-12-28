@@ -1007,6 +1007,8 @@ async function awaiting(b) {
 // Withdrawal rules on the stake cards of lt2 (stakes seeded by run_ui.py).
 // Withdraw to own wallet: a member requests 100 SOL, an admin processes and
 // approves it, the member gets the notice. Then one request fails.
+const qaSql = (q) => require('child_process').execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'xcrypto', '-d', 'xcrypto', '-v', 'ON_ERROR_STOP=1', '-c', q],
+  { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'] });
 async function walletWithdraw(b) {
   const email = WHO.member;
   const ADDR = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
@@ -1017,6 +1019,48 @@ async function walletWithdraw(b) {
   const txt = (s) => p.$eval(s, (e) => e.textContent.replace(/\s+/g, ' ')).catch(() => '');
   const amountBox = box + ' input[inputmode=decimal]';
   let codeAt = 0;
+  const mine = "(SELECT id FROM users WHERE username = 'lt3')";
+  qaSql(`UPDATE wallets SET returns_balance = returns_balance + 12.5 WHERE user_id = ${mine} AND asset = 'SOL'`);
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(600);
+  const cards = () => p.$$eval('.bal-card .big', (els) => els.map((e) => Number(e.textContent.replace(/[^\d.]/g, ''))));
+  const c0 = await cards();
+  await p.screenshot({ path: path.join(out, 'returns-cards-1440.png'), fullPage: true });
+  check('returns: Convert to Exchange on the Monthly Returns card', await clickText(p, '.bal-card button', /^Convert to Exchange$/));
+  await wait(300);
+  const convert = async (amount) => {
+    await p.type('.transfer-modal input[inputmode=decimal]', amount);
+    await clickText(p, '.transfer-modal button', /Review conversion/);
+    await wait(300);
+    const r = await txt('.transfer-modal');
+    await p.screenshot({ path: path.join(out, 'returns-review-1440.png') });
+    await clickText(p, '.transfer-modal button', /Confirm & convert/);
+    await wait(1000);
+    return r;
+  };
+  let r = await convert('10');
+  check('returns: review shows both balances after, and that it is free', /Monthly Returns after2\.5 SOL/.test(r) && /Converting is free/.test(r), r);
+  r = await txt('.transfer-modal');
+  check('returns: converted', /Converted/.test(r) && /Monthly Returns: 2\.5 SOL/.test(r), r);
+  await clickText(p, '.transfer-modal button', /^Done$/);
+  await wait(500);
+  const c1 = await cards();
+  check('returns: the cards update', Math.abs(c1[0] - c0[0] - 10) < 0.001 && c1[2] === 2.5, JSON.stringify([c0, c1]));
+  await p.setViewport({ width: 390, height: 900 });
+  await wait(300);
+  const small = await layoutIssues(p);
+  check('returns: the cards fit at 390px', !small.length, small.join('; '));
+  await p.setViewport({ width: 1440, height: 900 });
+  await p.goto(base + '/withdraw', { waitUntil: 'networkidle0' });
+  await wait(600);
+  await p.screenshot({ path: path.join(out, 'returns-withdraw-1440.png') });
+  check('returns: the Withdraw page says to convert first', /Monthly Returns: 2\.5 SOL.*convert them to your Exchange Balance first/.test(await txt('.returns-hint')), await txt('.returns-hint'));
+  await clickText(p, '.returns-hint button', /Convert to Exchange/);
+  await wait(300);
+  await convert('2.5');
+  await clickText(p, '.transfer-modal button', /^Done$/);
+  await wait(500);
+  check('returns: nothing left to convert, the hint goes', !(await p.$('.returns-hint')));
   const request = async (amount) => {
     codeAt = Date.now() + 1500;
     await p.type(box + ' input.mono', ADDR);
