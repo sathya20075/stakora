@@ -50,25 +50,26 @@ func (s *Server) handleAdminOpsSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleAdminApprovals: GET /api/admin/approvals
-// How many deposits, stakes and early withdrawals wait for an admin's decision,
+// How many deposits, stakes, early withdrawals and coin withdrawals wait for an admin's decision,
 // for the live badge (polled every few seconds). A queue's key changes whenever
 // a request arrives in it or leaves it.
 func (s *Server) handleAdminApprovals(w http.ResponseWriter, r *http.Request) {
-	var n [3]int
-	var keys [3]string
+	var n [4]int
+	var keys [4]string
 	err := s.db.QueryRow(r.Context(), `
-		SELECT d.n, d.k, s.n, s.k, w.n, w.k
+		SELECT d.n, d.k, s.n, s.k, w.n, w.k, c.n, c.k
 		FROM (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) AS k FROM deposits WHERE status = 'pending' AND asset = $1) d,
 		     (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) AS k FROM stakes WHERE status = 'pending' AND asset = $1) s,
-		     (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) AS k FROM stake_withdrawals WHERE status = 'pending') w`, coinSymbol).
-		Scan(&n[0], &keys[0], &n[1], &keys[1], &n[2], &keys[2])
+		     (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text, ',' ORDER BY id), '')) AS k FROM stake_withdrawals WHERE status = 'pending') w,
+		     (SELECT count(*)::int AS n, md5(COALESCE(string_agg(id::text || status, ',' ORDER BY id), '')) AS k FROM wallet_withdrawals WHERE status IN ('pending', 'processing')) c`, coinSymbol).
+		Scan(&n[0], &keys[0], &n[1], &keys[1], &n[2], &keys[2], &n[3], &keys[3])
 	if err != nil {
 		serverError(w, err, "pending approvals")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"deposits": n[0], "stakes": n[1], "withdrawals": n[2], "total": n[0] + n[1] + n[2],
-		"keys": map[string]string{"deposits": keys[0], "stakes": keys[1], "withdrawals": keys[2]},
+		"deposits": n[0], "stakes": n[1], "withdrawals": n[2], "wallet_withdrawals": n[3], "total": n[0] + n[1] + n[2] + n[3],
+		"keys": map[string]string{"deposits": keys[0], "stakes": keys[1], "withdrawals": keys[2], "wallet_withdrawals": keys[3]},
 	})
 }
 

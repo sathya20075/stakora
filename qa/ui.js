@@ -1005,6 +1005,131 @@ async function awaiting(b) {
 }
 
 // Withdrawal rules on the stake cards of lt2 (stakes seeded by run_ui.py).
+// Withdraw to own wallet: a member requests 100 SOL, an admin processes and
+// approves it, the member gets the notice. Then one request fails.
+async function walletWithdraw(b) {
+  const email = WHO.member;
+  const ADDR = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+  const HASH = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
+  const { ctx, p } = await newSession(b, 'member', 1440, 900, 'light');
+  p.on('dialog', (d) => d.accept());
+  const box = '.wallet-withdraw';
+  const txt = (s) => p.$eval(s, (e) => e.textContent.replace(/\s+/g, ' ')).catch(() => '');
+  const amountBox = box + ' input[inputmode=decimal]';
+  let codeAt = 0;
+  const request = async (amount) => {
+    codeAt = Date.now() + 1500;
+    await p.type(box + ' input.mono', ADDR);
+    await p.type(amountBox, amount);
+    await p.type(box + ' input[type=password]', 'Asha-txn-77');
+    const before = mailCount(email);
+    await clickText(p, box + ' button', /Email me a code/);
+    await p.type(box + ' input[autocomplete=one-time-code]', '').catch(() => {});
+    const code = await mailedCode(email, before);
+    await wait(600);
+    await p.type(box + ' input[autocomplete=one-time-code]', code || '');
+    await clickText(p, box + ' button', /Review withdrawal/);
+    await wait(300);
+  };
+  await p.goto(base + '/withdraw', { waitUntil: 'networkidle0' });
+  await wait(600);
+  if (/set a transaction password/i.test(await txt(box))) {
+    for (const i of await p.$$(box + ' input[type=password]')) await i.type('Asha-txn-77');
+    await clickText(p, box + ' button', /Set transaction password/);
+    await wait(1200);
+  }
+  check('wallet: network defaults to Solana (SOL)', await p.$eval(box + ' select', (e) => e.selectedOptions[0].textContent) === 'Solana (SOL)');
+  await p.type(amountBox, '1000');
+  let t = await txt('.wallet-quote');
+  check('wallet: 1000 shows fee 2.5 and receives 997.5 while typing', /\(0\.25%\)2\.5 SOL/.test(t) && /You receive997\.5 SOL/.test(t), t);
+  await p.type(amountBox, '000');
+  check('wallet: more than the balance is refused on the form', /More than your Exchange Balance/.test(await txt(box)));
+  await p.type(box + ' input.mono', 'not-an-address');
+  check('wallet: a wrong address is refused on the form', /not a Solana address/.test(await txt(box)));
+  await p.reload({ waitUntil: 'networkidle0' });
+  await wait(600);
+  await request('100');
+  t = await txt(box);
+  check('wallet: review shows address, network, fee and what arrives', t.includes(ADDR) && /Solana \(SOL\)/.test(t) && /0\.25 SOL/.test(t) && /99\.75 SOL/.test(t), t);
+  for (const w of [1440, 390]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(300);
+    const issues = await layoutIssues(p);
+    check(`wallet: review fits at ${w}px`, !issues.length, issues.join('; '));
+    await p.screenshot({ path: path.join(out, `wallet-review-${w}.png`) });
+  }
+  await p.setViewport({ width: 1440, height: 900 });
+  await clickText(p, box + ' button', /Confirm withdrawal/);
+  await wait(1200);
+  t = await txt('.wallet-request');
+  check('wallet: listed as Pending, with a Cancel button', /100 SOL/.test(t) && /Pending/.test(t) && /Cancel request/.test(t), t);
+
+  const a = await newSession(b, 'admin', 1440, 900, 'light');
+  await a.p.goto(base + '/admin?tab=Operations', { waitUntil: 'networkidle0' });
+  await wait(700);
+  const queue = () => a.p.$eval('.wallet-queue', (e) => e.textContent.replace(/\s+/g, ' '));
+  t = await queue();
+  check('wallet: the admin queue shows the net amount and address', /99\.75/.test(t) && t.includes(ADDR) && /Pending/.test(t), t);
+  await clickText(a.p, '.wallet-queue tbody button', /^Start processing$/);
+  await wait(1000);
+  check('wallet: processing shows who took it', /Processing@lt2/.test(await queue()), await queue());
+  await p.reload({ waitUntil: 'networkidle0' });
+  await wait(600);
+  t = await txt('.wallet-request');
+  check('wallet: the member sees Processing and can no longer cancel', /Processing/.test(t) && !/Cancel request/.test(t), t);
+  await clickText(a.p, '.wallet-queue tbody button', /Enter Transaction ID/);
+  await a.p.type('.wallet-queue .reject-box input', HASH);
+  await a.p.screenshot({ path: path.join(out, 'wallet-admin-1440.png'), fullPage: true });
+  const mails = mailCount(email);
+  await clickText(a.p, '.wallet-queue .reject-box button', /^Approve$/);
+  await wait(1500);
+  check('wallet: approving takes it out of the queue', /Nothing here/.test(await queue()), await queue());
+  check('wallet: approval is emailed', mailCount(email) === mails + 1, mailCount(email) - mails);
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(700);
+  t = await txt('.withdrawal-notice');
+  check('wallet: "Withdrawal processed" with the Transaction ID on the Dashboard', /Withdrawal processed/.test(t) && t.includes(HASH), t);
+  for (const w of [1440, 390]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(300);
+    const issues = await layoutIssues(p);
+    check(`wallet: the notice fits at ${w}px`, !issues.length, issues.join('; '));
+    await p.screenshot({ path: path.join(out, `wallet-notice-${w}.png`) });
+  }
+  await p.setViewport({ width: 1440, height: 900 });
+  await clickText(p, '.withdrawal-notice button', /^OK$/);
+  await wait(600);
+  await p.goto(base + '/withdraw', { waitUntil: 'networkidle0' });
+  await wait(700);
+  t = await txt('.wallet-request');
+  check('wallet: OK closes the notice for good; the list shows Approved', !(await p.$('.withdrawal-notice')) && /Approved/.test(t) && t.includes(HASH), t);
+
+  await wait(Math.max(0, codeAt + 31000 - Date.now())); // codes are at least 30 s apart
+  await request('10');
+  await clickText(p, box + ' button', /Confirm withdrawal/);
+  await wait(1200);
+  await a.p.reload({ waitUntil: 'networkidle0' });
+  await wait(700);
+  await clickText(a.p, '.wallet-queue tbody button', /^Fail…$/);
+  await a.p.type('.wallet-queue .reject-box input', 'QA wrong network');
+  await clickText(a.p, '.wallet-queue .reject-box button', /Mark as failed/);
+  await wait(1200);
+  await p.reload({ waitUntil: 'networkidle0' });
+  await wait(700);
+  t = await txt('.withdrawal-notice');
+  check('wallet: "Withdrawal failed" with the reason and refund', /Withdrawal failed/.test(t) && /QA wrong network/.test(t) && /10 SOL is back/.test(t), t);
+  for (const w of [1440, 390]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(300);
+    await p.screenshot({ path: path.join(out, `wallet-list-${w}.png`), fullPage: true });
+  }
+  await clickText(p, '.withdrawal-notice button', /^OK$/);
+  await wait(400);
+  check('wallet: no script or API errors', !p.qaErrors.length && !a.p.qaErrors.length, [...p.qaErrors, ...a.p.qaErrors].join(' | '));
+  await a.ctx.close();
+  await ctx.close();
+}
+
 async function withdrawalRules(b) {
   const { ctx, p } = await newSession(b, 'admin', 1440, 900, 'light');
   p.on('dialog', (d) => d.accept());
@@ -1078,7 +1203,7 @@ async function withdrawalRules(b) {
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, withdrawalRules, reports, businessUsd, trades, approvals, assistant, logoutButton, sweep]) {
+    for (const part of [features, transfer, passwordEye, awaiting, walletWithdraw, withdrawalRules, reports, businessUsd, trades, approvals, assistant, logoutButton, sweep]) {
       if (!only.length || only.includes(part.name)) await part(b);
     }
   } finally {

@@ -87,9 +87,12 @@ func validCode(c string) bool { return len(c) == 6 && strings.Trim(c, "012345678
 
 var errOTPLimited = errors.New("too many codes")
 
+// otpFor is what a code is valid for; checkOTP refuses it for anything else.
+type otpFor struct{ recipientID, amount, bucket, address *string }
+
 // issueOTP stores a new code for (user, purpose), retiring older unused ones,
-// within the per-account limits. recipientID/amount bind a transfer code.
-func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose string, recipientID, amount, bucket *string) (string, error) {
+// within the per-account limits.
+func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose string, what otpFor) (string, error) {
 	code, err := newResetCode()
 	if err != nil {
 		return "", err
@@ -116,10 +119,10 @@ func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose 
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO email_otps (user_id, purpose, code_hash, recipient_id, amount, expires_at, ip, bucket)
-		VALUES ($1, $2, $3, $4, $5::numeric, now() + $6::interval, $7, $8)`,
-		userID, purpose, s.otpHash(userID, purpose, code), recipientID, amount,
-		fmt.Sprintf("%d seconds", int(otpTTL.Seconds())), s.clientIP(r), bucket); err != nil {
+		INSERT INTO email_otps (user_id, purpose, code_hash, recipient_id, amount, expires_at, ip, bucket, to_address)
+		VALUES ($1, $2, $3, $4, $5::numeric, now() + $6::interval, $7, $8, $9)`,
+		userID, purpose, s.otpHash(userID, purpose, code), what.recipientID, what.amount,
+		fmt.Sprintf("%d seconds", int(otpTTL.Seconds())), s.clientIP(r), what.bucket, what.address); err != nil {
 		return "", err
 	}
 	return code, tx.Commit(ctx)
@@ -127,18 +130,19 @@ func (s *Server) issueOTP(ctx context.Context, r *http.Request, userID, purpose 
 
 // checkOTP verifies the newest live code for (user, purpose) inside tx and marks
 // it used. On a wrong code it counts the try and commits that alone, returning
-// a message for the member. recipientID/amount/bucket must match a transfer code.
-func (s *Server) checkOTP(ctx context.Context, tx pgx.Tx, userID, purpose, code string, recipientID, amount, bucket *string) (msg string, err error) {
+// a message for the member. `what` must match what the code was issued for.
+func (s *Server) checkOTP(ctx context.Context, tx pgx.Tx, userID, purpose, code string, what otpFor) (msg string, err error) {
 	var otpID, hash string
 	var attempts int
 	var matches bool
 	err = tx.QueryRow(ctx, `
 		SELECT id::text, code_hash, attempts,
 		       (recipient_id IS NOT DISTINCT FROM $3::uuid AND amount IS NOT DISTINCT FROM $4::numeric
-		        AND COALESCE(bucket, CASE WHEN purpose = 'transfer' THEN 'exchange' END) IS NOT DISTINCT FROM $5::text)
+		        AND COALESCE(bucket, CASE WHEN purpose = 'transfer' THEN 'exchange' END) IS NOT DISTINCT FROM $5::text
+		        AND to_address IS NOT DISTINCT FROM $6::text)
 		FROM email_otps
 		WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
-		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, userID, purpose, recipientID, amount, bucket).
+		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, userID, purpose, what.recipientID, what.amount, what.bucket, what.address).
 		Scan(&otpID, &hash, &attempts, &matches)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && attempts >= otpMaxAttempts) {
 		return otpBadCodeMsg, nil
@@ -165,6 +169,9 @@ func (s *Server) checkOTP(ctx context.Context, tx pgx.Tx, userID, purpose, code 
 		return otpBadCodeMsg, nil
 	}
 	if !matches {
+		if purpose == otpPurposeWallet {
+			return "this code was sent for a different address or amount; request a new code", nil
+		}
 		return "this code was sent for a different recipient, amount or balance; request a new code", nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE email_otps SET used_at = now() WHERE id = $1`, otpID); err != nil {
@@ -461,7 +468,7 @@ func (s *Server) handleTransferOTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, overMsg(req.Bucket, bal))
 		return
 	}
-	code, err := s.issueOTP(ctx, r, me, otpPurposeTx, &rc.ID, &amount, &req.Bucket)
+	code, err := s.issueOTP(ctx, r, me, otpPurposeTx, otpFor{recipientID: &rc.ID, amount: &amount, bucket: &req.Bucket})
 	if errors.Is(err, errOTPLimited) {
 		writeError(w, http.StatusTooManyRequests, "please wait a moment before asking for another code")
 		return
@@ -570,7 +577,7 @@ func (s *Server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTx, code, &rc.ID, &amount, &req.Bucket); err != nil {
+	if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTx, code, otpFor{recipientID: &rc.ID, amount: &amount, bucket: &req.Bucket}); err != nil {
 		serverError(w, err, "check code")
 		return
 	} else if msg != "" {
@@ -668,7 +675,7 @@ func (s *Server) handleTxnPasswordOTP(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "load user")
 		return
 	}
-	code, err := s.issueOTP(ctx, r, me, otpPurposeTxnPw, nil, nil, nil)
+	code, err := s.issueOTP(ctx, r, me, otpPurposeTxnPw, otpFor{})
 	if errors.Is(err, errOTPLimited) {
 		writeError(w, http.StatusTooManyRequests, "please wait a moment before asking for another code")
 		return
@@ -734,7 +741,7 @@ func (s *Server) handleSetTxnPassword(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "enter the 6-digit code we emailed you")
 				return
 			}
-			if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTxnPw, code, nil, nil, nil); err != nil {
+			if msg, err := s.checkOTP(ctx, tx, me, otpPurposeTxnPw, code, otpFor{}); err != nil {
 				serverError(w, err, "check code")
 				return
 			} else if msg != "" {

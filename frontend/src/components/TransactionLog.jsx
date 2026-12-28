@@ -10,17 +10,18 @@ export const TX_KIND = {
   chain_deposit: 'Deposit (on-chain)',
   admin_credit: 'Admin credit',
   admin_debit: 'Admin debit',
+  wallet_withdrawal: 'Withdrawal to own wallet',
   emergency_withdrawal: 'Early withdrawal',
   member_transfer: 'Transfer to member',
 };
 const STATUS = {
   pending: 'Pending', approved: 'Approved', credited: 'Credited', completed: 'Completed',
-  paid: 'Sent', rejected: 'Rejected', cancelled: 'Cancelled',
+  processing: 'Processing', paid: 'Sent', failed: 'Failed', rejected: 'Rejected', cancelled: 'Cancelled',
 };
 const BUCKET = { exchange: 'Exchange', earning: 'Earning', returns: 'Monthly Returns' };
 const EMPTY = { direction: 'all', kind: '', status: '', q: '', from: '', to: '' };
 
-const badge = (t) => (t.done ? 'active' : t.status === 'rejected' || t.status === 'cancelled' ? 'rejected' : 'pending');
+const badge = (t) => (t.done ? 'active' : ['rejected', 'cancelled', 'failed'].includes(t.status) ? 'rejected' : 'pending');
 const via = (t) => (t.kind === 'member_transfer' ? '' : t.via === 'admin' ? 'Admin' : t.via === 'on-chain' ? 'On-chain' : t.via ? `@${t.via}` : '');
 
 // Admin: every user's deposits and withdrawals in one log, with filters,
@@ -86,7 +87,7 @@ export default function TransactionLog() {
           <h2>Transaction log</h2>
           <button type="button" className="btn small" disabled={busy || !data?.count} onClick={exportCsv}>{busy ? 'Preparing…' : 'Download CSV'}</button>
         </div>
-        <p className="muted small">Every user&apos;s deposits and withdrawals: deposit requests, on-chain deposits, admin balance changes and early withdrawals, plus coin transfers between members (not counted in the totals).</p>
+        <p className="muted small">Every user&apos;s deposits and withdrawals: deposit requests, on-chain deposits, admin balance changes, withdrawals to members' own wallets and early withdrawals, plus coin transfers between members (not counted in the totals).</p>
         <form className="tx-filters" onSubmit={apply}>
           <select value={form.direction} onChange={set('direction')}>
             <option value="all">Deposits and withdrawals</option><option value="in">Deposits (in)</option><option value="out">Withdrawals (out)</option><option value="transfer">Member transfers</option>

@@ -990,3 +990,13 @@ a.link-inline { color: var(--accent); font-weight: 600; text-decoration: underli
 .activation-help { margin: -4px 0 12px; }
 .activation-note { margin-bottom: 12px; }
 td .badge + .badge { margin-left: 6px; }
+
+/* ---- Withdraw to own wallet ---- */
+.wallet-withdraw form { max-width: 640px; }
+.wallet-withdraw .review-list { max-width: 640px; }
+.wallet-addr { word-break: break-all; }
+.wallet-list { list-style: none; margin: 0; padding: 0; }
+.wallet-request { padding: .8rem 0; border-top: 1px solid var(--border); display: grid; gap: .25rem; }
+.wallet-request:first-child { border-top: 0; }
+.wallet-request .btn { justify-self: start; }
+.withdrawal-notice { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }

@@ -7,6 +7,8 @@ export const KIND_LABELS = {
   matching_bonus: 'Matching bonus',
   admin_credit: 'Credit by admin',
   admin_debit: 'Withdrawal',
+  wallet_withdrawal: 'Withdrawal to your wallet',
+  wallet_withdrawal_return: 'Withdrawal returned',
   stake_lock: 'Staked (held)',
   stake_refund: 'Stake request rejected (refund)',
   stake_release: 'Principal returned',

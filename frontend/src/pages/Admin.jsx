@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import PendingBadge from '../components/PendingBadge.jsx';
 import Operations from '../components/Operations.jsx';
 import DepositRequests from '../components/DepositRequests.jsx';
+import WalletWithdrawals from '../components/WalletWithdrawals.jsx';
 import WithdrawalRequests from '../components/WithdrawalRequests.jsx';
 import DepositRegister from '../components/DepositRegister.jsx';
 import ChainDepositsAdmin from '../components/ChainDepositsAdmin.jsx';
@@ -42,7 +43,7 @@ export default function Admin() {
           <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{t}{t === 'Operations' && <> <PendingBadge n={waiting.total} /></>}</button>
         ))}
       </div>
-      {tab === 'Operations' && <><DepositRequests /><WithdrawalRequests /><Operations /></>}
+      {tab === 'Operations' && <><DepositRequests /><WalletWithdrawals /><WithdrawalRequests /><Operations /></>}
       {tab === 'Transactions' && <TransactionLog />}
       {tab === 'Reports' && <Reports />}
       {tab === 'Deposits' && <><ChainDepositsAdmin /><DepositRegister /></>}

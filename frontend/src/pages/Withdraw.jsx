@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { COIN, addDec, fmtBdx, fmtDay } from '../coin.js';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
+import WalletWithdraw from '../components/WalletWithdraw.jsx';
 import { CoinAmount, CoinLogo, Watermark } from '../components/Logo.jsx';
 import { redeemStake } from '../redeem.js';
 
@@ -16,19 +17,21 @@ const STATES = {
 };
 const ORDER = Object.keys(STATES);
 
-// Withdraw: every running stake with what can be withdrawn now, what opens
+// Withdraw: from the Exchange Balance to the member's own wallet, then every
+// running stake with what can be withdrawn now, what opens
 // later and when, and the button to do it. Past withdrawals are below.
 export default function Withdraw() {
   const [stakes, setStakes] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [walletKey, setWalletKey] = useState(0); // reloads the form after a stake pays into the Exchange Balance
   const c = COIN.symbol;
 
   const load = useCallback(() => api('/stakes').then(setStakes).catch((e) => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
-  const done = (msg) => { setError(''); setNotice(msg); load(); window.scrollTo(0, 0); };
+  const done = (msg) => { setError(''); setNotice(msg); load(); setWalletKey((k) => k + 1); window.scrollTo(0, 0); };
   const withdraw = async (s) => {
     setError('');
     setNotice('');
@@ -55,14 +58,17 @@ export default function Withdraw() {
       <div className="page-head">
         <div>
           <h1 className="page-title"><CoinLogo size={34} /> Withdraw</h1>
-          <p className="muted">Take back the {c} you staked. Each stake shows what you can withdraw today and what opens later.</p>
+          <p className="muted">Send {c} from your Exchange Balance to your own wallet, or take back the {c} you staked.</p>
         </div>
       </div>
       {error && <div className="alert error" role="alert">{error}</div>}
       {notice && <div className="alert success" role="status">{notice}</div>}
+      <WalletWithdraw key={walletKey} />
       {!stakes && !error && <p className="muted">Loading…</p>}
 
       {stakes && (<>
+        <h2>Your staked {c}</h2>
+        <p className="muted">Each stake shows what you can withdraw today and what opens later. A full withdrawal goes to your Exchange Balance first.</p>
         <section className="grid cards" aria-label="Totals">
           <div className="card stat">
             <div className="muted">Ready to withdraw</div>

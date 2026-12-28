@@ -23,6 +23,8 @@ export function fromUnits(u) {
 }
 
 export const mulInt = (dec, n) => fromUnits(toUnits(dec) * BigInt(n));
+// percent of an amount, rounded half-up to 8 dp (same as the server)
+export const feeOf = (dec, percent) => fromUnits((toUnits(dec) * toUnits(percent) + 50n * SCALE) / (100n * SCALE));
 export const addDec = (a, b) => fromUnits(toUnits(a) + toUnits(b));
 
 // monthly reward for an amount under a plan, rounded to 8 dp (same as the server)

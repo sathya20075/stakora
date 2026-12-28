@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import PasswordInput from './PasswordInput.jsx';
 
-// Set, change or reset the transaction password used for Coin Transfer.
+// Set, change or reset the transaction password used for Coin Transfer and withdrawals.
 // First time: just the new one. Later: the current transaction password, or
 // (forgot it) a 6-digit code emailed to the member. No login password needed.
 export default function TxnPasswordForm({ onDone, compact = false }) {
@@ -93,7 +93,7 @@ export default function TxnPasswordForm({ onDone, compact = false }) {
           <PasswordInput autoComplete="new-password" required minLength={6} maxLength={64} value={f.confirm} onChange={set('confirm')} />
         </label>
       </div>
-      <p className="muted small">6 or more characters, different from your login password. You will enter it for every coin transfer.</p>
+      <p className="muted small">6 or more characters, different from your login password. You will enter it for every coin transfer and withdrawal.</p>
       <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : isSet ? 'Change transaction password' : 'Set transaction password'}</button>
     </form>
   );

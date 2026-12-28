@@ -49,6 +49,7 @@ const summaryCols = `l.id, l.created_at, l.kind, l.bucket, l.amount::text AS amo
 		           WHEN l.kind IN ('transfer_out', 'transfer_in') THEN COALESCE(NULLIF(btrim(COALESCE(tu.first_name, '') || ' ' || COALESCE(tu.last_name, '')), ''), tu.full_name, 'A member')
 		           WHEN l.kind = 'convert_out' THEN 'Earning Balance'
 		           WHEN l.kind = 'convert_in' THEN 'Exchange Balance'
+		           WHEN l.kind = 'wallet_withdrawal' THEN 'Your wallet'
 		           WHEN l.kind = 'chain_deposit' THEN 'Exchange (on-chain)'
 		           WHEN l.kind IN ('stake_lock', 'stake_refund', 'stake_release') THEN 'Staking' || COALESCE(' · ' || sp.name, '')
 		           WHEN l.kind = 'stake_reward' THEN 'Staking reward' || COALESCE(' · ' || sp.name, '')

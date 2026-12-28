@@ -94,6 +94,19 @@ An admin approves stake requests; the stake starts on approval, and rewards are 
     a: `Yes, partly. A stake is paid from your Exchange Balance, and up to **40%** of it can come from your Earning Balance.`,
   },
   {
+    id: 'withdraw-wallet', cat: 'Balances', pages: ['/withdraw', '/'],
+    q: 'How do I withdraw coins to my own wallet?',
+    tags: 'withdraw withdrawal send out exchange balance own wallet address solana network fee 0.25 percent pending processing approved failed cancel transaction id',
+    a: `Open [Withdraw](/withdraw):
+1. Keep the network on **Solana (SOL)**, paste your own wallet address and enter the number of coins. The **0.25% fee** and what you will receive show at once: 1000 coins, fee 2.5, you receive 997.5.
+2. Enter your [transaction password](/profile#transaction-password), press **Email me a code** and type the 6-digit code.
+3. Review and confirm. The coins leave your Exchange Balance now and the request is **Pending**.
+
+An admin then sends the coins (**Processing**, then **Approved**). You get a "Withdrawal processed" notice and email with the **Transaction ID**. If it is marked **Failed**, you see the reason and the full amount, fee included, returns to your Exchange Balance. You can cancel while it is Pending.
+
+Check the address carefully: coins sent to a wrong address can't be recovered. Only Exchange Balance coins can be withdrawn.`,
+  },
+  {
     id: 'emergency', cat: 'Staking', pages: ['/staking'],
     q: 'How and when can I withdraw my stake?',
     tags: 'withdraw withdrawal cancel stake early exit emergency principal maturity matured unlock get coins back 3 months 12 months',
@@ -276,9 +289,9 @@ Make A Deal doesn't hold coins or payments for these deals, and a coin transfer 
   },
   {
     id: 'a-ops', cat: 'Admin', admin: true, pages: ['/admin'],
-    q: 'Where do I approve deposits, stakes and early withdrawals?',
+    q: 'Where do I approve deposits, stakes and withdrawals?',
     tags: 'pending badge number count notification approve deposit stake request emergency principal early withdrawal operations',
-    a: `In [Operations](/admin?tab=Operations): deposit requests, stake requests and early withdrawals to approve or reject. The number next to **Operations** in the menu shows how many are waiting, and updates by itself every few seconds.`,
+    a: `In [Operations](/admin?tab=Operations): deposit requests, stake requests, withdrawals to members' own wallets and early withdrawals. For a withdrawal to an own wallet, press **Start processing**, send the net amount, then paste the Transaction ID and press **Approve**. Use **Fail** only if no coins were sent: it returns the full amount. The number next to **Operations** in the menu shows how many are waiting, and updates by itself every few seconds.`,
   },
   {
     id: 'a-adjust', cat: 'Admin', admin: true, pages: ['/admin'],

@@ -162,18 +162,13 @@ func (s *Server) handleEmergencyWithdraw(w http.ResponseWriter, r *http.Request)
 	uid := currentUser(r).ID
 
 	// Coins must leave Make A Deal: refuse our own central or deposit addresses.
-	st, err := loadDepositSetting(ctx, s.db)
+	ours, err := ownAddress(ctx, s.db, req.Address)
 	if err != nil {
-		serverError(w, err, "load deposit settings")
-		return
-	}
-	var ours bool
-	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE bdx_deposit_address = $1)`, req.Address).Scan(&ours); err != nil {
 		serverError(w, err, "check address")
 		return
 	}
-	if ours || req.Address == st.Address {
-		writeError(w, http.StatusBadRequest, "that is a Make A Deal deposit address; enter your own wallet or exchange address")
+	if ours {
+		writeError(w, http.StatusBadRequest, ownAddressMsg)
 		return
 	}
 

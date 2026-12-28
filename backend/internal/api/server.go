@@ -251,6 +251,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/stakes/{id}/emergency-withdrawal", authed(s.handleEmergencyWithdraw))
 	mux.Handle("POST /api/stakes/{id}/emergency-withdrawal/cancel", authed(s.handleCancelEmergency))
 	mux.Handle("GET /api/me/withdrawals", authed(s.handleMyWithdrawals))
+	mux.Handle("GET /api/me/wallet-withdrawals", authed(s.handleMyWalletWithdrawals)) // Exchange Balance -> own wallet
+	mux.Handle("POST /api/me/wallet-withdrawals", authed(s.handleCreateWalletWithdrawal))
+	mux.Handle("POST /api/me/wallet-withdrawals/otp", authed(s.handleWalletWithdrawalOTP))
+	mux.Handle("GET /api/me/wallet-withdrawals/updates", authed(s.handleWalletWithdrawalUpdates))
+	mux.Handle("POST /api/me/wallet-withdrawals/{id}/cancel", authed(s.handleCancelWalletWithdrawal))
+	mux.Handle("POST /api/me/wallet-withdrawals/{id}/seen", authed(s.handleWalletWithdrawalSeen))
 	// Deposits: a user requests BDX from their supervisor (placed-under parent),
 	// who provides it from their own balance; admins can also approve any request.
 	mux.Handle("GET /api/deposits/info", authed(s.handleDepositInfo))
@@ -281,6 +287,10 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/admin/plans", superAdmin(s.handleAdminCreatePlan)) // admins can view plans; only the Super Admin changes them
 	mux.Handle("PUT /api/admin/plans/{id}", superAdmin(s.handleAdminUpdatePlan))
 	mux.Handle("GET /api/admin/stakes", admin(s.handleAdminListStakes))
+	mux.Handle("GET /api/admin/wallet-withdrawals", admin(s.handleAdminWalletWithdrawals))
+	mux.Handle("POST /api/admin/wallet-withdrawals/{id}/processing", admin(s.handleAdminWalletProcessing))
+	mux.Handle("POST /api/admin/wallet-withdrawals/{id}/approve", admin(s.handleAdminWalletApprove))
+	mux.Handle("POST /api/admin/wallet-withdrawals/{id}/fail", admin(s.handleAdminWalletFail))
 	mux.Handle("GET /api/admin/withdrawals", admin(s.handleAdminWithdrawals))
 	mux.Handle("GET /api/admin/reports", admin(s.handleAdminReport)) // per day, month or year and balance
 	mux.Handle("GET /api/admin/reports/entries", admin(s.handleAdminReportEntries))

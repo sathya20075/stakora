@@ -5,7 +5,7 @@ import { api } from './api.js';
 // shared by every badge and table on screen; call refreshApprovals() after a
 // decision so the badges change at once.
 const POLL_MS = 5000;
-const EMPTY = { deposits: 0, stakes: 0, withdrawals: 0, total: 0, keys: {} };
+const EMPTY = { deposits: 0, stakes: 0, withdrawals: 0, wallet_withdrawals: 0, total: 0, keys: {} };
 
 let current = EMPTY;
 let timer = null;
@@ -37,7 +37,7 @@ function subscribe(fn) {
   };
 }
 
-// keys.deposits, keys.stakes and keys.withdrawals change whenever that queue
+// keys.deposits, keys.stakes, keys.withdrawals and keys.wallet_withdrawals change whenever that queue
 // changes, so a table can reload itself.
 export function useApprovals(enabled = true) {
   const [counts, setCounts] = useState(current);

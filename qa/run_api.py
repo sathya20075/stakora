@@ -117,7 +117,7 @@ SUITES = {
                    "UPDATE users SET username='david009' WHERE email='loadtest-4@example.com';", {}, [], "suggest.py"),
     "sponsor": (4, "", {"ADMIN_EMAILS": "boss@example.com"}, [], "sponsor.py"),
     "summary": (4, "", {}, [], "summary.py"),
-    "approvals": (4, USERNAMES + ROLE(2) + "DELETE FROM deposits; DELETE FROM stake_withdrawals;", SA1, [REPO], "approvals.py"),
+    "approvals": (4, USERNAMES + ROLE(2) + "DELETE FROM deposits; DELETE FROM stake_withdrawals; DELETE FROM wallet_withdrawals;", SA1, [REPO], "approvals.py"),
     "reports": (4, USERNAMES + ROLE(2), SA1, [REPO], "reports.py"),
     "business": (7, BUSINESS, {}, [REPO], "business.py"),
     "flows": (4, "", {}, [], "flows.py"),
@@ -127,6 +127,7 @@ SUITES = {
                 SA1, [REPO], "convert.py"),
     "withdrawals": (3, ROLE(1), {}, [REPO], "withdrawals.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
+    "wallet-withdrawals": (5, TRANSFER + ROLE(3), SMTP, [MAILBOX], "wallet_withdrawals.py"),
     "transfer-nomail": (3, USERNAMES, {}, ["nomail"], "transfer.py"),
     "transfer-badmail": (3, TRANSFER, dict(SMTP, SMTP_PORT="2599"), ["badmail"], "transfer.py"),
     "assistant": (2, ROLE(2), CLAUDE, [CLAUDE_LOG], "assistant.py"),
@@ -142,7 +143,7 @@ def run(name):
         reset(users)
     if setup:
         sql(setup)
-    if name in ("forgot", "transfer", "activation"):
+    if name in ("forgot", "transfer", "wallet-withdrawals", "activation"):
         if os.path.exists(MAILBOX):
             os.remove(MAILBOX)
         extra = subprocess.Popen([PY, os.path.join(HERE, "fake_smtp.py"), "2526", MAILBOX], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

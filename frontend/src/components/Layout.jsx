@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, fmtPrice } from '../coin.js';
 import { BrandWordmark } from './Logo.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import WithdrawalNotice from './WithdrawalNotice.jsx';
 import HelpAssistant from './HelpAssistant.jsx';
 import { isAdmin as hasAdmin, isSuperAdmin, roleLabel } from '../roles.js';
 
@@ -175,6 +176,7 @@ export default function Layout() {
         {/* Desktop: Log out sits top-right, above the page */}
         <div className="top-bar">{logoutBtn}</div>
         <main className="content">
+          <WithdrawalNotice />
           <Outlet />
         </main>
       </div>

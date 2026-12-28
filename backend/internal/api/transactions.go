@@ -15,6 +15,7 @@ import (
 //   admin_credit / _debit a manual balance change by an admin (e.g. crediting
 //                         coins that arrived at the central address)
 //   emergency_withdrawal  an early end of a stake, paid out to the user's address
+//   wallet_withdrawal     coins sent from the Exchange Balance to the user's own wallet
 //   member_transfer       Coin Transfer between two members (user = sender,
 //                         via = receiver); direction "transfer", left out of totals
 //
@@ -71,6 +72,11 @@ var txLogUnion = `
 	       w.requested_at, CASE WHEN w.status = 'paid' THEN w.decided_at END, w.user_id, w.asset
 	FROM stake_withdrawals w
 	UNION ALL
+	SELECT w.id::text, 'wallet_withdrawal', 'out', w.status, w.status = 'approved',
+	       w.net_amount, w.fee, NULL, 'exchange', w.tx_hash, w.to_address, NULL, w.fail_reason,
+	       w.requested_at, w.decided_at, w.user_id, w.asset
+	FROM wallet_withdrawals w
+	UNION ALL
 	SELECT ct.id::text, 'member_transfer', 'transfer', 'completed', true,
 	       ct.amount, NULL, NULL, ct.bucket, NULL, NULL, rcv.username, 'To ' || ` + memberName("rcv") + `,
 	       ct.created_at, ct.created_at, ct.sender_id, ct.asset
@@ -87,7 +93,7 @@ const txLogFilter = `
 	  AND ($7::date IS NULL OR t.created_at < $7::date + 1)`
 
 var txLogKinds = map[string]bool{"": true, "deposit_request": true, "chain_deposit": true,
-	"admin_credit": true, "admin_debit": true, "emergency_withdrawal": true, "member_transfer": true}
+	"admin_credit": true, "admin_debit": true, "emergency_withdrawal": true, "wallet_withdrawal": true, "member_transfer": true}
 
 // handleAdminTransactions: GET /admin/transactions
 // ?direction=all|in|out &kind= &status= &q= &from=YYYY-MM-DD &to=YYYY-MM-DD &limit &offset
@@ -153,7 +159,7 @@ func (s *Server) handleAdminTransactions(w http.ResponseWriter, r *http.Request)
 		       COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'in' AND t.done AND t.asset = $8), 0)::text,
 		       COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'out' AND t.done AND t.asset = $8), 0)::text,
 		       COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'in' AND t.status = 'pending' AND t.asset = $8), 0)::text,
-		       COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'out' AND t.status IN ('pending', 'approved') AND t.asset = $8), 0)::text
+		       COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'out' AND NOT t.done AND t.status IN ('pending', 'processing', 'approved') AND t.asset = $8), 0)::text
 		FROM (`+txLogUnion+`) t JOIN users u ON u.id = t.user_id
 		`+txLogFilter, append(args, coinSymbol)...).Scan(&count, &totalIn, &totalOut, &pendingIn, &pendingOut); err != nil {
 		serverError(w, err, "transaction totals")
