@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { COIN, fmtCoin, fmtBdx } from '../coin.js';
+import { COIN, fmtCoin, fmtBdx, fmtUsd } from '../coin.js';
 import { WORDMARK_W, MAKE_A_PATH, DEAL_PATH } from './brandPaths.js';
 
 // SOL coin mark: a purple-to-green coin with the ◎ sign commonly used for SOL.
@@ -128,6 +128,12 @@ export function CoinAmount({ value, size = '1.1em', className = '', sign = '', e
       <span className="coin-sym">{sym}</span>
     </span>
   );
+}
+
+// A USDT amount, e.g. 1,250.00 USDT ("—" while its price is unknown).
+export function UsdtAmount({ value }) {
+  if (value == null) return <span>—</span>;
+  return <span className="coin-amt"><span>{fmtUsd(value).replace('$', '')}</span><span className="coin-sym">USDT</span></span>;
 }
 
 // Full-viewport faint logo behind page content.

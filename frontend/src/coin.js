@@ -92,6 +92,20 @@ export function usdtToBdx(usdt, price) {
 // A price such as "0.070800000000" shown as "0.0708".
 export const fmtPrice = (p) => (p == null ? '' : String(p).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
 
+// Total USDT value of some stakes: each one's package price. An older stake
+// without one counts at its price when staked, else at the live price (the same
+// order the server uses for team totals). Null if a price is needed but missing.
+export function stakesUsdt(stakes, livePrice) {
+  let sum = 0n;
+  for (const s of stakes) {
+    const price = s.bdx_price || livePrice;
+    if (s.usdt_amount) sum += toUnits(s.usdt_amount);
+    else if (price) sum += (toUnits(s.amount) * toUnits(price) + SCALE / 2n) / SCALE;
+    else return null;
+  }
+  return fromUnits(sum);
+}
+
 // A USD amount as "$0.20" (rounded half-up to cents).
 export function fmtUsd(dec) {
   const u = toUnits(dec ?? '0');

@@ -960,16 +960,23 @@ async function awaiting(b) {
   const state = async () => {
     await p.goto(base + '/', { waitUntil: 'networkidle0' });
     await wait(500);
-    const dash = await p.$$eval('.hero-stats > div', (els) => els[1].textContent);
+    const [staked, dash] = await p.$$eval('.hero-stats > div', (els) => els.map((e) => e.textContent));
     await p.goto(base + '/staking', { waitUntil: 'networkidle0' });
     await wait(500);
-    return p.evaluate((d) => {
-      const card = [...document.querySelectorAll('.card.stat')].find((e) => /^Awaiting approval/.test(e.textContent));
+    return p.evaluate((d, home) => {
+      const cards = [...document.querySelectorAll('.card.stat')];
+      const card = cards.find((e) => /^Awaiting approval/.test(e.textContent));
+      const stakedCard = cards.find((e) => /^Staked/.test(e.textContent)).textContent;
       const btn = card.querySelector('button');
-      return { dash: d, card: card.textContent, enabled: !btn.disabled, list: !!document.querySelector('#awaiting-approval') };
-    }, dash);
+      return { staked: home, stakedCard, dash: d, card: card.textContent, enabled: !btn.disabled, list: !!document.querySelector('#awaiting-approval') };
+    }, dash, staked);
   };
+  // The Staked and Awaiting approval figures, read as USDT.
+  const usdt = (t) => { const m = t.match(/([\d,]+\.\d\d)USDT/); return m && !/SOL/.test(t) ? Number(m[1].replace(/,/g, '')) : null; };
+  const figures = (s) => [s.dash, s.card, s.staked, s.stakedCard].map(usdt);
   let st = await state();
+  const [, , before] = figures(st);
+  check('awaiting: Staked and Awaiting approval show USDT, none waiting is 0.00', before > 0 && String(figures(st)) === String([0, 0, before, before]), JSON.stringify(st));
   check('awaiting: none waiting, the list button is off', /No plans waiting/.test(st.dash) && /No plans waiting/.test(st.card) && !st.enabled && !st.list, JSON.stringify(st));
   const first = await stake();
   st = await state();
@@ -977,6 +984,7 @@ async function awaiting(b) {
   const second = await stake();
   st = await state();
   check('awaiting: two plans show "2 Waiting Approvals"', /2 Waiting Approvals/.test(st.dash) && /2 Waiting Approvals/.test(st.card) && st.enabled && !st.list, JSON.stringify(st));
+  check('awaiting: two 10 USDT plans show 20.00 USDT waiting', String(figures(st)) === String([20, 20, before, before]), JSON.stringify(st));
   await clickText(p, '.card.stat button', /^View list$/);
   await wait(300);
   const list = await p.$eval('#awaiting-approval', (e) => ({ text: e.textContent, rows: e.querySelectorAll('tbody tr').length }));
@@ -997,6 +1005,7 @@ async function awaiting(b) {
   await call(`/admin/stake-requests/${first.id}/approve`, admin, {});
   st = await state();
   check('awaiting: approving one drops the count to 1', /1 Waiting Approval(?!s)/.test(st.card) && st.enabled, JSON.stringify(st));
+  check('awaiting: the approved 10 USDT moves to Staked', String(figures(st)) === String([10, 10, before + 10, before + 10]), JSON.stringify(st));
   await call(`/admin/stake-requests/${second.id}/reject`, admin, { reason: 'QA check' });
   st = await state();
   check('awaiting: with the last one decided, the list button is off again', /No plans waiting/.test(st.dash) && !st.enabled, JSON.stringify(st));

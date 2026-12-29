@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import {
-  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx
+  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx, stakesUsdt
 } from '../coin.js';
-import { CoinAmount, Watermark, CoinLogo } from '../components/Logo.jsx';
+import { CoinAmount, Watermark, CoinLogo, UsdtAmount } from '../components/Logo.jsx';
 import { redeemStake } from '../redeem.js';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
 import { STILL_EARNING, maturityMonths } from '../withdrawalRules.js';
@@ -456,12 +456,12 @@ export default function Staking() {
       <section className="grid cards">
         <div className="card stat">
           <div className="muted">Staked</div>
-          <div className="big"><CoinAmount value={wallet.staked} /></div>
+          <div className="big"><UsdtAmount value={stakesUsdt(active, live?.bdx_price)} /></div>
           <div className="muted small">{active.length} active stake{active.length === 1 ? '' : 's'}</div>
         </div>
         <div className="card stat">
           <div className="muted">Awaiting approval</div>
-          <div className="big"><CoinAmount value={wallet.pending || '0'} /></div>
+          <div className="big"><UsdtAmount value={stakesUsdt(waiting, live?.bdx_price)} /></div>
           <div className="row spread">
             <span className="muted small">{waitingLabel(waiting.length)}</span>
             <button type="button" className="btn small" disabled={waiting.length === 0} aria-expanded={showWaiting && waiting.length > 0} onClick={() => setShowWaiting(!showWaiting)}>

@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import NexusLink from '../components/NexusLink.jsx';
 import { api, fmtDate } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { COIN, addDec, fmtUsd } from '../coin.js';
-import { CoinAmount, Watermark } from '../components/Logo.jsx';
+import { COIN, addDec, fmtUsd, stakesUsdt } from '../coin.js';
+import { CoinAmount, UsdtAmount, Watermark } from '../components/Logo.jsx';
 import StartStaking from '../components/StartStaking.jsx';
 import CryptoId from '../components/CryptoId.jsx';
 import WalletBalances, { bucketLabel } from '../components/WalletBalances.jsx';
@@ -40,7 +40,7 @@ export default function Dashboard() {
   }, [reloadKey]);
 
   const active = stakes.filter((s) => s.status === 'active');
-  const waiting = stakes.filter((s) => s.status === 'pending').length;
+  const waiting = stakes.filter((s) => s.status === 'pending');
   const total = addDec(addDec(wallet.exchange_balance ?? wallet.balance ?? '0', wallet.earning_balance ?? '0'), wallet.returns_balance ?? '0');
   // Display-only estimate of the wallet in USD at the live price.
   const totalUsd = livePrice ? (Number(total) * Number(livePrice)).toFixed(2) : null;
@@ -85,13 +85,13 @@ export default function Dashboard() {
         <dl className="hero-stats">
           <div>
             <dt>Staked</dt>
-            <dd><CoinAmount value={wallet.staked} size="1em" /></dd>
+            <dd><UsdtAmount value={stakesUsdt(active, livePrice)} /></dd>
             <dd className="muted small">{active.length} active stake{active.length === 1 ? '' : 's'}</dd>
           </div>
           <div>
             <dt>Awaiting approval</dt>
-            <dd><CoinAmount value={wallet.pending || '0'} size="1em" /></dd>
-            <dd className="small">{waiting > 0 ? <Link to="/staking?view=awaiting">{waitingLabel(waiting)} →</Link> : <span className="muted">{waitingLabel(0)}</span>}</dd>
+            <dd><UsdtAmount value={stakesUsdt(waiting, livePrice)} /></dd>
+            <dd className="small">{waiting.length > 0 ? <Link to="/staking?view=awaiting">{waitingLabel(waiting.length)} →</Link> : <span className="muted">{waitingLabel(0)}</span>}</dd>
           </div>
           <div>
             <dt>Rewards paid</dt>
