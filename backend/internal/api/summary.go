@@ -53,8 +53,8 @@ const summaryCols = `l.id, l.created_at, l.kind, l.bucket, l.amount::text AS amo
 		           WHEN l.kind = 'returns_convert_in' THEN 'Monthly Returns'
 		           WHEN l.kind = 'wallet_withdrawal' THEN 'Your wallet'
 		           WHEN l.kind = 'chain_deposit' THEN 'Exchange (on-chain)'
-		           WHEN l.kind IN ('stake_lock', 'stake_refund', 'stake_release') THEN 'Staking' || COALESCE(' · ' || sp.name, '')
-		           WHEN l.kind = 'stake_reward' THEN 'Staking reward' || COALESCE(' · ' || sp.name, '')
+		           WHEN l.kind IN ('stake_lock', 'stake_refund', 'stake_release') THEN 'Staking' || COALESCE(' · ' || st.plan_name, '')
+		           WHEN l.kind = 'stake_reward' THEN 'Staking reward' || COALESCE(' · ' || st.plan_name, '')
 		           ELSE 'Make A Deal'
 		       END AS party_label`
 
@@ -66,7 +66,6 @@ const summaryJoins = `
 	LEFT JOIN referral_bonuses rb ON rb.stake_id = l.ref_id AND l.kind = 'referral_bonus'
 	LEFT JOIN users ru ON ru.id = rb.referred_id
 	LEFT JOIN stakes st ON st.id = l.ref_id AND l.kind IN ('stake_lock', 'stake_refund', 'stake_release', 'stake_reward')
-	LEFT JOIN staking_plans sp ON sp.id = st.plan_id
 	LEFT JOIN coin_transfers ct ON ct.id = l.ref_id AND l.kind IN ('transfer_out', 'transfer_in')
 	LEFT JOIN users tu ON tu.id = CASE WHEN l.kind = 'transfer_out' THEN ct.receiver_id ELSE ct.sender_id END`
 

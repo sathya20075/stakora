@@ -237,6 +237,7 @@ function StakeConfirm({ review, onBack, onDone }) {
         </dl>
 
         <ul className="confirm-notes muted small">
+          <li><strong>Your plan is locked:</strong> once you confirm, this stake stays on {plan.name} with the package, monthly rate and number of months shown here. If the plan is changed later, this stake is not affected. You can still stake in other plans.</li>
           <li>Rewards are paid every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.</li>
           <li><strong>First 3 months:</strong> no withdrawal is possible.</li>
           {maturityMonths(plan) > 3 && <li><strong>3 to {maturityMonths(plan)} months:</strong> you can ask for a principal withdrawal. All monthly rewards earned so far are deducted from your {fmtCoin(bdx)} {c}, and an admin must approve it.</li>}
@@ -319,6 +320,9 @@ function StakeCard({ stake, price, onRedeem, onChanged }) {
           Requested on {fmtDay(stake.requested_at)}. {fmtBdx(stake.amount)} {COIN.symbol} is held from your balance while an
           admin reviews it. The {stake.tenure_months}-month tenure and monthly rewards start when it is approved.
         </div>
+      )}
+      {(active || stake.status === 'pending') && (
+        <p className="muted small plan-locked">🔒 Locked to {stake.plan_name}: later plan changes don't affect this stake.</p>
       )}
       {stake.status === 'rejected' && (
         <div className="alert error">

@@ -400,7 +400,7 @@ function Plans() {
         <label>Description<textarea maxLength={500} value={form.description} onChange={set('description')} /></label>
         <label className="checkbox"><input type="checkbox" checked={form.is_active} onChange={set('is_active')} /> Active</label>
         {preview && <div className="alert success small">{preview}</div>}
-        <p className="muted small">Changes apply to new stakes only. Existing stakes keep their rate, tenure and dates.</p>
+        <p className="muted small">Changes apply to new stakes only. Existing stakes are locked: they keep their plan name, rate, tenure and dates.</p>
         <div className="row">
           <button className="btn primary">{editing ? 'Save changes' : 'Create plan'}</button>
           {editing && <button type="button" className="btn ghost" onClick={() => { setEditing(null); setForm(EMPTY_PLAN); }}>Cancel</button>}

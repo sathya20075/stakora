@@ -33,7 +33,7 @@ function StakeDetailCard({ s, livePrice }) {
       </div>
       <dl className="plan-terms">
         <dt>Staking plan</dt>
-        <dd>{s.plan_name} · {s.tenure_months} months</dd>
+        <dd>{s.plan_name} · {s.tenure_months} months{(s.status === 'active' || s.status === 'pending') && ' · 🔒 Locked'}</dd>
 
         <dt>Investment amount</dt>
         <dd><strong>{usd ? `${fmtUsd(s.usdt_amount)} (USDT)` : '—'}</strong></dd>

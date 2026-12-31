@@ -380,8 +380,8 @@ func (s *Server) handleAdminCreatePlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, list[0])
 }
 
-// Updating a plan never changes existing stakes: rate, tenure, monthly reward
-// and start/end dates are fixed on each stake when it is created.
+// Updating a plan never changes existing stakes: each one keeps the plan name,
+// rate, tenure, monthly reward and dates it was made with (migration 044).
 func (s *Server) handleAdminUpdatePlan(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

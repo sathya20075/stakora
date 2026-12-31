@@ -985,6 +985,19 @@ async function awaiting(b) {
   st = await state();
   check('awaiting: two plans show "2 Waiting Approvals"', /2 Waiting Approvals/.test(st.dash) && /2 Waiting Approvals/.test(st.card) && st.enabled && !st.list, JSON.stringify(st));
   check('awaiting: two 10 USDT plans show 20.00 USDT waiting', String(figures(st)) === String([20, 20, before, before]), JSON.stringify(st));
+  const locked = await p.$$eval('.card.stake .plan-locked', (els) => els.map((e) => e.textContent));
+  check('plan lock: waiting stakes say they are locked to Plan A', locked.filter((x) => /Locked to Plan A:/.test(x)).length >= 2, JSON.stringify(locked));
+  await clickText(p, '.card.plan button', /^Stake [\d.,]+ SOL$/);
+  await wait(400);
+  check('plan lock: the confirmation page explains it', /Your plan is locked: once you confirm, this stake stays on Plan [A-D]/.test(await bodyText(p)));
+  for (const w of [390, 1440]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(300);
+    const issues = await layoutIssues(p);
+    check(`plan lock: the confirmation page fits at ${w}px`, !issues.length, issues.join('; '));
+  }
+  await clickText(p, '.confirm-page button', /Back to plans/);
+  await wait(600);
   await clickText(p, '.card.stat button', /^View list$/);
   await wait(300);
   const list = await p.$eval('#awaiting-approval', (e) => ({ text: e.textContent, rows: e.querySelectorAll('tbody tr').length }));

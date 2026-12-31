@@ -114,7 +114,7 @@ check("declined after approval: stake runs again", s == 200 and view(e)["status"
 # Matures while the request waits.
 f = stake("11 months", 2, 11)
 s, w = call(EW(f), mem, {"address": ADDR})
-sql(f"UPDATE stakes SET started_at = now() - interval '12 months 1 hour' WHERE id = '{f}'")
+sql(f"SET session_replication_role = replica; UPDATE stakes SET started_at = now() - interval '12 months 1 hour' WHERE id = '{f}'")
 s, d = call(f"/admin/withdrawals/{w['id']}/approve", adm, {})
 check("matured while waiting: approval refused", s == 409 and "matured" in d["error"], (s, d))
 ex0, re0 = wallet()

@@ -326,11 +326,11 @@ type withdrawalRow struct {
 	RejectReason *string    `db:"reject_reason" json:"reject_reason"`
 }
 
-const withdrawalCols = `w.id::text AS id, w.stake_id::text AS stake_id, p.name AS plan_name, w.principal::text AS principal,
+const withdrawalCols = `w.id::text AS id, w.stake_id::text AS stake_id, s.plan_name, w.principal::text AS principal,
 	w.fee_percent::text AS fee_percent, s.withdrawal_terms AS terms, w.fee::text AS fee, w.net_amount::text AS net_amount, w.usdt_amount::text AS usdt_amount,
 	w.to_address, w.status, w.requested_at, w.approved_at, w.decided_at, w.tx_hash, w.reject_reason`
 
-const withdrawalFrom = `FROM stake_withdrawals w JOIN stakes s ON s.id = w.stake_id JOIN staking_plans p ON p.id = s.plan_id`
+const withdrawalFrom = `FROM stake_withdrawals w JOIN stakes s ON s.id = w.stake_id`
 
 func (s *Server) writeWithdrawal(w http.ResponseWriter, r *http.Request, status int, id string) {
 	list, err := queryList[withdrawalRow](r.Context(), s.db, `SELECT `+withdrawalCols+` `+withdrawalFrom+` WHERE w.id = $1`, id)

@@ -130,7 +130,7 @@ func (s *Server) handleAdminListStakeRequests(w http.ResponseWriter, r *http.Req
 		AND ($3 = '' OR u.full_name ILIKE $4 OR u.username ILIKE $4 OR u.email ILIKE $4 OR u.crypto_id ILIKE $4)`
 	}
 	list, err := queryList[stakeRequestRow](r.Context(), s.db, `
-		SELECT s.id::text AS id, s.status, s.amount::text AS amount, p.name AS plan_name,
+		SELECT s.id::text AS id, s.status, s.amount::text AS amount, s.plan_name,
 		       s.rate_percent::text AS rate_percent, s.rate_period, s.tenure_months,
 		       s.monthly_reward::text AS monthly_reward,
 		       (s.amount + s.monthly_reward * s.tenure_months)::text AS maturity_value,
@@ -141,7 +141,6 @@ func (s *Server) handleAdminListStakeRequests(w http.ResponseWriter, r *http.Req
 		       COALESCE((SELECT balance FROM wallets wl WHERE wl.user_id = u.id AND wl.asset = s.asset), 0)::text AS wallet_balance,
 		       COALESCE((SELECT SUM(amount) FROM stakes a WHERE a.user_id = u.id AND a.status = 'active'), 0)::text AS user_active_stake
 		FROM stakes s
-		JOIN staking_plans p ON p.id = s.plan_id
 		JOIN users u ON u.id = s.user_id
 		LEFT JOIN users d ON d.id = s.decided_by
 		WHERE `+where+`

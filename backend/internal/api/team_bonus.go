@@ -339,13 +339,12 @@ type matchingBonusRow struct {
 // month's leg volumes so far.
 func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[string]any, error) {
 	referrals, err := queryList[referralBonusRow](ctx, s.db, `
-		SELECT r.stake_id::text AS stake_id, u.username AS referred, u.full_name AS referred_name, p.name AS plan_name,
+		SELECT r.stake_id::text AS stake_id, u.username AS referred, u.full_name AS referred_name, s.plan_name,
 		       s.usdt_amount::text AS stake_usd, r.rate_percent::text AS rate_percent, r.usd_amount::text AS usd_amount,
 		       r.bdx_price::text AS bdx_price, r.bdx_amount::text AS bdx_amount, r.asset, r.created_at
 		FROM referral_bonuses r
 		JOIN users u ON u.id = r.referred_id
 		JOIN stakes s ON s.id = r.stake_id
-		JOIN staking_plans p ON p.id = s.plan_id
 		WHERE r.referrer_id = $1 ORDER BY r.created_at DESC LIMIT 200`, userID)
 	if err != nil {
 		return nil, err

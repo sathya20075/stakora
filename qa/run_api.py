@@ -35,7 +35,7 @@ def reset(users):
            DELETE FROM trade_requests; DELETE FROM trade_reads; DELETE FROM chat_messages; DELETE FROM chat_reports; DELETE FROM announcements;
            DELETE FROM matching_bonuses; DELETE FROM matching_runs; DELETE FROM matching_day_bonuses; DELETE FROM matching_day_runs;
            UPDATE app_settings SET value = jsonb_build_object('start_month',
-                  to_char(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD'))
+                  to_char(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata' + interval '150 minutes'), 'YYYY-MM-DD'))
            WHERE key='matching_bonus';""")
 
 
@@ -62,7 +62,8 @@ class Server:
 SA1 = {"SUPER_ADMIN_EMAIL": "loadtest-1@example.com"}
 USERNAMES = "UPDATE users SET username = 'lt' || split_part(split_part(email, '@', 1), '-', 2) WHERE email LIKE 'loadtest-%';"
 ROLE = lambda n, role="admin": f"UPDATE users SET role='{role}' WHERE email='loadtest-{n}@example.com';"
-IST_DAY = lambda day, months_back=0: (f"(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') - interval '{months_back} month'"
+# The business month: from 9:30 PM India time, the last day counts for the next month (+150 minutes).
+IST_DAY = lambda day, months_back=0: (f"(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata' + interval '150 minutes') - interval '{months_back} month'"
                                       f" + interval '{day - 1} days 12 hours') AT TIME ZONE 'Asia/Kolkata'")
 
 
@@ -104,7 +105,7 @@ CLAUDE = {"ANTHROPIC_API_KEY": "test-key", "ANTHROPIC_BASE_URL": "http://127.0.0
 # name: (users, setup SQL, server env, argv after the script, script)
 SUITES = {
     "deposits": (4, ROLE(1), {}, [], "deposits.py"),
-    "chat": (4, USERNAMES + ROLE(2), SA1, [REPO], "chat.py"),
+    "chat": (4, USERNAMES + ROLE(2), dict(SA1, API_RATE_LIMIT_PER_MIN="3000"), [REPO], "chat.py"),
     "trades": (5, USERNAMES + "UPDATE users SET username=NULL WHERE email='loadtest-5@example.com';", {}, [REPO], "trades.py"),
     "roles": (5, ROLE(2) + ROLE(3), SA1, ["main", REPO], "roles.py"),
     "roles-handover": (None, "", {"SUPER_ADMIN_EMAIL": "loadtest-5@example.com"}, ["handover", REPO], "roles.py"),
@@ -127,6 +128,8 @@ SUITES = {
                    " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000, earning_balance = 200, returns_balance = 50;",
                 SA1, [REPO], "convert.py"),
     "withdrawals": (3, ROLE(1), {}, [REPO], "withdrawals.py"),
+    "plan-lock": (3, "INSERT INTO wallets (user_id, asset, balance) SELECT id, 'SOL', 1000 FROM users WHERE email LIKE 'loadtest-%'"
+                     " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000;", SA1, [REPO], "plan_lock.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),
     "wallet-withdrawals": (5, TRANSFER + ROLE(3), SMTP, [MAILBOX], "wallet_withdrawals.py"),
     "admin-login": (4, USERNAMES + ROLE(2), dict(SMTP, ADMIN_LOGIN_CODE="true", **SA1), [MAILBOX], "admin_login.py"),

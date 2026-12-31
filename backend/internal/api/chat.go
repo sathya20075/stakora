@@ -91,6 +91,11 @@ func beforeParam(w http.ResponseWriter, r *http.Request) (*time.Time, bool) {
 	return &t, true
 }
 
+// announcementsFromSQL is the moment from which user $1 sees announcements: when
+// their account was created, so new members don't get older ones. The Super
+// Admin, who posts and deletes them, sees all.
+const announcementsFromSQL = `(SELECT CASE WHEN role = '` + roleSuperAdmin + `' THEN '-infinity'::timestamptz ELSE created_at END FROM users WHERE id = $1)`
+
 // ---------- summary & conversation list ----------
 
 // handleChatSummary: unread counts for the sidebar badge.
@@ -99,7 +104,7 @@ func (s *Server) handleChatSummary(w http.ResponseWriter, r *http.Request) {
 	var msgs, ann, trades int
 	err := s.db.QueryRow(r.Context(), `
 		SELECT (SELECT count(*) FROM chat_messages WHERE recipient_id = $1 AND read_at IS NULL)::int,
-		       (SELECT count(*) FROM announcements a WHERE a.created_at >
+		       (SELECT count(*) FROM announcements a WHERE a.created_at >= `+announcementsFromSQL+` AND a.created_at >
 		            COALESCE((SELECT last_read_at FROM announcement_reads WHERE user_id = $1), '-infinity'))::int,
 		       (SELECT count(*) FROM trade_requests t JOIN users u ON u.id = t.user_id AND u.status = 'active'
 		        WHERE t.user_id <> $1 AND `+tradeOpenSQL+`
@@ -353,7 +358,7 @@ type announcementRow struct {
 }
 
 // handleAnnouncements lists the global channel (newest page, or older with
-// ?before=) and marks it read up to now.
+// ?before=) since the member joined, and marks it read up to now.
 func (s *Server) handleAnnouncements(w http.ResponseWriter, r *http.Request) {
 	before, ok := beforeParam(w, r)
 	if !ok {
@@ -363,8 +368,8 @@ func (s *Server) handleAnnouncements(w http.ResponseWriter, r *http.Request) {
 	list, err := queryList[announcementRow](ctx, s.db, `
 		SELECT a.id::text AS id, a.body, a.has_image, a.created_at, u.full_name AS author
 		FROM announcements a LEFT JOIN users u ON u.id = a.author_id
-		WHERE ($1::timestamptz IS NULL OR a.created_at < $1)
-		ORDER BY a.created_at DESC LIMIT $2`, before, chatPageSize)
+		WHERE a.created_at >= `+announcementsFromSQL+` AND ($2::timestamptz IS NULL OR a.created_at < $2)
+		ORDER BY a.created_at DESC LIMIT $3`, currentUser(r).ID, before, chatPageSize)
 	if err != nil {
 		serverError(w, err, "announcements")
 		return
@@ -389,7 +394,9 @@ func (s *Server) handleAnnouncementImage(w http.ResponseWriter, r *http.Request)
 	}
 	var ctype string
 	var data []byte
-	err := s.db.QueryRow(r.Context(), `SELECT content_type, data FROM chat_images WHERE announcement_id = $1`, id).Scan(&ctype, &data)
+	err := s.db.QueryRow(r.Context(), `
+		SELECT i.content_type, i.data FROM chat_images i JOIN announcements a ON a.id = i.announcement_id
+		WHERE a.id = $2 AND a.created_at >= `+announcementsFromSQL, currentUser(r).ID, id).Scan(&ctype, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "image not found")
 		return

@@ -92,7 +92,7 @@ type stakeRow struct {
 	WithdrawalAddress      *string    `db:"withdrawal_address" json:"withdrawal_address"`
 }
 
-const stakeCols = `s.id::text AS id, p.name AS plan_name, s.asset, s.amount::text AS amount,
+const stakeCols = `s.id::text AS id, s.plan_name, s.asset, s.amount::text AS amount,
 	s.rate_percent::text AS rate_percent, s.rate_period, s.tenure_months,
 	s.monthly_reward::text AS monthly_reward, s.started_at, s.ends_at, s.status, s.from_earning::text AS from_earning,
 	s.usdt_amount::text AS usdt_amount, s.bdx_price::text AS bdx_price,

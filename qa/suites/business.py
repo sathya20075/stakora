@@ -61,10 +61,11 @@ check("tree members in USD: lt2 $20, lt5 $100, lt1 $0", (b["root"]["left"]["acti
 s, b, _ = call("/me/binary", login(3))
 check("empty legs are $0", b["left"]["active_stake_usd"] == b["right"]["active_stake_usd"] == "0", b["left"])
 # An old stake without a package price counts at its coin price; the display never needs the live price for priced ones.
-sql("UPDATE stakes SET usdt_amount = NULL WHERE usdt_amount = 100 AND user_id = (SELECT id FROM users WHERE email = 'loadtest-5@example.com')")
+# (replica: skips the database lock on stake terms, for test data only)
+sql("SET session_replication_role = replica; UPDATE stakes SET usdt_amount = NULL WHERE usdt_amount = 100 AND user_id = (SELECT id FROM users WHERE email = 'loadtest-5@example.com')")
 s, b, _ = call("/me/binary", t1)
 check("old stake: coins x price when staked", b["root"]["right"]["active_stake_usd"] == "100.00", b["root"]["right"])
-sql("UPDATE stakes SET bdx_price = NULL WHERE usdt_amount IS NULL AND user_id = (SELECT id FROM users WHERE email = 'loadtest-5@example.com')")
+sql("SET session_replication_role = replica; UPDATE stakes SET bdx_price = NULL WHERE usdt_amount IS NULL AND user_id = (SELECT id FROM users WHERE email = 'loadtest-5@example.com')")
 s, b, _ = call("/me/binary", t1)
 check("old stake without any price still answers", s == 200 and float(b["root"]["right"]["active_stake_usd"]) >= 0, (s, b))
 
