@@ -1,5 +1,5 @@
-import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, mulInt, rateLabel, toUnits, usdtToBdx, fmtBdx } from '../coin.js';
-import { STILL_EARNING, maturityMonths } from '../withdrawalRules.js';
+import { COIN, fmtCoin, fmtDay, fmtPrice, fmtUsd, fromUnits, mulInt, rateLabel, toUnits, usdtToBdx, fmtBdx, RELEASE_TIME } from '../coin.js';
+import { STILL_EARNING, maturityMonths, stillEarning } from '../withdrawalRules.js';
 import { PENDING_LABEL } from './PendingStakes.jsx';
 
 // Staking status as the user sees it.
@@ -8,7 +8,7 @@ export function stakeStatus(s) {
   if (s.status === 'rejected') return { label: 'Rejected', cls: 'rejected' };
   if (s.status === 'redeemed') return { label: 'Maturity withdrawal', cls: 'redeemed' };
   if (s.status === 'withdrawn') return { label: s.withdrawal_status === 'paid' ? 'Withdrawn early' : 'Early withdrawal processing', cls: 'redeemed' };
-  if (s.redeemable && s.next_credit_at) return { label: STILL_EARNING, cls: 'active' };
+  if (stillEarning(s)) return { label: STILL_EARNING, cls: 'active' };
   return s.redeemable ? { label: 'Matured', cls: 'pending' } : { label: 'Active', cls: 'active' };
 }
 
@@ -85,7 +85,7 @@ function StakeDetailCard({ s, livePrice }) {
       </dl>
       {usd && (
         <p className="muted small">
-          Monthly returns are paid in {c} at the KuCoin price on the day each one is credited to your Monthly Returns.
+          Monthly returns are released on the {RELEASE_TIME}, in {c} at the KuCoin price of that day.
         </p>
       )}
     </div>

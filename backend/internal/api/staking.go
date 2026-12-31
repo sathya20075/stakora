@@ -104,8 +104,9 @@ const stakeCols = `s.id::text AS id, s.plan_name, s.asset, s.amount::text AS amo
 	(s.usdt_amount + s.monthly_usd * s.tenure_months)::text AS maturity_value_usd,
 	(s.monthly_reward * s.tenure_months)::text AS total_reward,
 	(s.amount + s.monthly_reward * s.tenure_months)::text AS maturity_value,
-	CASE WHEN s.status = 'active' AND m.months < s.tenure_months
-	     THEN s.started_at + make_interval(months => m.months + 1) END AS next_credit_at,
+	-- the next month not paid yet is released on the first 25th after it is completed
+	CASE WHEN s.status = 'active' AND COALESCE(rw.paid_months, 0) < s.tenure_months
+	     THEN reward_next_release(s.started_at + make_interval(months => COALESCE(rw.paid_months, 0) + 1)) END AS next_credit_at,
 	s.redeemed_at,
 	s.withdrawal_terms, ` + stakeMaturesSQL + ` AS matures_at,
 	(s.status = 'active' AND ` + stakeMaturesSQL + ` <= now()) AS redeemable,
@@ -443,7 +444,7 @@ func (s *Server) handleRedeemStake(w http.ResponseWriter, r *http.Request) {
 			quote = &q
 		}
 	}
-	if _, err := payStakeRewards(ctx, tx, id, quote); err != nil {
+	if _, err := payStakeRewards(ctx, tx, id, completedMonths, quote); err != nil {
 		if errors.Is(err, errPriceUnavailable) {
 			writePriceError(w, err)
 			return

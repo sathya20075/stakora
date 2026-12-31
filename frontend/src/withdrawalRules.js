@@ -7,3 +7,4 @@ export const maturityMonths = (x) => (x.withdrawal_terms === 1 ? x.tenure_months
 
 // A stake past maturity whose plan still has months to run.
 export const STILL_EARNING = 'Matured, still earning';
+export const stillEarning = (s) => s.status === 'active' && s.redeemable && s.months_elapsed < s.tenure_months;

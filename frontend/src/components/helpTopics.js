@@ -85,7 +85,15 @@ If it has been waiting a long time, message an admin in [Chat](/chat). At most 5
     tags: 'stake invest package plan interest rate returns lock start',
     a: `On the [Staking](/staking) page, choose a package. Each shows its price in USDT, its monthly rate and number of months. Review the SOL amount at the live rate and request the stake.
 
-An admin approves stake requests; the stake starts on approval, and rewards are credited to your **Monthly Returns**.`,
+An admin approves stake requests; the stake starts on approval, and rewards are released to your **Monthly Returns** on the 25th of every month at 9:30 PM India time.`,
+  },
+  {
+    id: 'release-date', cat: 'Staking', pages: ['/staking', '/'],
+    q: 'When are my monthly returns paid?',
+    tags: 'monthly returns rewards release date 25 25th time when paid credited first month schedule',
+    a: `On the **25th of every month at 9:30 PM India time**. Each release pays the full months your stake has completed by then, so the first one comes on the first 25th after a full month. Example: approved on 10 January, first release on 25 February.
+
+Your next date is on the stake's card on the [Staking](/staking) page. If you withdraw a stake between releases, a completed month that wasn't released yet is paid with the withdrawal.`,
   },
   {
     id: 'stake-earning', cat: 'Staking', pages: ['/staking'],

@@ -10,13 +10,13 @@ const STEPS = [
   { n: 1, title: 'Get your account', text: 'Accounts are opened by a Make A Deal administrator. Ask your sponsor for your username and password.' },
   { n: 2, title: 'Deposit SOL', text: 'Send SOL from your exchange to the Make A Deal Solana address, then submit the Transaction ID and a screenshot. Our team verifies it before it is credited.' },
   { n: 3, title: 'Choose a plan', text: 'Pick a package priced in USD. The SOL needed is worked out from the live KuCoin price, and you review every detail before you confirm.' },
-  { n: 4, title: 'Earn every month', text: 'Your monthly reward is credited in SOL to your Monthly Returns. At the end of the term your staked SOL comes back to you.' },
+  { n: 4, title: 'Earn every month', text: 'Your monthly reward is released in SOL to your Monthly Returns on the 25th of every month. At the end of the term your staked SOL comes back to you.' },
 ];
 
 const BALANCES = [
   { name: 'Exchange Balance', text: 'The SOL you deposit. Used to stake in a plan.' },
   { name: 'Earning Balance', text: 'Referral and matching bonuses from your team. Can pay up to 40% of a new stake.' },
-  { name: 'Monthly Returns', text: 'Your staking rewards, credited every month while your stake runs.' },
+  { name: 'Monthly Returns', text: 'Your staking rewards, released on the 25th of every month while your stake runs.' },
 ];
 
 // What a member gets after signing in (shown in the "Sign in & enjoy" panel).

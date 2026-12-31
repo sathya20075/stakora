@@ -78,6 +78,7 @@ func main() {
 	srv.PromoteSuperAdmin(ctx)
 	go srv.RunMaintenance(ctx)
 	go srv.RunMatchingSchedule(ctx)
+	go srv.RunRewardSchedule(ctx)
 	go srv.RunChainDeposits(ctx)
 
 	httpSrv := &http.Server{

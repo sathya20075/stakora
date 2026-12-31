@@ -22,7 +22,9 @@ q.sql(q.USERNAMES + q.ROLE(2) + q.place(3, 1, "L") + q.place(4, 1, "R")
       + "".join(f"INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period, tenure_months, monthly_reward, withdrawal_terms, usdt_amount, bdx_price)"
                 f" SELECT u.id, p.id, 'SOL', {amt}, now() - interval '{age}', now() - interval '{age}' + interval '24 months', 'active', 2, 'month', 24, 2, {terms}, {'NULL, NULL' if amt == 104 else f'{amt * 50}, 50'}"
                 f" FROM users u, (SELECT id FROM staking_plans ORDER BY name LIMIT 1) p WHERE u.email='loadtest-2@example.com';"
-                for amt, age, terms in ((101, "1 month", 2), (102, "5 months 1 hour", 2), (103, "13 months", 2), (104, "5 months 1 hour", 1))))
+                for amt, age, terms in ((101, "1 month", 2), (102, "5 months 1 hour", 2), (103, "13 months", 2), (104, "5 months 1 hour", 1)))
+      # 102 and 104 had all 5 completed months released, whatever today's date is.
+      + "INSERT INTO stake_rewards (stake_id, month_no, due_at, bdx_amount) SELECT s.id, m, now(), 2 FROM stakes s, generate_series(1, 5) m WHERE s.amount IN (102, 104);")
 
 cfg = os.path.join(FRONTEND, "vite.qa.config.js")
 open(cfg, "w").write(open(os.path.join(FRONTEND, "vite.config.js")).read().replace("localhost:8080", "localhost:8092"))

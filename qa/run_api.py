@@ -82,6 +82,19 @@ def place(child, parent, side):
 BUSINESS = (place(2, 1, "L") + place(3, 2, "L") + place(4, 2, "R") + place(5, 1, "R") + place(6, 5, "L") + place(7, 5, "R")
             + stake_sql(2, 20, 3) + stake_sql(3, 30, 5) + stake_sql(5, 100, 10) + stake_sql(4, 30, 15) + stake_sql(6, 20, 18)
             + stake_sql(7, 500, 15, months_back=1))
+
+def reward_stake(amount, age, tenure=24, paid=0, usd=None):
+    """lt2's running stake of `amount` SOL started `age` before the last release, 2 SOL (or `usd` USD) a month."""
+    return (f"INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period, tenure_months, monthly_reward,"
+            f" withdrawal_terms, usdt_amount, bdx_price, monthly_usd) SELECT u.id, p.id, 'SOL', {amount}, t.t, t.t + interval '{tenure} months', 'active', 2, 'month', {tenure}, 2, 2,"
+            f" {'10, 50, ' + str(usd) if usd else 'NULL, NULL, NULL'} FROM users u, (SELECT id FROM staking_plans ORDER BY name LIMIT 1) p,"
+            f" (SELECT reward_last_release(now()) - interval '{age}' AS t) t WHERE u.email = 'loadtest-2@example.com';"
+            + (f"INSERT INTO stake_rewards (stake_id, month_no, due_at, bdx_amount) SELECT id, m, now(), 2 FROM stakes, generate_series(1, {paid}) m WHERE amount = {amount};" if paid else ""))
+
+
+REWARDS = (ROLE(1) + "UPDATE wallets SET balance = 0, earning_balance = 0, returns_balance = 0;"
+           + reward_stake(11, "1 month 1 minute") + reward_stake(12, "1 month -1 minute") + reward_stake(13, "3 months 1 minute", paid=1)
+           + reward_stake(14, "5 months", tenure=2) + reward_stake(15, "12 months -1 minute", paid=11) + reward_stake(16, "1 month 1 minute", usd="0.2"))
 MAILBOX = os.path.join(TEMP, "qa-mailbox.txt")
 SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600",
         "ADMIN_LOGIN_CODE": "false"}  # the admin-login suite tests it switched on
@@ -128,6 +141,7 @@ SUITES = {
                    " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000, earning_balance = 200, returns_balance = 50;",
                 SA1, [REPO], "convert.py"),
     "withdrawals": (3, ROLE(1), {}, [REPO], "withdrawals.py"),
+    "rewards": (2, REWARDS, {}, [REPO], "rewards.py"),
     "plan-lock": (3, "INSERT INTO wallets (user_id, asset, balance) SELECT id, 'SOL', 1000 FROM users WHERE email LIKE 'loadtest-%'"
                      " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000;", SA1, [REPO], "plan_lock.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),

@@ -69,6 +69,17 @@ export function addMonthsUTC(date, n) {
   return r;
 }
 
+// When month n of a stake is released: the first 25th at 9:30 PM India time
+// (16:00 UTC) after the month is completed. The server decides what is paid.
+export function releaseDay(startedAt, n) {
+  const done = addMonthsUTC(startedAt, n);
+  const r = new Date(Date.UTC(done.getUTCFullYear(), done.getUTCMonth(), 25, 16));
+  return r >= done ? r : new Date(Date.UTC(done.getUTCFullYear(), done.getUTCMonth() + 1, 25, 16));
+}
+export const RELEASE_TIME = '25th of every month at 9:30 PM India time';
+// Months a stake has completed that wait for the next release.
+export const monthsWaiting = (s) => Math.max(0, s.months_elapsed - s.rewards_paid_months);
+
 export const fmtDay = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 

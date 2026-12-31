@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import {
-  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx, stakesUsdt, maturityButton, maturityPays
+  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx, stakesUsdt, maturityButton, maturityPays, releaseDay, monthsWaiting, RELEASE_TIME
 } from '../coin.js';
 import { CoinAmount, Watermark, CoinLogo, UsdtAmount } from '../components/Logo.jsx';
 import { redeemStake } from '../redeem.js';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
-import { STILL_EARNING, maturityMonths } from '../withdrawalRules.js';
+import { STILL_EARNING, maturityMonths, stillEarning } from '../withdrawalRules.js';
 import WalletBalances from '../components/WalletBalances.jsx';
 import PendingStakes, { PENDING_LABEL, waitingLabel } from '../components/PendingStakes.jsx';
 
@@ -99,7 +99,7 @@ function PlanCard({ plan, wallet, onReview }) {
         <dd><strong>{fmtUsd(addDec(usdBase, totalUsd))}</strong></dd>
       </dl>
       <p className="muted small">
-        Rewards are credited every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.
+        Rewards are released to your Monthly Returns on the {RELEASE_TIME}, in {c} at the KuCoin price of that day.
         Maturity withdrawal: the full {c} you staked, from month {maturityMonths(plan)}, or leave it earning for all {plan.tenure_months} months.
       </p>
       {plan.description && <p className="muted small">{plan.description}</p>}
@@ -238,7 +238,7 @@ function StakeConfirm({ review, onBack, onDone }) {
 
         <ul className="confirm-notes muted small">
           <li><strong>Your plan is locked:</strong> once you confirm, this stake stays on {plan.name} with the package, monthly rate and number of months shown here. If the plan is changed later, this stake is not affected. You can still stake in other plans.</li>
-          <li>Rewards are paid every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.</li>
+          <li><strong>Rewards</strong> are released to your Monthly Returns on the {RELEASE_TIME}, in {c} at the KuCoin price of that day. Each release pays the full months completed by then, so the first one comes after a full month (est. {fmtDay(releaseDay(today, 1))}).</li>
           <li><strong>First 3 months:</strong> no withdrawal is possible.</li>
           {maturityMonths(plan) > 3 && <li><strong>3 to {maturityMonths(plan)} months:</strong> you can ask for a principal withdrawal. All monthly rewards earned so far are deducted from your {fmtCoin(bdx)} {c}, and an admin must approve it.</li>}
           <li><strong>From {maturityMonths(plan)} months:</strong> maturity withdrawal. You can withdraw the full {fmtCoin(bdx)} {c} to your Exchange Balance and keep all rewards earned.{plan.tenure_months > maturityMonths(plan) && ` If you leave it, it keeps earning until month ${plan.tenure_months}.`}</li>
@@ -276,7 +276,7 @@ function StakeCard({ stake, price, onRedeem, onChanged }) {
         const n = i + 1;
         return {
           n,
-          date: addMonthsUTC(stake.started_at, n),
+          date: releaseDay(stake.started_at, n),
           credit: usd ? fmtUsd(stake.monthly_usd) : `+${fmtBdx(stake.monthly_reward)}`,
           cumulative: usd ? fmtUsd(mulInt(stake.monthly_usd, n)) : fmtBdx(mulInt(stake.monthly_reward, n)),
           done: n <= stake.rewards_paid_months,
@@ -296,7 +296,7 @@ function StakeCard({ stake, price, onRedeem, onChanged }) {
           </div>
         </div>
         <span className={`badge ${stake.status}`}>
-          {active && stake.redeemable ? (stake.next_credit_at ? STILL_EARNING : 'matured') : stake.status === 'redeemed' ? 'maturity withdrawal' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? PENDING_LABEL : stake.status}
+          {active && stake.redeemable ? (stillEarning(stake) ? STILL_EARNING : 'matured') : stake.status === 'redeemed' ? 'maturity withdrawal' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? PENDING_LABEL : stake.status}
         </span>
       </div>
 
@@ -339,14 +339,15 @@ function StakeCard({ stake, price, onRedeem, onChanged }) {
         <span>End <strong>{fmtDay(stake.ends_at)}</strong></span>
       </div>
       </>)}
-      {active && stake.redeemable && stake.next_credit_at && (
+      {stillEarning(stake) && (
         <p className="small">
           Maturity withdrawal is open since {fmtDay(stake.matures_at)}. If you leave it, it keeps earning until {fmtDay(stake.ends_at)}.
         </p>
       )}
       {active && stake.next_credit_at && (
         <p className="muted small">
-          Next {usd ? `${perMonth} worth of ${COIN.symbol}` : `+${perMonth}`} on {fmtDay(stake.next_credit_at)}, to your Monthly Returns
+          Next {usd ? `${perMonth} worth of ${COIN.symbol}` : `+${perMonth}`} on {fmtDay(stake.next_credit_at)} at 9:30 PM India time, to your Monthly Returns
+          {monthsWaiting(stake) > 1 && ` (${monthsWaiting(stake)} months together)`}
         </p>
       )}
       {stake.status === 'redeemed' && (
@@ -372,7 +373,7 @@ function StakeCard({ stake, price, onRedeem, onChanged }) {
         <div className="table-wrap schedule">
           <table>
             <thead>
-              <tr><th>Month</th><th>Date</th><th className="num">Reward</th><th className="num">Total</th><th>Status</th></tr>
+              <tr><th>Month</th><th>Released</th><th className="num">Reward</th><th className="num">Total</th><th>Status</th></tr>
             </thead>
             <tbody>
               {schedule.map((r) => (
@@ -477,7 +478,7 @@ export default function Staking() {
         <div className="card stat">
           <div className="muted">Rewards paid on active stakes</div>
           <div className="big pos"><CoinAmount value={wallet.accrued} /></div>
-          <div className="muted small">Credited monthly to your Monthly Returns</div>
+          <div className="muted small">Released on the 25th of every month</div>
         </div>
       </section>
 

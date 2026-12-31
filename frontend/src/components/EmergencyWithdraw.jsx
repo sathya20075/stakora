@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { COIN, fmtCoin, fmtBdx, fmtDay, stakedAndCoins, stakedLabel, worthToday } from '../coin.js';
+import { COIN, fmtCoin, fmtBdx, fmtDay, stakedAndCoins, stakedLabel, worthToday, monthsWaiting } from '../coin.js';
 
 // Early withdrawal of one stake. New stakes (withdrawal_terms 2): "Principal
 // withdrawal" from 3 to 12 months, all rewards earned deducted. Older stakes:
@@ -19,6 +19,7 @@ export default function EmergencyWithdraw({ stake, price, onDone }) {
   const [error, setError] = useState('');
   const c = COIN.symbol;
   const byRewards = stake.withdrawal_terms === 2;
+  const waiting = byRewards ? monthsWaiting(stake) : 0; // completed, not released yet: settled on approval
   const name = byRewards ? 'Principal withdrawal' : 'Emergency withdrawal';
 
   // After the request: show where it stands.
@@ -132,6 +133,12 @@ export default function EmergencyWithdraw({ stake, price, onDone }) {
           </tbody>
         </table>
         <p className="muted small">USDT amounts use the {c} price when you staked, so your investment stays the same. You are paid in {c}: {fmtBdx(quote.net_amount)} {c}{worthToday(quote.net_amount, price)}.</p>
+        {waiting > 0 && (
+          <p className="small unreleased">
+            <strong>{waiting === 1 ? '1 completed month is' : `${waiting} completed months are`} not released yet.</strong> When an admin approves, it is paid to
+            your Monthly Returns and also deducted, so the net amount will be lower than shown by about {waiting === 1 ? 'one monthly reward' : `${waiting} monthly rewards`}.
+          </p>
+        )}
         <p className="muted small">
           {byRewards
             ? <>The rewards you were paid ({fmtCoin(quote.rewards_paid)} {c}) stay in your Monthly Returns, so the same amount is taken off your principal.

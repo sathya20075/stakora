@@ -170,11 +170,6 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		} else if n > 0 {
 			slog.Info("maintenance: earnings bonus days processed", "days", n)
 		}
-		if n, err := s.RunStakeRewards(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("maintenance: stake rewards", "err", err)
-		} else if n > 0 {
-			slog.Info("maintenance: monthly stake rewards paid", "months", n)
-		}
 		tag, err := s.db.Exec(ctx, `DELETE FROM refresh_tokens WHERE expires_at < now() - interval '1 day'`)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("maintenance: purge refresh tokens", "err", err)

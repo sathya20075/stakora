@@ -47,6 +47,7 @@ screenshots to `qa/shots/` (both git-ignored).
 | summary | View Summary history, From / To, filters, totals, paging |
 | business | Business this month (Left / Right by India day), public overview |
 | flows | stake request -> confirm -> approve / reject, price-change check, 60/40 split, refunds, referral bonus |
+| rewards | monthly returns released on the 25th at 9:30 PM India time: calendar edges, first release after a full month, catch-up, end of plan, completed months settled when a stake is withdrawn |
 | plan-lock | a stake keeps its plan name, rate, months, amounts and dates when the plan is edited or switched off; the database refuses changes; other members and other plans unaffected |
 | matching | matching months in India time, no double counting, monthly reset |
 | transfer | Coin Transfer: transaction password set / change / reset, recipient auto-suggest, emailed code bound to recipient and amount, balances and ledger on both sides, lockouts, simultaneous transfers |

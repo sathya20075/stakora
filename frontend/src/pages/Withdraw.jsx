@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { COIN, fmtBdx, fmtDay, maturityButton, maturityPays, stakesUsdt } from '../coin.js';
+import { COIN, fmtBdx, fmtDay, maturityButton, maturityPays, monthsWaiting, stakesUsdt } from '../coin.js';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
 import WalletWithdraw from '../components/WalletWithdraw.jsx';
 import { CoinLogo, UsdtAmount, Watermark } from '../components/Logo.jsx';
 import { redeemStake } from '../redeem.js';
+import { stillEarning } from '../withdrawalRules.js';
 
 // What a running stake allows today. Decided by the server's flags.
 const stateOf = (s) => (s.redeemable ? 'ready' : s.withdrawal_status === 'pending' ? 'asked' : s.emergency_available ? 'early' : 'locked');
@@ -125,7 +126,8 @@ export default function Withdraw() {
                   </button>
                   <p className="muted small">
                     {maturityPays(s, price)} It goes to your Exchange Balance at once. You keep all rewards.
-                    {s.next_credit_at && ` If you leave it, it keeps earning until ${fmtDay(s.ends_at)}.`}
+                    {monthsWaiting(s) > 0 && ' The completed month not released yet is paid at the same time.'}
+                    {stillEarning(s) && ` If you leave it, it keeps earning until ${fmtDay(s.ends_at)}.`}
                   </p>
                 </>)}
                 <EmergencyWithdraw stake={s} price={price} onDone={done} />

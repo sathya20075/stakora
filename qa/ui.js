@@ -1001,6 +1001,8 @@ async function awaiting(b) {
     const issues = await layoutIssues(p);
     check(`plan lock: the confirmation page fits at ${w}px`, !issues.length, issues.join('; '));
   }
+  const firstDue = (await bodyText(p)).match(/released to your Monthly Returns on the 25th of every month at 9:30 PM India time.*?first one comes after a full month \(est\. (\d+) /s);
+  check('rewards: the confirmation page names the 25th and the first release date', firstDue?.[1] === '25', firstDue?.[0]);
   await clickText(p, '.confirm-page button', /Back to plans/);
   await wait(600);
   await clickText(p, '.card.stat button', /^View list$/);
@@ -1287,6 +1289,12 @@ async function withdrawalRules(b) {
   check('rules: under 3 months, no withdrawal, both dates shown', /Principal withdrawal: available from .*first 3 months.*Maturity withdrawal \(full principal\) from/.test(t) && !/Maturity withdrawal: ≈/.test(t), t);
   t = await text('103');
   check('rules: past 12 months, maturity withdrawal offered and still earning', /Matured, still earning/.test(t) && /^5,150\.00/.test(t.trim()) && /Maturity withdrawal: 5,150\.00 USDT/.test(t) && /get back the 103 SOL you staked/.test(t) && !/Principal withdrawal/.test(t), t);
+  check('rewards: the next release is a 25th at 9:30 PM', /Next \+2 SOL on 25 \w+ \d{4} at 9:30 PM India time, to your Monthly Returns/.test(t), t);
+  await press('103', /Show monthly schedule/);
+  await wait(300);
+  const dates = await (await card('103')).evaluate((e) => [...e.querySelectorAll('.schedule tbody tr')].map((r) => r.children[1].textContent));
+  check('rewards: every date in the schedule is a 25th', dates.length === 24 && dates.every((d) => /^25 /.test(d)), dates.join());
+  await press('103', /Hide monthly schedule/);
   check('rules: an older stake keeps "Emergency withdrawal"', await press('104', /Emergency withdrawal…/));
   await wait(800);
   t = await text('104');

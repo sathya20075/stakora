@@ -263,7 +263,7 @@ func endStakeEarly(ctx context.Context, tx pgx.Tx, stakeID, wid string) (reason 
 	if q, err := bdxPrice.quote(ctx); err == nil {
 		quote = &q
 	}
-	if _, err := payStakeRewards(ctx, tx, stakeID, quote); err != nil {
+	if _, err := payStakeRewards(ctx, tx, stakeID, completedMonths, quote); err != nil {
 		return "", err
 	}
 	if terms == 2 {
