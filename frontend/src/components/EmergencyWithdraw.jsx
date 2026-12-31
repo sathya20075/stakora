@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { COIN, fmtCoin, fmtUsd, fmtBdx, fmtDay } from '../coin.js';
+import { COIN, fmtCoin, fmtBdx, fmtDay, inUsdt, usdtAndCoins } from '../coin.js';
 
 // Early withdrawal of one stake. New stakes (withdrawal_terms 2): "Principal
 // withdrawal" from 3 to 12 months, all rewards earned deducted. Older stakes:
@@ -8,8 +8,8 @@ import { COIN, fmtCoin, fmtUsd, fmtBdx, fmtDay } from '../coin.js';
 // user reviews the amount after the deduction, gives their Solana address and
 // requests it. The stake keeps running until an admin approves (the stake ends
 // then) or declines; after approving, the admin sends the BDX and records the
-// transaction.
-export default function EmergencyWithdraw({ stake, onDone }) {
+// transaction. Amounts show their USDT value at the live `price`; SOL is what is sent.
+export default function EmergencyWithdraw({ stake, price, onDone }) {
   const [quote, setQuote] = useState(null);
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState('');
@@ -34,6 +34,8 @@ export default function EmergencyWithdraw({ stake, onDone }) {
       </div>
     );
   }
+  // An amount in the review table: its USDT value, the coins below.
+  const amount = (v, sign = '') => (price ? <><span className="nowrap">{sign}{inUsdt(v, price)}</span><div className="muted small">{sign}{fmtCoin(v)} {c}</div></> : <>{sign}{fmtCoin(v)} {c}</>);
   if (stake.status !== 'active' || stake.redeemable) return null;
 
   const cancel = async () => {
@@ -53,7 +55,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
   if (stake.withdrawal_status === 'pending') {
     return (
       <div className="alert pending-note">
-        {name} requested on {fmtDay(stake.withdrawal_requested_at)}: <strong>{fmtBdx(stake.withdrawal_net)} {c}</strong>
+        {name} requested on {fmtDay(stake.withdrawal_requested_at)}: <strong>{usdtAndCoins(stake.withdrawal_net, price)}</strong>
         {' '}(after the {fmtBdx(stake.withdrawal_fee)} {c} deduction) to <span className="mono small">{stake.withdrawal_address}</span>.
         {' '}Waiting for an admin&apos;s approval; your stake keeps running and earning until then.
         {byRewards && ' If another monthly reward is paid before approval, it is deducted too.'}
@@ -68,7 +70,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
       <button type="button" className="btn block" disabled>Withdraw: opens {fmtDay(stake.emergency_from)}</button>
       <p className="muted small">
         {name}: available from <strong>{fmtDay(stake.emergency_from)}</strong> (after the {byRewards ? 'first 3 months' : '90-day lock-in'}).
-        {byRewards && <> Full principal from <strong>{fmtDay(stake.matures_at)}</strong>.</>}
+        {byRewards && <> Maturity withdrawal (full principal) from <strong>{fmtDay(stake.matures_at)}</strong>.</>}
         {stake.withdrawal_status === 'rejected' && <span className="neg"> Your last request was declined: {stake.withdrawal_reject_reason}</span>}
       </p>
     </>);
@@ -93,7 +95,7 @@ export default function EmergencyWithdraw({ stake, onDone }) {
         method: 'POST', body: { address: address.trim(), net_amount: quote.net_amount },
       });
       setOpen(false);
-      onDone?.(`${name} requested: ${fmtBdx(w.net_amount)} ${c}. An admin will review it; your stake keeps running until it is approved.`);
+      onDone?.(`${name} requested: ${usdtAndCoins(w.net_amount, price)}. An admin will review it; your stake keeps running until it is approved.`);
     } catch (err) {
       if (err.data?.quote) setQuote(err.data.quote);
       setError(err.message);
@@ -108,13 +110,12 @@ export default function EmergencyWithdraw({ stake, onDone }) {
         {stake.withdrawal_status === 'rejected' && <p className="neg small">Your last withdrawal request was declined: {stake.withdrawal_reject_reason}</p>}
         <button type="button" className="btn block" onClick={start}>Withdraw early: {name}…</button>
         <p className="muted small">
-          {byRewards ? 'Rewards paid so far are deducted' : '1% is deducted'}, and an admin approves it. Full amount from <strong>{fmtDay(stake.matures_at)}</strong>.
+          {byRewards ? 'Rewards paid so far are deducted' : '1% is deducted'}, and an admin approves it. Maturity withdrawal (full amount) from <strong>{fmtDay(stake.matures_at)}</strong>.
         </p>
       </div>
     );
   }
 
-  const usd = quote?.usdt_amount;
   return (
     <form className="card emergency" onSubmit={confirm}>
       <h4>{name}</h4>
@@ -124,11 +125,12 @@ export default function EmergencyWithdraw({ stake, onDone }) {
       {quote?.eligible && (<>
         <table>
           <tbody>
-            <tr><td>Initial investment</td><td className="num">{usd && `${fmtUsd(usd)} · `}{fmtCoin(quote.principal)} {c}</td></tr>
-            <tr><td>{byRewards ? 'Monthly rewards earned so far (deducted)' : `Early withdrawal deduction (${Number(quote.fee_percent)}%)`}</td><td className="num neg">− {quote.fee_usd && `${fmtUsd(quote.fee_usd)} · `}{fmtCoin(quote.fee)} {c}</td></tr>
-            <tr><td><strong>Net investment returned</strong></td><td className="num"><strong>{quote.net_usd && `${fmtUsd(quote.net_usd)} · `}{fmtCoin(quote.net_amount)} {c}</strong></td></tr>
+            <tr><td>Initial investment</td><td className="num">{amount(quote.principal)}</td></tr>
+            <tr><td>{byRewards ? 'Monthly rewards earned so far (deducted)' : `Early withdrawal deduction (${Number(quote.fee_percent)}%)`}</td><td className="num neg">{amount(quote.fee, '− ')}</td></tr>
+            <tr><td><strong>Net investment returned</strong></td><td className="num"><strong>{amount(quote.net_amount)}</strong></td></tr>
           </tbody>
         </table>
+        {price && <p className="muted small">USDT values are at the live price. You are paid the {c} amount shown.</p>}
         <p className="muted small">
           {byRewards
             ? <>The rewards you were paid ({fmtCoin(quote.rewards_paid)} {c}) stay in your Monthly Returns, so the same amount is taken off your principal.

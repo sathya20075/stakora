@@ -1000,3 +1000,6 @@ td .badge + .badge { margin-left: 6px; }
 .wallet-request:first-child { border-top: 0; }
 .wallet-request .btn { justify-self: start; }
 .withdrawal-notice { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+
+/* Long button labels wrap instead of running out of the button. */
+.btn.wrap-text { white-space: normal; height: auto; max-width: 100%; }

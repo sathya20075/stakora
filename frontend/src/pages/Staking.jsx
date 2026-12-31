@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import {
-  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx, stakesUsdt
+  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx, stakesUsdt, maturityButton
 } from '../coin.js';
 import { CoinAmount, Watermark, CoinLogo, UsdtAmount } from '../components/Logo.jsx';
 import { redeemStake } from '../redeem.js';
@@ -100,7 +100,7 @@ function PlanCard({ plan, wallet, onReview }) {
       </dl>
       <p className="muted small">
         Rewards are credited every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.
-        You can withdraw the full {c} you staked from month {maturityMonths(plan)}, or leave it earning for all {plan.tenure_months} months.
+        Maturity withdrawal: the full {c} you staked, from month {maturityMonths(plan)}, or leave it earning for all {plan.tenure_months} months.
       </p>
       {plan.description && <p className="muted small">{plan.description}</p>}
 
@@ -240,7 +240,7 @@ function StakeConfirm({ review, onBack, onDone }) {
           <li>Rewards are paid every month to your Monthly Returns in {c}, at the KuCoin price on the day they are paid.</li>
           <li><strong>First 3 months:</strong> no withdrawal is possible.</li>
           {maturityMonths(plan) > 3 && <li><strong>3 to {maturityMonths(plan)} months:</strong> you can ask for a principal withdrawal. All monthly rewards earned so far are deducted from your {fmtCoin(bdx)} {c}, and an admin must approve it.</li>}
-          <li><strong>From {maturityMonths(plan)} months:</strong> you can withdraw the full {fmtCoin(bdx)} {c} to your Exchange Balance and keep all rewards earned.{plan.tenure_months > maturityMonths(plan) && ` If you leave it, it keeps earning until month ${plan.tenure_months}.`}</li>
+          <li><strong>From {maturityMonths(plan)} months:</strong> maturity withdrawal. You can withdraw the full {fmtCoin(bdx)} {c} to your Exchange Balance and keep all rewards earned.{plan.tenure_months > maturityMonths(plan) && ` If you leave it, it keeps earning until month ${plan.tenure_months}.`}</li>
           <li>If the {c} price moves more than 1% before you confirm, you will be asked to review the new amount.</li>
         </ul>
 
@@ -261,7 +261,7 @@ function StakeConfirm({ review, onBack, onDone }) {
 
 // ---------------- Stake card ----------------
 
-function StakeCard({ stake, onRedeem, onChanged }) {
+function StakeCard({ stake, price, onRedeem, onChanged }) {
   const [showSchedule, setShowSchedule] = useState(false);
   const pctDone = Math.round((stake.months_elapsed / stake.tenure_months) * 100);
   const active = stake.status === 'active';
@@ -290,12 +290,12 @@ function StakeCard({ stake, onRedeem, onChanged }) {
         <div className="plan-hero compact">
           <CoinLogo size={34} />
           <div>
-            <h3>{fmtBdx(stake.amount)} <span className="coin-sym">{COIN.symbol}</span></h3>
-            <div className="muted small">{stake.plan_name} · {stake.tenure_months} months{stake.usdt_amount && ` · ${fmtUsd(stake.usdt_amount)} at ${fmtPrice(stake.bdx_price)} ${USDT}/${COIN.symbol}`}</div>
+            <h3><UsdtAmount value={stakesUsdt([stake], price)} /></h3>
+            <div className="muted small">{fmtBdx(stake.amount)} {COIN.symbol}{stake.usdt_amount && ` at ${fmtPrice(stake.bdx_price)} ${USDT}/${COIN.symbol}`} · {stake.plan_name} · {stake.tenure_months} months</div>
           </div>
         </div>
         <span className={`badge ${stake.status}`}>
-          {active && stake.redeemable ? (stake.next_credit_at ? STILL_EARNING : 'matured') : stake.status === 'redeemed' ? 'withdrawn' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? PENDING_LABEL : stake.status}
+          {active && stake.redeemable ? (stake.next_credit_at ? STILL_EARNING : 'matured') : stake.status === 'redeemed' ? 'maturity withdrawal' : stake.status === 'withdrawn' ? 'withdrawn early' : stake.status === 'pending' ? PENDING_LABEL : stake.status}
         </span>
       </div>
 
@@ -337,7 +337,7 @@ function StakeCard({ stake, onRedeem, onChanged }) {
       </>)}
       {active && stake.redeemable && stake.next_credit_at && (
         <p className="small">
-          Your full principal can be withdrawn since {fmtDay(stake.matures_at)}. If you leave it, it keeps earning until {fmtDay(stake.ends_at)}.
+          Maturity withdrawal is open since {fmtDay(stake.matures_at)}. If you leave it, it keeps earning until {fmtDay(stake.ends_at)}.
         </p>
       )}
       {active && stake.next_credit_at && (
@@ -347,21 +347,21 @@ function StakeCard({ stake, onRedeem, onChanged }) {
       )}
       {stake.status === 'redeemed' && (
         <p className="muted small">
-          Withdrawn on {fmtDay(stake.redeemed_at)}: {fmtBdx(stake.amount)} {COIN.symbol} principal returned to your Exchange Balance; {fmtBdx(stake.accumulated)} {COIN.symbol} in rewards paid to your Monthly Returns.
+          Maturity withdrawal on {fmtDay(stake.redeemed_at)}: {fmtBdx(stake.amount)} {COIN.symbol} principal returned to your Exchange Balance; {fmtBdx(stake.accumulated)} {COIN.symbol} in rewards paid to your Monthly Returns.
         </p>
       )}
 
-      <div className="row">
+      <div className="row wrap">
         {ran && <button className="btn small ghost" onClick={() => setShowSchedule((v) => !v)}>
           {showSchedule ? 'Hide' : 'Show'} monthly schedule
         </button>}
         {stake.redeemable && (
-          <button className="btn small primary" onClick={() => onRedeem(stake)}>
-            Withdraw {fmtBdx(stake.amount)} {COIN.symbol}
+          <button className="btn small primary wrap-text" onClick={() => onRedeem(stake)}>
+            {maturityButton(stake, price)}
           </button>
         )}
       </div>
-      <EmergencyWithdraw stake={stake} onDone={onChanged} />
+      <EmergencyWithdraw stake={stake} price={price} onDone={onChanged} />
 
       {showSchedule && (
         <div className="table-wrap schedule">
@@ -420,7 +420,7 @@ export default function Staking() {
     setError('');
     setNotice('');
     try {
-      const msg = await redeemStake(stake);
+      const msg = await redeemStake(stake, live?.bdx_price);
       if (!msg) return;
       setNotice(msg);
       load();
@@ -500,7 +500,7 @@ export default function Staking() {
         <div className="card muted">No stakes yet.</div>
       ) : (
         <section className="grid plans">
-          {stakes.map((s) => <StakeCard key={s.id} stake={s} onRedeem={redeem} onChanged={(msg) => { setError(''); setNotice(msg); load(); }} />)}
+          {stakes.map((s) => <StakeCard key={s.id} stake={s} price={live?.bdx_price} onRedeem={redeem} onChanged={(msg) => { setError(''); setNotice(msg); load(); }} />)}
         </section>
       )}
     </div>

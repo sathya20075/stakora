@@ -106,6 +106,18 @@ export function stakesUsdt(stakes, livePrice) {
   return fromUnits(sum);
 }
 
+// What coins are worth at `price`, as "6,180.00 USDT"; null without a price.
+export const inUsdt = (amount, price) => (price ? `${fmtUsd(stakesUsdt([{ amount }], price)).replace('$', '')} USDT` : null);
+// The same with the coins themselves: "≈ 6,180.00 USDT (103 SOL)", or just the coins without a price.
+export const usdtAndCoins = (amount, price) => {
+  const coins = `${fmtBdx(amount)} ${COIN.symbol}`;
+  return price ? `≈ ${inUsdt(amount, price)} (${coins})` : coins;
+};
+
+// The maturity withdrawal button of a stake; its card shows the coins.
+export const maturityButton = (stake, price) =>
+  `Maturity withdrawal: ${price ? `≈ ${inUsdt(stake.amount, price)}` : `${fmtBdx(stake.amount)} ${COIN.symbol}`}`;
+
 // A USD amount as "$0.20" (rounded half-up to cents).
 export function fmtUsd(dec) {
   const u = toUnits(dec ?? '0');

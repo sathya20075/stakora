@@ -11,7 +11,7 @@ export const KIND_LABELS = {
   wallet_withdrawal_return: 'Withdrawal returned',
   stake_lock: 'Staked (held)',
   stake_refund: 'Stake request rejected (refund)',
-  stake_release: 'Principal returned',
+  stake_release: 'Maturity withdrawal',
   stake_reward: 'Staking reward',
   welcome_bonus: 'Welcome bonus',
   earnings_bonus: 'Earnings bonus',

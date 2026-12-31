@@ -461,7 +461,7 @@ function Stakes() {
           <option value="pending">Pending approval</option>
           <option value="active">Active</option>
           <option value="rejected">Rejected</option>
-          <option value="redeemed">Withdrawn</option>
+          <option value="redeemed">Maturity withdrawal</option>
           <option value="withdrawn">Withdrawn early</option>
         </select>
       </div>
@@ -487,7 +487,7 @@ function Stakes() {
                   <td>{s.months_elapsed}/{s.tenure_months}</td>
                   <td className="num pos">{fmtCoin(s.accumulated)}</td>
                   <td className="num">{fmtCoin(s.maturity_value)}</td>
-                  <td><span className={`badge ${s.status}`}>{s.status === 'redeemed' ? 'withdrawn' : s.status === 'withdrawn' ? 'withdrawn early' : s.status}</span></td>
+                  <td><span className={`badge ${s.status}`}>{s.status === 'redeemed' ? 'maturity withdrawal' : s.status === 'withdrawn' ? 'withdrawn early' : s.status}</span></td>
                 </tr>
               ))}
             </tbody>

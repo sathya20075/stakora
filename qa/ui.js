@@ -1233,7 +1233,7 @@ async function walletWithdraw(b) {
 async function withdrawalRules(b) {
   const { ctx, p } = await newSession(b, 'admin', 1440, 900, 'light');
   p.on('dialog', (d) => d.accept());
-  const card = (amt) => p.evaluateHandle((a) => [...document.querySelectorAll('.card.stake')].find((e) => e.querySelector('h3').textContent.startsWith(a)), amt);
+  const card = (amt) => p.evaluateHandle((a) => [...document.querySelectorAll('.card.stake')].find((e) => new RegExp(`(^|[^\\d.])${a} SOL`).test(e.querySelector('.plan-hero').textContent.replace('USDT', 'USDT '))), amt);
   const text = async (amt) => (await card(amt)).evaluate((e) => e.textContent.replace(/\s+/g, ' '));
   const press = async (amt, re) => (await card(amt)).evaluate((e, s) => { const x = [...e.querySelectorAll('button')].find((y) => new RegExp(s).test(y.textContent)); if (x) x.click(); return !!x; }, re.source);
   // The Withdraw page: in the menu, on the Dashboard, and every stake has its button.
@@ -1243,14 +1243,20 @@ async function withdrawalRules(b) {
   await wait(900);
   check('withdraw: opens the page, which is in the menu', p.url().endsWith('/withdraw') && await p.$$eval('.side-nav a.active', (a) => a.some((x) => x.textContent === 'Withdraw')), p.url());
   const items = await p.$$eval('.withdraw-item', (els) => els.map((e) => ({ t: e.textContent.replace(/\s+/g, ' '), b: [...e.querySelectorAll('button')].map((x) => `${x.textContent}${x.disabled ? ' (off)' : ''}`).join() })));
-  const item = (a) => items.find((x) => x.t.startsWith(a)) || { t: '', b: '' };
-  check('withdraw: the matured stake is first, with its button', items[0]?.t.startsWith('103') && /Ready to withdraw/.test(item('103').t) && item('103').b === 'Withdraw 103 SOL', JSON.stringify(items[0]));
+  const item = (a) => items.find((x) => x.t.includes(`USDT${a} SOL`)) || { t: '', b: '' };
+  check('withdraw: the matured stake is first, with its button', /^[\d,]+\.\d\dUSDT103 SOL/.test(items[0]?.t) && /Maturity withdrawal ready/.test(item('103').t) && /^Maturity withdrawal: ≈ [\d,]+\.\d\d USDT$/.test(item('103').b), JSON.stringify(items[0]));
+  const totals = await p.$$eval('.page > .cards .card.stat', (els) => els.map((e) => e.textContent));
+  check('withdraw: the three stake totals are in USDT', totals.length === 3 && totals.every((x) => /[\d,]+\.\d\dUSDT/.test(x) && !/SOL/.test(x)), totals.join(' | '));
+  const worth = Number(item('103').t.split('USDT')[0].replace(/,/g, '')) / 103;
+  const quoted = Number((await (await fetch(base + '/api/public/overview')).json().catch(() => ({}))).bdx_price);
+  check('withdraw: the USDT value is the SOL at the live price', worth > 0 && (quoted > 0 && Math.abs(worth / quoted - 1) < 0.02), `${worth} vs ${quoted}`);
   check('withdraw: early withdrawal offered for both kinds of stake', /Withdraw early: Principal/.test(item('102').b) && /Withdraw early: Emergency/.test(item('104').b), item('102').b + item('104').b);
   check('withdraw: a locked stake shows when it opens', /^Withdraw: opens \d+ \w+ \d{4} \(off\)$/.test(item('101').b) && /Locked/.test(item('101').t), item('101').b);
   for (const w of [1440, 390]) {
     await p.setViewport({ width: w, height: 900 });
     await wait(400);
-    const issues = await layoutIssues(p);
+    const cut = await p.$$eval('.withdraw-item button', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `text cut: ${e.textContent}`));
+    const issues = [...cut, ...(await layoutIssues(p))];
     check(`withdraw: page fits at ${w}px`, !issues.length, issues.join('; '));
     await p.screenshot({ path: path.join(out, `withdraw-${w}.png`), fullPage: true });
   }
@@ -1258,17 +1264,17 @@ async function withdrawalRules(b) {
   await p.goto(base + '/staking', { waitUntil: 'networkidle0' });
   await wait(600);
   let t = await text('101');
-  check('rules: under 3 months, no withdrawal, both dates shown', /Principal withdrawal: available from .*first 3 months.*Full principal from/.test(t) && !/Withdraw 101/.test(t), t);
+  check('rules: under 3 months, no withdrawal, both dates shown', /Principal withdrawal: available from .*first 3 months.*Maturity withdrawal \(full principal\) from/.test(t) && !/Maturity withdrawal: ≈/.test(t), t);
   t = await text('103');
-  check('rules: past 12 months, full withdrawal offered and still earning', /Matured, still earning/.test(t) && /Withdraw 103 SOL/.test(t) && !/Principal withdrawal/.test(t), t);
+  check('rules: past 12 months, maturity withdrawal offered and still earning', /Matured, still earning/.test(t) && /Maturity withdrawal: ≈ [\d,.]+ USDT/.test(t) && /103 SOL/.test(t) && !/Principal withdrawal/.test(t), t);
   check('rules: an older stake keeps "Emergency withdrawal"', await press('104', /Emergency withdrawal…/));
   await wait(800);
   t = await text('104');
-  check('rules: older stake shows the 1% deduction', /deduction \(1%\)− 1\.04 SOL/.test(t) && /102\.96 SOL/.test(t), t);
+  check('rules: older stake shows the 1% deduction', /deduction \(1%\)− [\d,.]+ USDT− 1\.04 SOL/.test(t) && /102\.96 SOL/.test(t), t);
   check('rules: 3 to 12 months offers a principal withdrawal', await press('102', /Principal withdrawal…/));
   await wait(800);
   t = await text('102');
-  check('rules: it deducts the 5 rewards earned (102 - 10)', /Monthly rewards earned so far \(deducted\)− 10 SOL/.test(t) && /92 SOL/.test(t) && !/%/.test(t.split('Principal withdrawal')[1]), t);
+  check('rules: it deducts the 5 rewards earned (102 - 10)', /Monthly rewards earned so far \(deducted\)− [\d,.]+ USDT− 10 SOL/.test(t) && /92 SOL/.test(t) && !/%/.test(t.split('Principal withdrawal')[1]), t);
   for (const w of [1440, 390]) {
     await p.setViewport({ width: w, height: 900 });
     await wait(400);
@@ -1285,10 +1291,12 @@ async function withdrawalRules(b) {
   check('rules: requested, waiting for an admin', /Principal withdrawal requested on/.test(t) && /92 SOL/.test(t), t);
   await p.goto(base + '/withdraw', { waitUntil: 'networkidle0' });
   await wait(600);
-  await clickText(p, '.withdraw-item button', /^Withdraw 103 SOL$/);
+  await clickText(p, '.withdraw-item button', /^Maturity withdrawal: ≈ [\d,.]+ USDT$/);
   await wait(1200);
-  check('rules: maturity withdrawal returns the principal', /Withdrawn: 103 SOL staked is back in your Exchange Balance/.test(await bodyText(p)));
+  check('rules: maturity withdrawal returns the principal', /Maturity withdrawal done: ≈ [\d,.]+ USDT \(103 SOL\) staked is back in your Exchange Balance/.test(await bodyText(p)));
   t = await bodyText(p);
+  const pastCard = await p.$$eval('.withdraw-item', (els) => els.map((e) => e.textContent).find((x) => x.includes('USDT103 SOL')) || '');
+  check('withdraw: a past one is named Maturity withdrawal', /Maturity withdrawal(?! ready)/.test(pastCard) && !/Withdrawn/.test(pastCard), pastCard);
   check('withdraw: it moves to Past withdrawals, and the early request shows as waiting', /Past withdrawals/i.test(t) && /Waiting for admin/i.test(t), t.slice(0, 600));
   await p.goto(base + '/admin?tab=Operations', { waitUntil: 'networkidle0' });
   await wait(600);

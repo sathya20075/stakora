@@ -62,7 +62,8 @@ adm, mem, other = login(1), login(2), login(3)
 EW = lambda sid: f"/stakes/{sid}/emergency-withdrawal"
 
 # ---- New rules: first 3 months ----
-a = stake("3 months - 1 hour", 2, 2)
+# Months differ in length (3 months before 31 Dec is 30 Sep), so stay a few days clear of the limit.
+a = stake("3 months - 4 days", 2, 2)
 s, q = call(EW(a), mem)
 check("new, under 3 months: not eligible, says why", s == 200 and not q["eligible"] and "first 3 months" in q["reason"], q)
 s, d = call(EW(a), mem, {"address": ADDR})
@@ -76,7 +77,7 @@ check("new, under 3 months: neither offered on the stake", not v["emergency_avai
 b = stake("3 months 1 hour", 2, 3)
 s, q = call(EW(b), mem)
 check("new, just past 3 months: eligible, 3 rewards deducted (100 - 6)", q["eligible"] and D(q["fee"]) == 6 and D(q["net_amount"]) == 94 and q["terms"] == 2, q)
-c = stake("12 months - 1 hour", 2, 11)
+c = stake("12 months - 2 days", 2, 11)
 s, q = call(EW(c), mem)
 check("new, just under 12 months: 11 rewards deducted (100 - 22)", q["eligible"] and D(q["net_amount"]) == 78, q)
 s, d = call(f"/stakes/{c}/redeem", mem, {})

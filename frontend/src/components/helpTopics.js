@@ -122,7 +122,7 @@ Check the address carefully: coins sent to a wrong address can't be recovered. O
     a: `It depends on how long the stake has run since approval:
 1. **First 3 months:** no withdrawal.
 2. **3 to 12 months:** a **Principal Withdrawal**. Every monthly reward earned so far is deducted from the principal. Give your Solana address on the [Withdraw](/withdraw) page; an admin approves it and sends the coins.
-3. **From 12 months:** a **Maturity Withdrawal**. Press **Withdraw** on the [Withdraw](/withdraw) page: the full principal goes back to your Exchange Balance at once, and you keep all rewards earned. If you leave the stake running, it keeps earning until the plan ends.
+3. **From 12 months:** a **Maturity Withdrawal**. Press **Maturity withdrawal** on the [Withdraw](/withdraw) page: the full principal goes back to your Exchange Balance at once, and you keep all rewards earned. If you leave the stake running, it keeps earning until the plan ends.
 
 Older stakes keep the terms they started with, shown on the stake's card.`,
   },

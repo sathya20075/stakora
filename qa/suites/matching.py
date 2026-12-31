@@ -103,6 +103,7 @@ def old_run(daily_from=None):
 
 
 ep = lambda t: int(t.timestamp())
+last = (TODAY + DAY).day == 1  # today's payout closes the month
 first = TODAY > M0  # this month already had a payout time before today
 CLOSED = [f"{L2} L60 R100 M60 $0.6", f"{L1} L40 R10 M10 $0.1"]
 CLOSED_RUNS = [f"{L2} {ep(utc_start(M2))} {ep(cut(L2))}", f"{L1} {ep(cut(L2))} {ep(cut(L1))}"]
@@ -155,7 +156,10 @@ elif mode == "check":
                   WHERE user_id={ROOT} AND kind='matching_bonus'""") == f"{4 if first else 3} true")
     stake(RIGHT, 5, dt.datetime.now(UTC))
     tm = call("/me/team-bonus", t)[1]["this_month"]
-    check("a stake after the payout waits for tomorrow", when(tm["next_payout_at"]) == cut(TODAY + DAY) and D(tm["paid_usd"]) == D("0.5"), tm)
+    # After a month's last payout the stake already counts for the next month, which starts from zero.
+    want = (0, 5, 0) if last else (999, 55, D("0.5"))
+    check("a stake after the payout waits for tomorrow", when(tm["next_payout_at"]) == cut(TODAY + DAY)
+          and (D(tm["left_usd"]), D(tm["right_usd"]), D(tm["paid_usd"])) == want, (tm, want))
     hist = call("/me/team-bonus", t)[1]["matching"]
     check("history lists each payout, newest first", [m["day"][:10] for m in hist][0] == str(TODAY) and len(hist) == (4 if first else 3), hist)
     print(f"\n{sum(results)}/{len(results)} passed")
@@ -169,7 +173,10 @@ elif mode == "release":
     old_run(TODAY + DAY)
 
 elif mode == "waits":
-    check("on release: finished months are closed, this month waits for the first daily payout", runs() == CLOSED_RUNS and paid() == CLOSED, (runs(), paid()))
+    # A month's last payout is always made, so on that day this month is closed too.
+    want_runs = CLOSED_RUNS + ([f"{TODAY} {ep(cut(L1))} {ep(cut(TODAY))}"] if last else [])
+    want_paid = CLOSED + ([f"{TODAY} L999 R50 M50 $0.5"] if last else [])
+    check("on release: finished months are closed, this month waits for the first daily payout", runs() == want_runs and paid() == want_paid, (runs(), paid()))
     print(f"\n{sum(results)}/{len(results)} passed")
 
 elif mode == "cleanup":
