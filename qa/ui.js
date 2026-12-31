@@ -266,12 +266,17 @@ async function features(b) {
   check('chat: Super Admin can post announcements', /Post|announcement/i.test(saChat));
   await ctx.close();
 
-  // Public: landing, Nexus link, sign-in call to action, forgot password
+  // Public: landing (without the Nexus link, which is on the Dashboard), sign-in call to action, forgot password
   ({ ctx, p } = await newSession(b, null, 1440, 900, 'light'));
   await p.goto(base + '/welcome', { waitUntil: 'networkidle0' });
   await wait(800);
-  const nexus = await p.$$eval('a[href^="https://www.nexus.vin"]', (as) => as.map((a) => [a.target, a.rel]));
-  check('nexus: links to https://www.nexus.vin open in a new tab safely', nexus.length >= 2 && nexus.every(([t, r]) => t === '_blank' && /noopener/.test(r) && /noreferrer/.test(r)), JSON.stringify(nexus));
+  check('nexus: not on the Welcome page', !/nexus/i.test(await p.$eval('#root', (e) => e.innerHTML)));
+  const home = await newSession(b, 'member', 1440, 900, 'light');
+  await home.p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(500);
+  const nexus = await home.p.$$eval('a[href^="https://www.nexus.vin"]', (as) => as.map((a) => [a.target, a.rel]));
+  await home.ctx.close();
+  check('nexus: the Dashboard links to it, safely in a new tab', nexus.length === 1 && nexus.every(([t, r]) => t === '_blank' && /noopener/.test(r) && /noreferrer/.test(r)), JSON.stringify(nexus));
   const lp = await p.$eval('body', (e) => e.textContent);
   check('landing: "Sign in & enjoy benefits" is explicit', /Sign in & enjoy benefits/.test(lp));
   check('landing: plans and bonuses listed', /Plan A/.test(lp) && /referral bonus/i.test(lp) && /matching bonus/i.test(lp));

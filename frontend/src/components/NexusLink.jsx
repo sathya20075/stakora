@@ -1,4 +1,5 @@
 // Where members' staking goes: a link out to Nexus, opened in a new tab.
+// Shown on the Dashboard only, never on the public pages.
 export const NEXUS_URL = 'https://www.nexus.vin';
 
 export function ExternalIcon({ size = 14 }) {
