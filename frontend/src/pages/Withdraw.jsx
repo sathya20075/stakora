@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { COIN, addDec, fmtBdx, fmtDay, maturityButton, stakesUsdt } from '../coin.js';
+import { COIN, fmtBdx, fmtDay, maturityButton, maturityPays, stakesUsdt } from '../coin.js';
 import EmergencyWithdraw from '../components/EmergencyWithdraw.jsx';
 import WalletWithdraw from '../components/WalletWithdraw.jsx';
-import { CoinAmount, CoinLogo, UsdtAmount, Watermark } from '../components/Logo.jsx';
+import { CoinLogo, UsdtAmount, Watermark } from '../components/Logo.jsx';
 import { redeemStake } from '../redeem.js';
 
 // What a running stake allows today. Decided by the server's flags.
@@ -18,8 +18,8 @@ const STATES = {
 const ORDER = Object.keys(STATES);
 const PRICE_REFRESH_MS = 60000;
 
-// A staked amount as its USDT value at the live price; the coins alone without one.
-const Worth = ({ value, price }) => (price ? <UsdtAmount value={stakesUsdt([{ amount: value }], price)} /> : <CoinAmount value={value} />);
+// What was staked, in USDT: fixed when the stake was made, not at the live price.
+const Staked = ({ stakes, price }) => <UsdtAmount value={stakesUsdt(stakes, price)} />;
 
 // Withdraw: from the Exchange Balance to the member's own wallet, then every
 // running stake with what can be withdrawn now, what opens
@@ -30,7 +30,7 @@ export default function Withdraw() {
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState('');
   const [walletKey, setWalletKey] = useState(0); // reloads the form after a stake pays into the Exchange Balance
-  const [price, setPrice] = useState(null); // live USDT per SOL, to show what stakes are worth
+  const [price, setPrice] = useState(null); // live USDT per SOL, to show what the coins are worth today
   const c = COIN.symbol;
 
   const load = useCallback(() => api('/stakes').then(setStakes).catch((e) => setError(e.message)), []);
@@ -61,7 +61,7 @@ export default function Withdraw() {
   const running = (stakes || []).filter((s) => s.status === 'active')
     .sort((a, b) => ORDER.indexOf(stateOf(a)) - ORDER.indexOf(stateOf(b)) || a.matures_at.localeCompare(b.matures_at));
   const past = (stakes || []).filter((s) => s.status === 'redeemed' || s.status === 'withdrawn');
-  const sum = (...states) => running.filter((s) => states.includes(stateOf(s))).reduce((t, s) => addDec(t, s.amount), '0');
+  const inState = (...states) => running.filter((s) => states.includes(stateOf(s)));
 
   return (
     <div className="page">
@@ -79,21 +79,21 @@ export default function Withdraw() {
 
       {stakes && (<>
         <h2>Your staking</h2>
-        <p className="muted">Each stake shows what you can withdraw today and what opens later. A maturity withdrawal goes to your Exchange Balance first.{price && ` USDT values are at the live price; you are paid in ${c}.`}</p>
+        <p className="muted">Each stake shows what you can withdraw today and what opens later. A maturity withdrawal goes to your Exchange Balance first. The USDT amount is what you staked and stays the same; you are paid back in {c}.</p>
         <section className="grid cards" aria-label="Totals">
           <div className="card stat">
             <div className="muted">Maturity withdrawal ready</div>
-            <div className="big pos"><Worth value={sum('ready')} price={price} /></div>
+            <div className="big pos"><Staked stakes={inState('ready')} price={price} /></div>
             <div className="muted small">Full amount, at once, to your Exchange Balance</div>
           </div>
           <div className="card stat">
             <div className="muted">Early withdrawal possible</div>
-            <div className="big"><Worth value={sum('early', 'asked')} price={price} /></div>
+            <div className="big"><Staked stakes={inState('early', 'asked')} price={price} /></div>
             <div className="muted small">Before the deduction; an admin approves it</div>
           </div>
           <div className="card stat">
             <div className="muted">Locked for now</div>
-            <div className="big"><Worth value={sum('locked')} price={price} /></div>
+            <div className="big"><Staked stakes={inState('locked')} price={price} /></div>
             <div className="muted small">Opening dates are shown on each stake</div>
           </div>
         </section>
@@ -109,7 +109,7 @@ export default function Withdraw() {
               <article key={s.id} className="card withdraw-item">
                 <div className="row spread">
                   <div>
-                    <h3><Worth value={s.amount} price={price} /></h3>
+                    <h3><Staked stakes={[s]} price={price} /></h3>
                     <div className="muted small">{fmtBdx(s.amount)} {c} · {s.plan_name} · started {fmtDay(s.started_at)}</div>
                   </div>
                   <span className={`badge ${st.cls}`}>{st.label}</span>
@@ -124,7 +124,7 @@ export default function Withdraw() {
                     {busyId === s.id ? 'Withdrawing…' : maturityButton(s, price)}
                   </button>
                   <p className="muted small">
-                    Goes to your Exchange Balance at once, in {c}. You keep all rewards.
+                    {maturityPays(s, price)} It goes to your Exchange Balance at once. You keep all rewards.
                     {s.next_credit_at && ` If you leave it, it keeps earning until ${fmtDay(s.ends_at)}.`}
                   </p>
                 </>)}

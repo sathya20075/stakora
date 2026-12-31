@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { COIN, fmtCoin, fmtBdx, fmtDay, inUsdt, usdtAndCoins } from '../coin.js';
+import { COIN, fmtCoin, fmtBdx, fmtDay, stakedAndCoins, stakedLabel, worthToday } from '../coin.js';
 
 // Early withdrawal of one stake. New stakes (withdrawal_terms 2): "Principal
 // withdrawal" from 3 to 12 months, all rewards earned deducted. Older stakes:
@@ -8,7 +8,8 @@ import { COIN, fmtCoin, fmtBdx, fmtDay, inUsdt, usdtAndCoins } from '../coin.js'
 // user reviews the amount after the deduction, gives their Solana address and
 // requests it. The stake keeps running until an admin approves (the stake ends
 // then) or declines; after approving, the admin sends the BDX and records the
-// transaction. Amounts show their USDT value at the live `price`; SOL is what is sent.
+// transaction. USDT amounts use the price the stake was made at, so the investment never
+// changes; the live `price` only shows what the net coins are worth today. SOL is what is sent.
 export default function EmergencyWithdraw({ stake, price, onDone }) {
   const [quote, setQuote] = useState(null);
   const [open, setOpen] = useState(false);
@@ -34,8 +35,8 @@ export default function EmergencyWithdraw({ stake, price, onDone }) {
       </div>
     );
   }
-  // An amount in the review table: its USDT value, the coins below.
-  const amount = (v, sign = '') => (price ? <><span className="nowrap">{sign}{inUsdt(v, price)}</span><div className="muted small">{sign}{fmtCoin(v)} {c}</div></> : <>{sign}{fmtCoin(v)} {c}</>);
+  // An amount in the review table: its USDT value when staked, the coins below.
+  const amount = (v, sign = '') => (stakedLabel(stake, price, v) ? <><span className="nowrap">{sign}{stakedLabel(stake, price, v)}</span><div className="muted small">{sign}{fmtCoin(v)} {c}</div></> : <>{sign}{fmtCoin(v)} {c}</>);
   if (stake.status !== 'active' || stake.redeemable) return null;
 
   const cancel = async () => {
@@ -55,7 +56,7 @@ export default function EmergencyWithdraw({ stake, price, onDone }) {
   if (stake.withdrawal_status === 'pending') {
     return (
       <div className="alert pending-note">
-        {name} requested on {fmtDay(stake.withdrawal_requested_at)}: <strong>{usdtAndCoins(stake.withdrawal_net, price)}</strong>
+        {name} requested on {fmtDay(stake.withdrawal_requested_at)}: <strong>{stakedAndCoins(stake, price, stake.withdrawal_net)}</strong>
         {' '}(after the {fmtBdx(stake.withdrawal_fee)} {c} deduction) to <span className="mono small">{stake.withdrawal_address}</span>.
         {' '}Waiting for an admin&apos;s approval; your stake keeps running and earning until then.
         {byRewards && ' If another monthly reward is paid before approval, it is deducted too.'}
@@ -95,7 +96,7 @@ export default function EmergencyWithdraw({ stake, price, onDone }) {
         method: 'POST', body: { address: address.trim(), net_amount: quote.net_amount },
       });
       setOpen(false);
-      onDone?.(`${name} requested: ${usdtAndCoins(w.net_amount, price)}. An admin will review it; your stake keeps running until it is approved.`);
+      onDone?.(`${name} requested: ${stakedAndCoins(stake, price, w.net_amount)}. An admin will review it; your stake keeps running until it is approved.`);
     } catch (err) {
       if (err.data?.quote) setQuote(err.data.quote);
       setError(err.message);
@@ -130,7 +131,7 @@ export default function EmergencyWithdraw({ stake, price, onDone }) {
             <tr><td><strong>Net investment returned</strong></td><td className="num"><strong>{amount(quote.net_amount)}</strong></td></tr>
           </tbody>
         </table>
-        {price && <p className="muted small">USDT values are at the live price. You are paid the {c} amount shown.</p>}
+        <p className="muted small">USDT amounts use the {c} price when you staked, so your investment stays the same. You are paid in {c}: {fmtBdx(quote.net_amount)} {c}{worthToday(quote.net_amount, price)}.</p>
         <p className="muted small">
           {byRewards
             ? <>The rewards you were paid ({fmtCoin(quote.rewards_paid)} {c}) stay in your Monthly Returns, so the same amount is taken off your principal.

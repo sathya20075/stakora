@@ -19,8 +19,8 @@ q.sql(q.USERNAMES + q.ROLE(2) + q.place(3, 1, "L") + q.place(4, 1, "R")
         " FROM users WHERE email='loadtest-3@example.com';"
       + q.stake_sql(3, 50, 1) + q.stake_sql(4, 20, 1)
       # lt2 has running stakes of different ages for the withdrawal rules: 100-104 SOL, 2 a month.
-      + "".join(f"INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period, tenure_months, monthly_reward, withdrawal_terms)"
-                f" SELECT u.id, p.id, 'SOL', {amt}, now() - interval '{age}', now() - interval '{age}' + interval '24 months', 'active', 2, 'month', 24, 2, {terms}"
+      + "".join(f"INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period, tenure_months, monthly_reward, withdrawal_terms, usdt_amount, bdx_price)"
+                f" SELECT u.id, p.id, 'SOL', {amt}, now() - interval '{age}', now() - interval '{age}' + interval '24 months', 'active', 2, 'month', 24, 2, {terms}, {'NULL, NULL' if amt == 104 else f'{amt * 50}, 50'}"
                 f" FROM users u, (SELECT id FROM staking_plans ORDER BY name LIMIT 1) p WHERE u.email='loadtest-2@example.com';"
                 for amt, age, terms in ((101, "1 month", 2), (102, "5 months 1 hour", 2), (103, "13 months", 2), (104, "5 months 1 hour", 1))))
 

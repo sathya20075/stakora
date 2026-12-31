@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import {
-  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx, stakesUsdt, maturityButton
+  COIN, addDec, addMonthsUTC, fmtCoin, fmtDay, fromUnits, monthlyReward, mulInt, rateLabel, tenureLabel, toUnits, usdtToBdx, fmtPrice, fmtUsd, fmtBdx, stakesUsdt, maturityButton, maturityPays
 } from '../coin.js';
 import { CoinAmount, Watermark, CoinLogo, UsdtAmount } from '../components/Logo.jsx';
 import { redeemStake } from '../redeem.js';
@@ -322,7 +322,7 @@ function StakeCard({ stake, price, onRedeem, onChanged }) {
         </div>
       )}
       {(active || stake.status === 'pending') && (
-        <p className="muted small plan-locked">🔒 Locked to {stake.plan_name}: later plan changes don't affect this stake.</p>
+        <p className="muted small plan-locked">🔒 Locked to {stake.plan_name}: the amount you staked and your plan stay the same.</p>
       )}
       {stake.status === 'rejected' && (
         <div className="alert error">
@@ -365,6 +365,7 @@ function StakeCard({ stake, price, onRedeem, onChanged }) {
           </button>
         )}
       </div>
+      {stake.redeemable && <p className="muted small">{maturityPays(stake, price)}</p>}
       <EmergencyWithdraw stake={stake} price={price} onDone={onChanged} />
 
       {showSchedule && (

@@ -106,17 +106,32 @@ export function stakesUsdt(stakes, livePrice) {
   return fromUnits(sum);
 }
 
-// What coins are worth at `price`, as "6,180.00 USDT"; null without a price.
-export const inUsdt = (amount, price) => (price ? `${fmtUsd(stakesUsdt([{ amount }], price)).replace('$', '')} USDT` : null);
-// The same with the coins themselves: "≈ 6,180.00 USDT (103 SOL)", or just the coins without a price.
-export const usdtAndCoins = (amount, price) => {
-  const coins = `${fmtBdx(amount)} ${COIN.symbol}`;
-  return price ? `≈ ${inUsdt(amount, price)} (${coins})` : coins;
-};
+// Coins of one stake in USDT at the price they were staked at, so a staked
+// amount never moves with the market. Only an old stake without a recorded
+// price uses the live one. `coins` defaults to the whole stake.
+export function stakedUsdt(stake, livePrice, coins = stake.amount) {
+  const all = stakesUsdt([stake], livePrice);
+  const whole = toUnits(stake.amount);
+  return all === null || whole === 0n ? null : fromUnits((toUnits(all) * toUnits(coins) + whole / 2n) / whole);
+}
+// The same as "10.00 USDT" ("≈" if it had to use the live price); null without any price.
+export function stakedLabel(stake, livePrice, coins) {
+  const v = stakedUsdt(stake, livePrice, coins);
+  return v === null ? null : `${stake.usdt_amount || stake.bdx_price ? '' : '≈ '}${fmtUsd(v).replace('$', '')} USDT`;
+}
+// ... with the coins: "10.00 USDT (0.0667 SOL)", or just the coins.
+export function stakedAndCoins(stake, livePrice, coins = stake.amount) {
+  const c = `${fmtBdx(coins)} ${COIN.symbol}`;
+  const v = stakedLabel(stake, livePrice, coins);
+  return v ? `${v} (${c})` : c;
+}
+// What coins are worth now: " (≈ 9.40 USDT today)"; empty without a live price.
+export const worthToday = (coins, livePrice) => (livePrice ? ` (≈ ${fmtUsd(stakesUsdt([{ amount: coins }], livePrice)).replace('$', '')} USDT today)` : '');
 
-// The maturity withdrawal button of a stake; its card shows the coins.
-export const maturityButton = (stake, price) =>
-  `Maturity withdrawal: ${price ? `≈ ${inUsdt(stake.amount, price)}` : `${fmtBdx(stake.amount)} ${COIN.symbol}`}`;
+// The maturity withdrawal button of a stake: the amount that was staked.
+export const maturityButton = (stake, price) => `Maturity withdrawal: ${stakedLabel(stake, price) || `${fmtBdx(stake.amount)} ${COIN.symbol}`}`;
+// What it pays: the same coins, whatever they are worth by then.
+export const maturityPays = (stake, price) => `You get back the ${fmtBdx(stake.amount)} ${COIN.symbol} you staked${worthToday(stake.amount, price)}.`;
 
 // A USD amount as "$0.20" (rounded half-up to cents).
 export function fmtUsd(dec) {
