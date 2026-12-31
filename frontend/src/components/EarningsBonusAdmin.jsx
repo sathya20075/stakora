@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api, fmtDate } from '../api.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { COIN, fmtCoin, fmtDay } from '../coin.js';
+import { isSuperAdmin } from '../roles.js';
 
 // Admin: the earnings pool that funds the bonus, its settings, and daily runs.
+// Only the Super Admin sets the rate or switches the bonus on or off.
 export default function EarningsBonusAdmin() {
+  const canEdit = isSuperAdmin(useAuth().user);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState(null);
@@ -57,18 +61,18 @@ export default function EarningsBonusAdmin() {
             Each day, users are due {d.settings.annual_rate}% ÷ 365 of their active staked amount, paid only from the pool above.
             {d.settings.enabled ? ` Running since ${fmtDay(d.settings.start_date)}.` : ' Switched off.'}
           </p>
-          <div className="row wrap">
+          {canEdit ? <div className="row wrap">
             <label>
               Annual rate (%, max {d.max_rate})
               <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.trim())} />
             </label>
             <button className="btn" disabled={busy} onClick={() => call('PUT', '/admin/bonus/settings', { annual_rate: rate }, 'Rate saved.')}>Save rate</button>
-          </div>
+          </div> : <p className="muted small"><strong>Only the Super Admin can change these settings.</strong></p>}
           <div className="row wrap">
-            <button className={`btn ${d.settings.enabled ? 'danger' : 'primary'}`} disabled={busy}
+            {canEdit && <button className={`btn ${d.settings.enabled ? 'danger' : 'primary'}`} disabled={busy}
               onClick={() => call('PUT', '/admin/bonus/settings', { enabled: !d.settings.enabled }, d.settings.enabled ? 'Bonus switched off.' : 'Bonus switched on from today.')}>
               {d.settings.enabled ? 'Switch off' : 'Switch on'}
-            </button>
+            </button>}
             <button className="btn" disabled={busy || !d.settings.enabled} onClick={() => call('POST', '/admin/bonus/run', undefined, 'Outstanding days processed.')}>
               Process outstanding days now
             </button>

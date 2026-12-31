@@ -11,27 +11,29 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ---------- Referral bonus (2 %) and matching bonus (1 %) ----------
+// ---------- Referral bonus and matching bonus ----------
 //
-// Both are credited to the Earning Balance and recorded in their own tables,
+// The rates are set by the Super Admin (rates.go). Both are credited to the Earning Balance and recorded in their own tables,
 // which make a second payment for the same stake or day impossible.
 
 const (
-	referralRatePercent = "2"
-	matchingRatePercent = "1"
-	referralBonusKind   = "referral_bonus"
-	matchingBonusKind   = "matching_bonus"
-	matchingKey         = "matching_bonus"
-	maxMatchingCatchUp  = 3 // months caught up per run
+	referralBonusKind  = "referral_bonus"
+	matchingBonusKind  = "matching_bonus"
+	matchingKey        = "matching_bonus"
+	maxMatchingCatchUp = 3 // months caught up per run
 )
 
-// grantReferralBonus pays the staker's sponsor 2 % of stake id. Called inside
+// grantReferralBonus pays the staker's sponsor the referral rate on stake id. Called inside
 // the transaction that approves the stake. Paid in the stake's coin at the
-// staking price, i.e. 2 % of the coins staked (2 % of the USD price at that price).
+// staking price, i.e. that share of the coins staked.
 func grantReferralBonus(ctx context.Context, tx pgx.Tx, stakeID string) error {
+	rates, err := loadTeamRates(ctx, tx, time.Time{})
+	if err != nil {
+		return err
+	}
 	var referrer, staker, asset, bdx, who string
 	var usd, price *string
-	err := tx.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO referral_bonuses (stake_id, referrer_id, referred_id, rate_percent, usd_amount, bdx_price, bdx_amount, asset)
 		SELECT s.id, u.sponsor_id, s.user_id, $2::numeric,
 		       ROUND(s.usdt_amount * $2::numeric / 100, 8), s.bdx_price,
@@ -42,7 +44,7 @@ func grantReferralBonus(ctx context.Context, tx pgx.Tx, stakeID string) error {
 		RETURNING referrer_id::text, referred_id::text, bdx_amount::text, usd_amount::text, bdx_price::text,
 		          (SELECT asset FROM stakes WHERE id = $1),
 		          (SELECT COALESCE('@' || username, full_name) FROM users WHERE id = referred_id)`,
-		stakeID, referralRatePercent).Scan(&referrer, &staker, &bdx, &usd, &price, &asset, &who)
+		stakeID, rates.Referral).Scan(&referrer, &staker, &bdx, &usd, &price, &asset, &who)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // no sponsor, or already paid
 	}
@@ -55,7 +57,7 @@ func grantReferralBonus(ctx context.Context, tx pgx.Tx, stakeID string) error {
 	if err := creditBucket(ctx, tx, referrer, asset, bucketEarning, bdx); err != nil {
 		return err
 	}
-	note := "Referral bonus " + referralRatePercent + "% on " + who + "'s stake"
+	note := "Referral bonus " + rates.Referral + "% on " + who + "'s stake"
 	if usd != nil {
 		note += " (" + trimZeros(*usd) + " " + quoteCurrency + ")"
 	}
@@ -66,8 +68,9 @@ func grantReferralBonus(ctx context.Context, tx pgx.Tx, stakeID string) error {
 //
 // The bonus is paid every day at the payout time (9:30 PM India time unless
 // MATCHING_PAYOUT_TIME says otherwise). Business approved after it counts for
-// the next day. Business is matched within a calendar month: each payout is 1 %
-// of the smaller leg month to date, less what this month already paid, so
+// the next day. Business is matched within a calendar month: each payout is
+// the matching rate on the smaller leg month to date, less what this month
+// already matched, so a new rate only applies to newly matched business and
 // unmatched business carries over from day to day. The payout on the month's
 // last day closes the month: what is still unmatched is reset to zero.
 //
@@ -244,6 +247,10 @@ func (s *Server) runMatchingDay(ctx context.Context, day time.Time, quote priceQ
 		return err
 	}
 	until := payoutAt(day, s.cfg.MatchingPayout)
+	rates, err := loadTeamRates(ctx, tx, until) // the rate at the payout time, also when paid late
+	if err != nil {
+		return err
+	}
 	// The run row first: a second run of the same day waits here, then does nothing.
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO matching_day_runs (day, month, period_start, period_end, bdx_price, asset)
@@ -262,7 +269,7 @@ func (s *Server) runMatchingDay(ctx context.Context, day time.Time, quote priceQ
 		                                                        WHERE b.user_id = v.user_id AND b.month = $4), 0) AS new_usd
 		      FROM (`+legVolumesSQL+`) v) n
 		WHERE n.new_usd > 0`,
-		from, until, day, month, matchingRatePercent, quote.Price, coinSymbol); err != nil {
+		from, until, day, month, rates.Matching, quote.Price, coinSymbol); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -280,7 +287,7 @@ func (s *Server) runMatchingDay(ctx context.Context, day time.Time, quote priceQ
 		       ') at ' || trim_scale(bdx_price) || ' USDT/' || $2,
 		       'earning'
 		FROM matching_day_bonuses WHERE day = $1 AND bdx_amount > 0`,
-		day, coinSymbol, matchingBonusKind, matchingRatePercent); err != nil {
+		day, coinSymbol, matchingBonusKind, rates.Matching); err != nil {
 		return err
 	}
 	var users int
@@ -298,11 +305,13 @@ func (s *Server) runMatchingDay(ctx context.Context, day time.Time, quote priceQ
 	return nil
 }
 
-// matchingPaidUSD is the matching bonus (USD) a user was already paid for a month.
-func matchingPaidUSD(ctx context.Context, q dbtx, userID string, month time.Time) (string, error) {
-	var usd string
-	err := q.QueryRow(ctx, `SELECT COALESCE(SUM(bonus_usd), 0)::text FROM matching_day_bonuses WHERE user_id = $1 AND month = $2`, userID, month).Scan(&usd)
-	return trimZeros(usd), err
+// matchingPaidUSD is the matching bonus (USD) a user was already paid for a
+// month, and the business (USD) those payouts matched.
+func matchingPaidUSD(ctx context.Context, q dbtx, userID string, month time.Time) (bonus, matched string, err error) {
+	err = q.QueryRow(ctx, `
+		SELECT COALESCE(SUM(bonus_usd), 0)::text, COALESCE(SUM(matched_usd), 0)::text
+		FROM matching_day_bonuses WHERE user_id = $1 AND month = $2`, userID, month).Scan(&bonus, &matched)
+	return trimZeros(bonus), trimZeros(matched), err
 }
 
 // ---------- reporting ----------
@@ -392,14 +401,18 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		userID, from, until).Scan(&left, &right); err != nil {
 		return nil, err
 	}
-	paid, err := matchingPaidUSD(ctx, s.db, userID, month)
+	paid, matched, err := matchingPaidUSD(ctx, s.db, userID, month)
+	if err != nil {
+		return nil, err
+	}
+	rates, err := loadTeamRates(ctx, s.db, time.Time{})
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{
 		"coin_symbol":           coinSymbol,
-		"referral_rate_percent": referralRatePercent,
-		"matching_rate_percent": matchingRatePercent,
+		"referral_rate_percent": rates.Referral,
+		"matching_rate_percent": rates.Matching,
 		"referral_total_bdx":    refTotal,
 		"matching_total_bdx":    matchTotal,
 		"referrals":             referrals,
@@ -407,6 +420,7 @@ func (s *Server) teamBonusSummary(ctx context.Context, userID string) (map[strin
 		"this_month": map[string]any{
 			"month": month.Format("2006-01-02"), "left_usd": left, "right_usd": right,
 			"paid_usd":       paid,                                // bonus already paid this month
+			"matched_usd":    matched,                             // the business it matched
 			"next_payout_at": payoutAt(day, s.cfg.MatchingPayout), // the next daily payout
 			"paid_after":     day.Format("2006-01-02"),            // its date; read by older app versions
 			"ends_at":        until,                               // unmatched business resets at this moment

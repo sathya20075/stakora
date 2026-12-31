@@ -394,7 +394,7 @@ func (s *Server) handleAdminBonusSettings(w http.ResponseWriter, r *http.Request
 		v := strings.TrimSpace(*req.AnnualRate)
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil || f <= 0 || f > maxBonusRate || !rateRe.MatchString(v) {
-			writeError(w, http.StatusBadRequest, "annual rate must be more than 0 and at most 7 (%)")
+			writeError(w, http.StatusBadRequest, "annual rate must be more than 0 and at most "+strconv.FormatFloat(maxBonusRate, 'f', -1, 64)+" (%)")
 			return
 		}
 		st.AnnualRate = v

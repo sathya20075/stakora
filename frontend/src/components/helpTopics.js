@@ -202,16 +202,16 @@ A code lasts 10 minutes and works only for that member, amount and balance.`,
   {
     id: 'referral', cat: 'Team & bonuses', pages: ['/team'],
     q: 'How does the referral bonus work?',
-    tags: 'referral bonus sponsor commission invite 2 percent',
-    a: `When someone you sponsored has a stake approved, you get **2%** of it in your Earning Balance.`,
+    tags: 'referral bonus sponsor commission invite percent rate',
+    a: `When someone you sponsored has a stake approved, you get a percentage of it in your Earning Balance. The current rate is shown on your [Team](/team) page.`,
   },
   {
     id: 'matching', cat: 'Team & bonuses', pages: ['/team', '/'],
     q: 'How does the matching bonus work?',
-    tags: 'matching bonus left right binary pair 1 percent daily monthly 9:30 pm time paid when',
-    a: `You get **1%** of the smaller side's new staking business (Left or Right), paid to your Earning Balance **every day at 9:30 PM** India time.
+    tags: 'matching bonus left right binary pair percent rate daily monthly 9:30 pm time paid when',
+    a: `You get a percentage of the smaller side's new staking business (Left or Right), paid to your Earning Balance **every day at 9:30 PM** India time.
 
-Each payout covers what was newly matched since the last one. Business that isn't matched yet carries over to the next day, and resets to $0 after the payout on the last day of the month. See past payments in the [Matching bonus summary](/summary?view=matching).`,
+The current rate is shown on your [Team](/team) page. Each payout covers what was newly matched since the last one. Business that isn't matched yet carries over to the next day, and resets to $0 after the payout on the last day of the month. See past payments in the [Matching bonus summary](/summary?view=matching).`,
   },
   {
     id: 'business', cat: 'Team & bonuses', pages: ['/', '/team'],
@@ -337,8 +337,8 @@ Make A Deal doesn't hold coins or payments for these deals, and a coin transfer 
   {
     id: 'a-super', cat: 'Admin', admin: true, pages: ['/admin'],
     q: 'What can only the Super Admin do?',
-    tags: 'super admin permissions block unblock grant admin plans deposit settings announcements',
-    a: `Only the Super Admin can block or unblock users, grant admin access, create or change [Plans](/admin?tab=Plans), change the deposit settings (the central address) and post announcements.`,
+    tags: 'super admin permissions rates referral matching monthly returns earning bonus block unblock grant admin plans deposit settings announcements',
+    a: `Only the Super Admin can block or unblock users, grant admin access, set the [rates](/admin?tab=Rates) (referral, matching and earnings bonus), create or change [Plans](/admin?tab=Plans) and their Monthly Returns rates, change the deposit settings (the central address) and post announcements.`,
   },
 ];
 

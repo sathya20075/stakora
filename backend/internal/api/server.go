@@ -280,11 +280,13 @@ func (s *Server) Routes() http.Handler {
 	// Earnings-backed bonus (paid only from recorded earnings).
 	mux.Handle("GET /api/admin/bonus", admin(s.handleAdminBonus))
 	mux.Handle("POST /api/admin/bonus/earnings", admin(s.handleAdminAddEarnings))
-	mux.Handle("PUT /api/admin/bonus/settings", admin(s.handleAdminBonusSettings))
+	mux.Handle("PUT /api/admin/bonus/settings", superAdmin(s.handleAdminBonusSettings))
 	mux.Handle("POST /api/admin/bonus/run", admin(s.handleAdminRunBonus))
 	mux.Handle("PATCH /api/admin/users/{id}", admin(s.handleAdminUpdateUser))
 	mux.Handle("POST /api/admin/users/{id}/balance", admin(s.handleAdminAdjustBalance))
 	mux.Handle("POST /api/admin/users/{id}/activation", admin(s.handleAdminResendActivation)) // email a new activation link
+	mux.Handle("GET /api/admin/rates", admin(s.handleAdminRates)) // referral and matching bonus
+	mux.Handle("PUT /api/admin/rates", superAdmin(s.handleAdminUpdateRates))
 	mux.Handle("GET /api/admin/plans", admin(s.handleAdminListPlans))
 	mux.Handle("POST /api/admin/plans", superAdmin(s.handleAdminCreatePlan)) // admins can view plans; only the Super Admin changes them
 	mux.Handle("PUT /api/admin/plans/{id}", superAdmin(s.handleAdminUpdatePlan))

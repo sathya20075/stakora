@@ -34,6 +34,7 @@ def reset(users):
     sql("""DELETE FROM stakes WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'loadtest-%');
            DELETE FROM trade_requests; DELETE FROM trade_reads; DELETE FROM chat_messages; DELETE FROM chat_reports; DELETE FROM announcements;
            DELETE FROM matching_bonuses; DELETE FROM matching_runs; DELETE FROM matching_day_bonuses; DELETE FROM matching_day_runs;
+           DELETE FROM team_bonus_rates WHERE changed_at > '2000-01-02';
            UPDATE app_settings SET value = jsonb_build_object('start_month',
                   to_char(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata' + interval '150 minutes'), 'YYYY-MM-DD'))
            WHERE key='matching_bonus';""")
@@ -95,6 +96,22 @@ def reward_stake(amount, age, tenure=24, paid=0, usd=None):
 REWARDS = (ROLE(1) + "UPDATE wallets SET balance = 0, earning_balance = 0, returns_balance = 0;"
            + reward_stake(11, "1 month 1 minute") + reward_stake(12, "1 month -1 minute") + reward_stake(13, "3 months 1 minute", paid=1)
            + reward_stake(14, "5 months", tenure=2) + reward_stake(15, "12 months -1 minute", paid=11) + reward_stake(16, "1 month 1 minute", usd="0.2"))
+# Rates: yesterday's (business day Y) matching payout is still due. $30 was matched at 1% the day before; the rate went
+# to 3% before Y's payout time and to 5% after it. Left lt3 and right lt4 staked $100 each an hour before Y's payout.
+RATES = (USERNAMES + ROLE(2) + place(3, 1, "L") + place(4, 1, "R")
+         + "UPDATE users SET sponsor_id = (SELECT id FROM users WHERE email='loadtest-2@example.com') WHERE email='loadtest-3@example.com';"
+         + """CREATE TEMP TABLE y AS SELECT d, date_trunc('month', d)::date AS m, (d + time '21:30') AT TIME ZONE 'Asia/Kolkata' AS paid_at
+                FROM (SELECT (now() AT TIME ZONE 'Asia/Kolkata' + interval '150 minutes')::date - 1 AS d) t;
+              UPDATE app_settings SET value = jsonb_build_object('start_month', (SELECT to_char(m, 'YYYY-MM-DD') FROM y)) WHERE key = 'matching_bonus';
+              INSERT INTO matching_day_runs (day, month, period_start, period_end, bdx_price, asset)
+              SELECT d - 1, date_trunc('month', d - 1), paid_at - interval '2 days', paid_at - interval '1 day', 50, 'SOL' FROM y;
+              INSERT INTO matching_day_bonuses (user_id, day, month, left_usd, right_usd, matched_usd, rate_percent, bonus_usd, bdx_price, bdx_amount, asset)
+              SELECT u.id, d - 1, date_trunc('month', d - 1), 30, 30, 30, 1, 0.3, 50, 0.006, 'SOL' FROM y, users u WHERE u.email = 'loadtest-1@example.com';
+              INSERT INTO stakes (user_id, plan_id, asset, amount, started_at, ends_at, status, rate_percent, rate_period, tenure_months, monthly_reward, usdt_amount, bdx_price)
+              SELECT u.id, p.id, 'SOL', 2, paid_at - interval '1 hour', paid_at + interval '2 years', 'active', 2, 'month', 24, 0.04, 100, 50
+              FROM y, users u, (SELECT id FROM staking_plans ORDER BY name LIMIT 1) p WHERE u.email IN ('loadtest-3@example.com', 'loadtest-4@example.com');
+              INSERT INTO team_bonus_rates (referral_percent, matching_percent, changed_at) SELECT 2, 3, paid_at - interval '10 minutes' FROM y;
+              INSERT INTO team_bonus_rates (referral_percent, matching_percent, changed_at) SELECT 2, 5, paid_at + interval '1 second' FROM y;""")
 MAILBOX = os.path.join(TEMP, "qa-mailbox.txt")
 SMTP = {"SMTP_HOST": "localhost", "SMTP_PORT": "2526", "MAIL_FROM": "no-reply@makeadeal.test", "AUTH_RATE_LIMIT_PER_MIN": "600",
         "ADMIN_LOGIN_CODE": "false"}  # the admin-login suite tests it switched on
@@ -142,6 +159,7 @@ SUITES = {
                 SA1, [REPO], "convert.py"),
     "withdrawals": (3, ROLE(1), {}, [REPO], "withdrawals.py"),
     "rewards": (2, REWARDS, {}, [REPO], "rewards.py"),
+    "rates": (4, RATES, SA1, [REPO], "rates.py"),
     "plan-lock": (3, "INSERT INTO wallets (user_id, asset, balance) SELECT id, 'SOL', 1000 FROM users WHERE email LIKE 'loadtest-%'"
                      " ON CONFLICT (user_id, asset) DO UPDATE SET balance = 1000;", SA1, [REPO], "plan_lock.py"),
     "transfer": (5, TRANSFER, SMTP, [MAILBOX], "transfer.py"),

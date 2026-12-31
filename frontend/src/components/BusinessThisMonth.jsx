@@ -58,7 +58,7 @@ export default function BusinessThisMonth() {
     const left = sum('left');
     const right = sum('right');
     const qualifies = totals.left.usd > 0n && totals.right.usd > 0n;
-    const expected = nextMatchingUsd(left.usd, right.usd, data.matching_rate_percent, data.paid_usd);
+    const expected = nextMatchingUsd(left.usd, right.usd, data.matching_rate_percent, data.matched_usd);
     const monthName = new Date(`${data.month}T00:00:00Z`).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     return { points, left, right, qualifies, expected, monthName, daysInMonth: data.days_in_month };
   }, [data]);

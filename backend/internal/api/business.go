@@ -51,20 +51,26 @@ func (s *Server) handleMyBusiness(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "business summary")
 		return
 	}
-	paid, err := matchingPaidUSD(ctx, s.db, currentUser(r).ID, month)
+	paid, matched, err := matchingPaidUSD(ctx, s.db, currentUser(r).ID, month)
 	if err != nil {
 		serverError(w, err, "matching paid")
+		return
+	}
+	rates, err := loadTeamRates(ctx, s.db, time.Time{})
+	if err != nil {
+		serverError(w, err, "load rates")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"month":                 month.Format("2006-01-02"), // India time
 		"today":                 today.Format("2006-01-02"),
 		"paid_usd":              paid,                                  // matching bonus already paid this month
+		"matched_usd":           matched,                               // the business it matched
 		"next_payout_at":        payoutAt(today, s.cfg.MatchingPayout), // the next daily payout
 		"days_in_month":         month.AddDate(0, 1, -1).Day(),
 		"ends_at":               until, // unmatched business resets at this moment
 		"coin_symbol":           coinSymbol,
-		"matching_rate_percent": matchingRatePercent,
+		"matching_rate_percent": rates.Matching,
 		"days":                  days,
 	})
 }
@@ -92,9 +98,14 @@ func (s *Server) handlePublicOverview(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err, "public plans")
 		return
 	}
+	rates, err := loadTeamRates(r.Context(), s.db, time.Time{})
+	if err != nil {
+		serverError(w, err, "public rates")
+		return
+	}
 	out := map[string]any{
 		"coin_name": coinName, "coin_symbol": coinSymbol, "quote_currency": quoteCurrency,
-		"referral_rate_percent": referralRatePercent, "matching_rate_percent": matchingRatePercent,
+		"referral_rate_percent": rates.Referral, "matching_rate_percent": rates.Matching,
 		"plans": plans,
 	}
 	if q, err := bdxPrice.quote(r.Context()); err == nil {

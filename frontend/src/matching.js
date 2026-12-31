@@ -8,12 +8,12 @@ export const fmtPayout = (at) =>
   `${new Date(at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: IST })}, ${payoutTime(at)} India time`;
 
 // The bonus (USD) the next daily payout would pay: the smaller side's month so
-// far at the rate (a whole percent), less what this month already paid.
-export function nextMatchingUsd(leftUsd, rightUsd, ratePercent, paidUsd) {
+// far at the rate (a percent, e.g. 1.5), less what this month already paid.
+export function nextMatchingUsd(leftUsd, rightUsd, ratePercent, matchedUsd) {
   const l = toUnits(leftUsd || '0');
   const r = toUnits(rightUsd || '0');
-  const due = ((l < r ? l : r) * BigInt(ratePercent)) / 100n - toUnits(paidUsd || '0');
-  return fromUnits(due > 0n ? due : 0n);
+  const fresh = (l < r ? l : r) - toUnits(matchedUsd || '0');
+  return fromUnits(fresh > 0n ? (fresh * toUnits(ratePercent)) / toUnits('100') : 0n);
 }
 
 // Unmatched business carries over from day to day and is reset to zero after

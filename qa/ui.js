@@ -17,7 +17,7 @@ const check = (name, ok, extra = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !extra ? '' : `  [${String(extra).slice(0, 300)}]`}`);
 };
 
-const ADMIN_TABS = ['Operations', 'Transactions', 'Reports', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
+const ADMIN_TABS = ['Operations', 'Transactions', 'Reports', 'Deposits', 'Overview', 'Earnings bonus', 'Users', 'Rates', 'Plans', 'Stakes', 'Chat reports', 'Audit log'];
 const PAGES = {
   public: ['/welcome', '/login', '/forgot-password'],
   member: ['/', '/deposit', '/staking', '/withdraw', '/team', '/team/add', '/chat', '/chat?with=lt2', '/chat?with=~trades', '/profile', '/summary', '/summary?view=matching'],
@@ -1250,6 +1250,64 @@ async function walletWithdraw(b) {
   await ctx.close();
 }
 
+// Rates: an admin only sees them, the Super Admin changes them.
+async function rates(b) {
+  const a = await newSession(b, 'admin', 1440, 900, 'light');
+  await a.p.goto(base + '/admin?tab=Rates', { waitUntil: 'networkidle0' });
+  await wait(500);
+  let t = await bodyText(a.p);
+  check('rates: an admin sees them but cannot change them', /Only the Super Admin can change rates/.test(t) && /Monthly Returns rates/.test(t)
+    && await a.p.$$eval('.rates-admin input', (els) => els.length === 2 && els.every((e) => e.disabled)) && !/Save rates/.test(t), t.slice(0, 500));
+  await a.p.goto(base + '/admin?tab=' + encodeURIComponent('Earnings bonus'), { waitUntil: 'networkidle0' });
+  await wait(500);
+  t = await bodyText(a.p);
+  check('rates: an admin cannot change the Earnings bonus rate', /Only the Super Admin can change these settings/.test(t) && !/Save rate|Switch on|Switch off/.test(t), t.slice(0, 500));
+  const { ctx, p } = await newSession(b, 'superadmin', 1440, 900, 'light');
+  let asked = '';
+  p.on('dialog', (d) => { asked = d.message(); d.accept(); });
+  const set = async (key, v) => { await p.click(`input[name=${key}-rate]`, { clickCount: 3 }); await p.type(`input[name=${key}-rate]`, v); };
+  await p.goto(base + '/admin?tab=Rates', { waitUntil: 'networkidle0' });
+  await wait(500);
+  const save = () => p.$eval('.rates-admin form .btn.primary', (e) => e.disabled);
+  check('rates: nothing changed, Save is off', await save());
+  await set('referral', '25');
+  check('rates: over 20% cannot be saved', await save() && /Enter rates from 0 to 20/.test(await bodyText(p)));
+  await set('referral', '2.5');
+  await set('matching', '1.5');
+  await clickText(p, '.rates-admin button', /^Save rates$/);
+  await wait(900);
+  t = await bodyText(p);
+  check('rates: the Super Admin is asked, told when it applies, and it is saved', /2% → 2\.5%/.test(asked) && /1% → 1\.5%, from the payout on/.test(asked) && /Rates saved/.test(t) && /2\.5%\s*1\.5%\s*lt1/.test(t), asked + t.slice(0, 600));
+  for (const w of [1440, 390]) {
+    await p.setViewport({ width: w, height: 900 });
+    await wait(300);
+    const issues = await layoutIssues(p);
+    check(`rates: page fits at ${w}px`, !issues.length, issues.join('; '));
+    await p.screenshot({ path: path.join(out, `rates-${w}.png`), fullPage: true });
+  }
+  await p.setViewport({ width: 1440, height: 900 });
+  await p.goto(base + '/team', { waitUntil: 'networkidle0' });
+  await wait(800);
+  t = await bodyText(p);
+  check('rates: the Team page shows them', /Referral bonus \(2\.5%\)/i.test(t) && /Matching bonus \(1\.5%\)/i.test(t), t.slice(0, 500));
+  await p.goto(base + '/', { waitUntil: 'networkidle0' });
+  await wait(800);
+  const side = await p.$eval('.business-side.match', (e) => e.textContent);
+  // The sides depend on which parts ran before this one, so read them off the page.
+  const sides = await p.$$eval('.business-side.left .business-usd, .business-side.right .business-usd', (els) => els.map((e) => Number(e.textContent.replace(/[$,]/g, ''))));
+  const next = `$${(Math.min(...sides) * 0.015).toFixed(2)}`;
+  check('rates: the Dashboard works out the next bonus as 1.5% of the smaller side', sides.length === 2 && Math.min(...sides) >= 20 && side.includes(`(1.5%)${next}Paid`), `${sides} -> ${next}: ${side}`);
+  await p.goto(base + '/admin?tab=Rates', { waitUntil: 'networkidle0' });
+  await wait(500);
+  await set('referral', '2');
+  await set('matching', '1');
+  await clickText(p, '.rates-admin button', /^Save rates$/);
+  await wait(800);
+  check('rates: no script or API errors', !p.qaErrors.length && !a.p.qaErrors.length, [...p.qaErrors, ...a.p.qaErrors].join(' | '));
+  await a.ctx.close();
+  await ctx.close();
+}
+
 async function withdrawalRules(b) {
   const { ctx, p } = await newSession(b, 'admin', 1440, 900, 'light');
   p.on('dialog', (d) => d.accept());
@@ -1339,7 +1397,7 @@ async function withdrawalRules(b) {
   try {
     // QA_ONLY=awaiting runs just that part (passwordEye needs transfer before it: QA_ONLY=transfer,passwordEye).
     const only = (process.env.QA_ONLY || '').split(',').filter(Boolean);
-    for (const part of [features, transfer, passwordEye, awaiting, walletWithdraw, withdrawalRules, reports, businessUsd, trades, approvals, assistant, logoutButton, sweep, adminLogin]) {
+    for (const part of [features, transfer, passwordEye, awaiting, walletWithdraw, withdrawalRules, reports, businessUsd, trades, approvals, assistant, logoutButton, rates, sweep, adminLogin]) {
       if (only.length ? only.includes(part.name) && (part !== adminLogin || only.length === 1) : part !== adminLogin) await part(b);
     }
   } finally {

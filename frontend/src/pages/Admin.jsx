@@ -14,6 +14,7 @@ import TransactionLog from '../components/TransactionLog.jsx';
 import Reports from '../components/Reports.jsx';
 import BonusSummary from '../components/BonusSummary.jsx';
 import TeamBonus from '../components/TeamBonus.jsx';
+import RatesAdmin from '../components/RatesAdmin.jsx';
 import EarningsBonusAdmin from '../components/EarningsBonusAdmin.jsx';
 import ChatReports from '../components/ChatReports.jsx';
 import { BUCKETS } from '../components/WalletBalances.jsx';
@@ -50,6 +51,7 @@ export default function Admin() {
       {tab === 'Overview' && <Overview />}
       {tab === 'Earnings bonus' && <EarningsBonusAdmin />}
       {tab === 'Users' && <Users />}
+      {tab === 'Rates' && <RatesAdmin />}
       {tab === 'Plans' && <Plans />}
       {tab === 'Stakes' && <Stakes />}
       {tab === 'Chat reports' && <ChatReports />}

@@ -6,8 +6,8 @@ import { COIN, fmtCoin, fmtPrice, fmtUsd, toUnits, fmtBdx } from '../coin.js';
 
 const monthLabel = (d) => new Date(d).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-// Referral bonus (2% of every stake by users you referred) and matching bonus
-// (1% of the smaller leg's staking, paid daily), both paid to the Earning Balance.
+// Referral bonus (on every stake by users you referred) and matching bonus (on
+// the smaller leg's staking, paid daily), both paid to the Earning Balance.
 // path: /me/team-bonus or /admin/users/{id}/team-bonus
 export default function TeamBonus({ path, compact = false }) {
   // Admins see exact amounts; members see round figures.
@@ -27,7 +27,7 @@ export default function TeamBonus({ path, compact = false }) {
   const left = toUnits(tm.left_usd);
   const right = toUnits(tm.right_usd);
   const qualifies = left > 0n && right > 0n;
-  const expected = nextMatchingUsd(tm.left_usd, tm.right_usd, data.matching_rate_percent, tm.paid_usd);
+  const expected = nextMatchingUsd(tm.left_usd, tm.right_usd, data.matching_rate_percent, tm.matched_usd);
 
   return (
     <div className="team-bonus">
@@ -40,7 +40,7 @@ export default function TeamBonus({ path, compact = false }) {
         <div className="card stat">
           <div className="muted">Matching bonus ({data.matching_rate_percent}%)</div>
           <div className="big pos">{fmt(data.matching_total_bdx)} {c}</div>
-          <div className="muted small">1% of the smaller side&apos;s staking, paid every day</div>
+          <div className="muted small">On the smaller side&apos;s staking, paid every day</div>
         </div>
         <div className="card stat">
           <div className="muted">Next matching bonus</div>
