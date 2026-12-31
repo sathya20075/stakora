@@ -33,7 +33,7 @@ const (
 	activationTTL        = 48 * time.Hour
 	activationMinGap     = time.Minute
 	activationMaxPerHour = 5
-	activationBadLinkMsg = "this activation link is invalid or has expired; ask for a new one on the sign-in page"
+	activationBadLinkMsg = "this activation link is invalid or has expired; ask for a new one"
 	activationResendMsg  = "If that account is waiting for activation, we've emailed it a new activation link. It works for 48 hours. Please check your spam folder too."
 	notActivatedCode     = "email_not_verified"
 )

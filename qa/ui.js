@@ -236,7 +236,7 @@ async function features(b) {
   await clickText(p, '.add-user button', /^Create user$/);
   await wait(2000);
   const added = await p.evaluate(() => document.body.innerText);
-  check('add user: a member creates an account in their own team', /User created/i.test(added) && added.includes('@uma_added') && added.includes('arrive, they can press') && /choose their own password/.test(added) && !/Admin → Users/.test(added), added.slice(0, 500));
+  check('add user: a member creates an account in their own team', /User created/i.test(added) && added.includes('@uma_added') && added.includes('arrive, ask an admin to send a new link.') && /choose their own password/.test(added) && !/Admin → Users/.test(added), added.slice(0, 500));
   await p.screenshot({ path: path.join(out, 'member-user-created.png'), fullPage: true });
   await p.goto(base + '/team', { waitUntil: 'networkidle0' });
   await wait(900);
@@ -320,7 +320,8 @@ async function features(b) {
   check('activation: admin adds a member (201)', actS === 201, actS);
   ({ ctx, p } = await newSession(b, null, 1440, 900, 'light'));
   await p.goto(base + '/login', { waitUntil: 'networkidle0' });
-  check('activation: sign-in page links to a new activation link', await clickText(p, 'form a', /Get a new activation link/));
+  check('activation: the sign-in page has no activation link request', /Forgot password\?/.test(await bodyText(p)) && !/New member|activation link/i.test(await bodyText(p)));
+  await p.goto(base + '/activate', { waitUntil: 'networkidle0' });
   await wait(600);
   let ai = await p.$$('form input');
   await ai[0].type('uiactive1');

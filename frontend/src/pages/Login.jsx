@@ -141,7 +141,6 @@ export default function Login() {
           />
         </label>
         <p className="forgot-link small"><Link to="/forgot-password">Forgot password?</Link></p>
-        <p className="small"><Link to="/activate">New member? Get a new activation link</Link></p>
         <button className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
 
         {!isNativeApp && (

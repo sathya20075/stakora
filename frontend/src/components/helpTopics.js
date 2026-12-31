@@ -246,7 +246,7 @@ They get an **activation email**. They open its link, choose their own password 
     id: 'activate', cat: 'Account & security', pages: [],
     q: 'How do I activate my new account?',
     tags: 'activate activation email link verify new account inactive cannot sign in not activated',
-    a: `A new account must be activated before you can sign in. Open the **activation link** emailed to you when your account was created (check your spam folder too) and choose your password. The link works once, for 48 hours. If it expired or didn't arrive, press **Get a new activation link** on the sign-in page and enter your username or email, or ask your admin to resend it.`,
+    a: `A new account must be activated before you can sign in. Open the **activation link** emailed to you when your account was created (check your spam folder too) and choose your password. The link works once, for 48 hours. If it expired, open it anyway and enter your username or email to get a new one. If it didn't arrive, ask an admin to resend it.`,
   },
   {
     id: 'ids', cat: 'Account & security', pages: ['/profile', '/'],

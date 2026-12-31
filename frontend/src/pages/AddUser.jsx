@@ -127,7 +127,7 @@ export default function AddUser() {
             <div className="alert info activation-note">
               An activation link was emailed to <strong>{created.user.email}</strong>. They must open it and choose their own password before they can sign in.
               The link works for {created.activation.expires_in_hours} hours. Ask them to check their spam folder too. If it doesn't arrive,{' '}
-              {isAdmin(user) ? 'send a new link from Admin → Users.' : 'they can press “Get a new activation link” on the sign-in page.'}
+              {isAdmin(user) ? 'send a new link from Admin → Users.' : 'ask an admin to send a new link.'}
             </div>
           ) : (
             <div className="alert error activation-note">
